@@ -7,6 +7,7 @@ Imports, stock by lot, sales invoices and margins for VIOCHEM, an importer of ar
 - **Import shipments**: products and prices in the supplier's currency, the exchange rate, and every charge (freight, duty, clearance). Receiving a shipment turns each product into a lot with its real landed cost per kg.
 - **Late bills**: adding or changing a charge after the goods arrived re-costs the lots and every sale already made from them.
 - **Stock by lot**: expiry dates, supplier batch numbers, full history, stock count corrections, opening stock.
+- **Delivery notes (إذن تسليم)**: made from a quotation the customer accepted, numbered DN-2026-0001, printed bilingual with signature boxes and no prices. The invoice is made from the delivery note and carries its number. Until then its products stay reserved.
 - **Sales invoices**: draft, post, cancel. Posting takes stock earliest-expiry first (or a chosen lot) and won't sell stock that isn't there on that date. Bilingual printed tax invoice.
 - **Payments**: what each customer owes and what is owed to each supplier, by how late it is; payments received and paid; running statements and a printable bilingual customer statement.
 - **Accounting**: bank accounts and cash boxes with balances from every payment, charge, expense and transfer; expenses by category; profit and loss by month.

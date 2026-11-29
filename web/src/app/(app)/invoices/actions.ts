@@ -15,6 +15,7 @@ import { cancelOnEta, refreshStatus } from "@/lib/services/einvoice";
 import { draftNumber } from "@/lib/services/invoice-numbers";
 import { cancelInvoice as cancel, createInvoice as create, postInvoice as post, uniqueInvoiceNumber } from "@/lib/services/inventory";
 import { shortages } from "@/lib/services/reservations";
+import { releaseDeliveryNote } from "@/lib/services/delivery-notes";
 import type { InvoiceKind } from "@prisma/client";
 
 const kindOf = (fd: FormData): InvoiceKind => (fd.get("kind") === "NON_TAXED" ? "NON_TAXED" : "TAXED");
@@ -145,6 +146,8 @@ export async function cancelInvoice(id: number, _: FormState, fd: FormData): Pro
 export async function deleteDraft(id: number) {
   await requireUser();
   await draft(id);
+  // A delivery note it was made from can be invoiced again.
+  await releaseDeliveryNote(id);
   await db.invoice.delete({ where: { id } });
   redirect("/invoices");
 }

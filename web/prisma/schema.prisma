@@ -52,6 +52,7 @@ model Item {
   orderLines    PurchaseOrderLine[]
   rfqLines      RfqLine[]
   requestLines  CustomerRequestLine[]
+  deliveryLines DeliveryNoteLine[]
 }
 
 model Supplier {
@@ -106,6 +107,7 @@ model Customer {
   creditNotes        CreditNote[]
   cheques            Cheque[]
   requests           CustomerRequest[]
+  deliveryNotes      DeliveryNote[]
 }
 
 enum ShipmentStatus {
@@ -295,6 +297,7 @@ model Invoice {
   quote             Quote?
   creditNotes       CreditNote[]
   cheques           Cheque[]
+  deliveryNote      DeliveryNote?
 
   @@index([date])
 }
@@ -526,23 +529,24 @@ enum QuoteStatus {
 
 // A price offer to a customer. Accepting it makes a draft invoice with the same lines.
 model Quote {
-  id          Int              @id @default(autoincrement())
-  number      String           @unique
-  customerId  Int
-  customer    Customer         @relation(fields: [customerId], references: [id])
-  date        DateTime         @db.Date
-  validUntil  DateTime?        @db.Date
-  status      QuoteStatus      @default(OPEN)
-  confirmedAt DateTime?
+  id            Int              @id @default(autoincrement())
+  number        String           @unique
+  customerId    Int
+  customer      Customer         @relation(fields: [customerId], references: [id])
+  date          DateTime         @db.Date
+  validUntil    DateTime?        @db.Date
+  status        QuoteStatus      @default(OPEN)
+  confirmedAt   DateTime?
   // Taxed quotations add 14% VAT; non-taxed ones none, and turn into non-taxed invoices.
-  kind        InvoiceKind      @default(TAXED)
-  vatRate     Decimal          @default(14) @db.Decimal(5, 2)
-  notes       String?
-  invoiceId   Int?             @unique
-  invoice     Invoice?         @relation(fields: [invoiceId], references: [id])
-  createdAt   DateTime         @default(now())
-  lines       QuoteLine[]
-  request     CustomerRequest?
+  kind          InvoiceKind      @default(TAXED)
+  vatRate       Decimal          @default(14) @db.Decimal(5, 2)
+  notes         String?
+  invoiceId     Int?             @unique
+  invoice       Invoice?         @relation(fields: [invoiceId], references: [id])
+  createdAt     DateTime         @default(now())
+  lines         QuoteLine[]
+  request       CustomerRequest?
+  deliveryNotes DeliveryNote[]
 
   @@index([date])
 }
@@ -555,6 +559,47 @@ model QuoteLine {
   item      Item    @relation(fields: [itemId], references: [id])
   qty       Decimal @db.Decimal(14, 3)
   unitPrice Decimal @db.Decimal(14, 4)
+}
+
+enum DeliveryNoteStatus {
+  OPEN // the goods went out; not invoiced yet
+  INVOICED
+  CANCELLED
+}
+
+// A delivery note (إذن تسليم): the goods leaving for the customer on an accepted quotation. Its number
+// goes onto the invoice made from it. Until then its products stay reserved for the customer.
+model DeliveryNote {
+  id         Int                @id @default(autoincrement())
+  number     String             @unique
+  quoteId    Int
+  quote      Quote              @relation(fields: [quoteId], references: [id])
+  customerId Int
+  customer   Customer           @relation(fields: [customerId], references: [id])
+  date       DateTime           @db.Date
+  status     DeliveryNoteStatus @default(OPEN)
+  // Printed on the note: where the goods go, and who takes them.
+  deliverTo  String?
+  carrier    String?
+  notes      String?
+  invoiceId  Int?               @unique
+  invoice    Invoice?           @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+  createdAt  DateTime           @default(now())
+  lines      DeliveryNoteLine[]
+
+  @@index([date])
+  @@index([quoteId])
+}
+
+model DeliveryNoteLine {
+  id        Int          @id @default(autoincrement())
+  noteId    Int
+  note      DeliveryNote @relation(fields: [noteId], references: [id], onDelete: Cascade)
+  itemId    Int
+  item      Item         @relation(fields: [itemId], references: [id])
+  qty       Decimal      @db.Decimal(14, 3)
+  // The quotation's price, not printed on the note; the invoice made from it uses it.
+  unitPrice Decimal      @db.Decimal(14, 4)
 }
 
 enum CreditNoteStatus {

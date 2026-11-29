@@ -51,6 +51,7 @@ const KIND: [string, string][] = [
   ["/invoices/", "Invoice"],
   ["/requests/", "Customer request"],
   ["/quotes/", "Quotation"],
+  ["/delivery-notes/", "Delivery note"],
   ["/credit-notes/", "Credit note"],
   ["/purchase-orders/", "Purchase order"],
   ["/shipments/", "Shipment"],
