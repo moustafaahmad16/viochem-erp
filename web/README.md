@@ -15,6 +15,11 @@ Imports, stock by lot, sales invoices and margins for VIOCHEM, an importer of ar
 - **Reports**: profit and loss; margin by product, customer, shipment or lot; expiring lots; dashboard.
 - **Dates** are stored as calendar days and always shown as `08 Oct 2026`, so day and month can't be swapped.
 
+## Online preview
+
+Every screen with made-up data, rebuilt after every merge to `main`, to look at in a browser without
+installing anything: https://moustafaahmad16.github.io/viochem-erp/ (see `preview/README.md`).
+
 ## Run it locally
 
 Needs Node 22 and PostgreSQL.
