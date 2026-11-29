@@ -17,6 +17,10 @@ import { addCreditLine, createCreditNote, postCreditNote } from "@/lib/services/
 import { addOpeningStock, createInvoice, createShipment, postInvoice, receiveShipment } from "@/lib/services/inventory";
 import { recordCustomerPayment, recordSupplierPayment } from "@/lib/services/payments";
 import { createRfq, inviteSupplier, saveQuote, setRate } from "@/lib/services/rfq";
+import { createJournal } from "@/lib/services/journal";
+import { addOrderLine, createOrder } from "@/lib/services/orders";
+import { addQuoteLine, confirmQuote, createQuote } from "@/lib/services/quotes";
+import { convertRequest, createRequest } from "@/lib/services/requests";
 
 if (!/demo/.test(new URL(process.env.DATABASE_URL ?? "postgresql://x/none").pathname)) {
   throw new Error("Demo data only goes into a database whose name contains 'demo'.");
@@ -290,6 +294,37 @@ async function main() {
     const s = suppliers.get(k)!;
     await saveQuote(rfq.id, { lineId: rfqLines[i].id, supplierId: s.id, currency: s.s.currency, unitPrice, leadTimeDays, paymentTermsDays, moq, validUntil: addDays(END, 45), incoterm: "CIF" });
   }
+
+  // Quotations: one being written today, one the customer accepted.
+  const draft = await createQuote(customers[0].id, END, addDays(END, 14));
+  await addQuoteLine(draft.id, { itemId: code("LIN-001"), qty: "100", unitPrice: "790" });
+  await addQuoteLine(draft.id, { itemId: code("VAN-001"), qty: "25", unitPrice: "1180" });
+  const accepted = await createQuote(customers[1].id, addDays(END, -3), addDays(END, 11));
+  await addQuoteLine(accepted.id, { itemId: code("LIM-001"), qty: "50", unitPrice: "345" });
+  await confirmQuote(accepted.id, { allowShort: true });
+
+  // Customer requests: one a sales rep sent from a phone, one sent on to a quotation that left a supply gap.
+  await createRequest(customers[2].id, END, [
+    { itemId: code("LIN-001"), productName: null, casNumber: null, unit: null, qty: "200" },
+    { itemId: null, productName: "Iso E Super", casNumber: "54464-57-2", unit: "kg", qty: "40" },
+  ], "Wants delivery before the end of the month", { sentBy: "Karim" });
+  const asked = await createRequest(customers[3].id, addDays(END, -2), [
+    { itemId: code("VAN-001"), productName: null, casNumber: null, unit: null, qty: "100000" },
+    { itemId: code("LIM-001"), productName: null, casNumber: null, unit: null, qty: "30" },
+    { itemId: null, productName: "Galaxolide 50 IPM", casNumber: "1222-05-5", unit: "kg", qty: "120" },
+  ]);
+  await convertRequest(asked.id, "TAXED", addDays(END, -2));
+
+  // A purchase order placed with a supplier, not shipped yet.
+  const po = await createOrder({ supplierId: suppliers.get("basf")!.id, date: addDays(END, -5), expectedDate: addDays(END, 40), notes: "CIF Alexandria" });
+  await addOrderLine(po.id, { itemId: code("LIN-001"), qty: 800, unitPrice: 9.4 });
+
+  // A manual journal entry: partners paying in capital.
+  const capital = await db.ledgerAccount.findFirstOrThrow({ where: { code: "3100" } });
+  await createJournal({ date: START, memo: "Capital paid in by the partners", createdBy: "Admin", lines: [
+    { account: `M${accounts.cib.id}`, debit: "2000000", credit: "", memo: null },
+    { account: `L${capital.id}`, debit: "", credit: "2000000", memo: null },
+  ] });
 
   const counts = { invoices: await db.invoice.count(), shipments: await db.shipment.count(), payments: await db.customerPayment.count(), cheques: await db.cheque.count() };
   console.log("Demo data loaded", counts);
