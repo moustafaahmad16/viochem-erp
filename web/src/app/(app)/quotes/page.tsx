@@ -1,3 +1,4 @@
+import { BulkPrint, SelectAllBox, SelectBox } from "@/components/bulk-print";
 import { ButtonLink, Card, PageHeader, RowLink, Table, NameLink } from "@/components/ui";
 import { invoiceTotals } from "@/lib/costing";
 import { db } from "@/lib/db";
@@ -42,13 +43,15 @@ export default async function QuotesPage({ searchParams }: PageProps<"/quotes">)
           </a>
         ))}
       </div>
+      <BulkPrint kind="quotes">
       <Card padded={false}>
         <Table
-          head={<tr><th>{t("Quotation")}</th><th>{t("Customer")}</th><th>{t("Date")}</th><th>{t("Valid until")}</th><th>{t("Status")}</th><th className="num">{t("Total (EGP)")}</th></tr>}
+          head={<tr><th className="w-8"><SelectAllBox ids={quotes.filter((q) => q.lines.length > 0).map((q) => q.id)} /></th><th>{t("Quotation")}</th><th>{t("Customer")}</th><th>{t("Date")}</th><th>{t("Valid until")}</th><th>{t("Status")}</th><th className="num">{t("Total (EGP)")}</th></tr>}
           empty={t("No quotations here.")}
         >
           {quotes.map((q) => (
             <tr key={q.id} className="hover:bg-slate-50">
+              <td><SelectBox id={q.id} disabled={q.lines.length === 0 && t("It has no products yet.")} label={q.number} /></td>
               <td><RowLink href={`/quotes/${q.id}`}>{q.number}</RowLink></td>
               <td><NameLink href={`/customers/${q.customerId}`}>{q.customer.name}</NameLink></td>
               <td>{t.date(q.date)}</td>
@@ -59,6 +62,7 @@ export default async function QuotesPage({ searchParams }: PageProps<"/quotes">)
           ))}
         </Table>
       </Card>
+      </BulkPrint>
     </>
   );
 }

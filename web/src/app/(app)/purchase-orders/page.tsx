@@ -1,4 +1,5 @@
 import type { PurchaseOrderStatus } from "@prisma/client";
+import { BulkPrint, SelectAllBox, SelectBox } from "@/components/bulk-print";
 import { ButtonLink, Card, PageHeader, RowLink, Table, NameLink } from "@/components/ui";
 import { MonthFilter } from "@/components/month-filter";
 import { db } from "@/lib/db";
@@ -53,10 +54,12 @@ export default async function PurchaseOrdersPage({ searchParams }: PageProps<"/p
         ))}
         <div className="ms-auto"><MonthFilter months={monthsSince(first._min.date)} /></div>
       </div>
+      <BulkPrint kind="purchase-orders">
       <Card padded={false}>
         <Table
           head={
             <tr>
+              <th className="w-8"><SelectAllBox ids={orders.map((o) => o.id)} /></th>
               <th>{t("Order")}</th>
               <th>{t("Supplier")}</th>
               <th>{t("Date")}</th>
@@ -72,6 +75,7 @@ export default async function PurchaseOrdersPage({ searchParams }: PageProps<"/p
             const p = orderProgress(o);
             return (
               <tr key={o.id} className="hover:bg-slate-50">
+                <td><SelectBox id={o.id} label={o.number} /></td>
                 <td><RowLink href={`/purchase-orders/${o.id}`}>{o.number}</RowLink></td>
                 <td><NameLink href={`/suppliers/${o.supplierId}`}>{o.supplier.name}</NameLink></td>
                 <td>{t.date(o.date)}</td>
@@ -84,6 +88,7 @@ export default async function PurchaseOrdersPage({ searchParams }: PageProps<"/p
           })}
         </Table>
       </Card>
+      </BulkPrint>
     </>
   );
 }

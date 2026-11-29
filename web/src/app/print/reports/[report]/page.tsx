@@ -27,7 +27,7 @@ const REPORT_TITLES: Record<string, string> = {
   "product-moves": "Movements",
 };
 
-/** A report laid out for A4, to print or save as PDF. Wide reports turn the page sideways. */
+/** A report laid out for A4 portrait, to print or save as PDF. Wide reports use smaller text to fit. */
 export default async function PrintReportPage({ params, searchParams }: PageProps<"/print/reports/[report]">) {
   await requireUser();
   const t = await getT();
@@ -39,12 +39,11 @@ export default async function PrintReportPage({ params, searchParams }: PageProp
 
   return (
     <div className="min-h-screen bg-slate-100 py-8 print:bg-white print:py-0">
-      <style>{`@page { size: A4 ${wide ? "landscape" : "portrait"}; margin: 12mm; }`}</style>
       <AutoPrint />
-      <div className={`mx-auto mb-4 flex justify-end print:hidden ${wide ? "max-w-[297mm]" : "max-w-[210mm]"}`}>
+      <div className="mx-auto mb-4 flex max-w-[210mm] justify-end print:hidden">
         <PrintButton />
       </div>
-      <article dir={t.dir} className={`mx-auto bg-white p-10 text-[12px] text-slate-900 shadow print:p-0 print:shadow-none ${wide ? "max-w-[297mm]" : "max-w-[210mm]"}`}>
+      <article dir={t.dir} className={`mx-auto max-w-[210mm] bg-white p-10 text-slate-900 shadow print:p-0 print:shadow-none ${wide ? "text-[10px]" : "text-[12px]"}`}>
         <header className="flex items-start justify-between gap-6 border-b-2 border-brand-600 pb-4">
           <div>
             <h1 className="text-xl font-semibold">{report.title}</h1>
@@ -58,7 +57,7 @@ export default async function PrintReportPage({ params, searchParams }: PageProp
             {s.title && <h2 className="mb-2 text-sm font-semibold text-brand-900">{s.title}</h2>}
             <table className="w-full border-collapse">
               <thead>
-                <tr className="border-b border-slate-300 text-[11px] text-slate-500">
+                <tr className={`border-b border-slate-300 text-slate-500 ${wide ? "text-[9px]" : "text-[11px]"}`}>
                   {s.columns.map((c, j) => (
                     <th key={j} className={`px-1.5 pb-1.5 align-bottom font-medium ${isNumeric(c.kind) ? "text-end" : "text-start"}`}>{c.title}</th>
                   ))}

@@ -2,6 +2,7 @@ import Decimal from "decimal.js";
 import { ExportButtons } from "@/components/export-buttons";
 import { ActionForm } from "@/components/forms";
 import { Share } from "@/components/share";
+import { BulkPrint, SelectAllBox, SelectBox } from "@/components/bulk-print";
 import { Card, PageHeader, RowLink, Table } from "@/components/ui";
 import { money, pct } from "@/lib/format";
 import { customerSort } from "@/lib/reports/definitions";
@@ -42,6 +43,7 @@ export default async function CustomersPage({ searchParams }: PageProps<"/custom
           </>
         }
       />
+      <BulkPrint kind="statements">
       <Card padded={false} className="mb-6">
         <div className="flex flex-wrap items-center gap-1 border-b border-slate-100 p-3">
           {SORTS.map((s) => (
@@ -52,6 +54,7 @@ export default async function CustomersPage({ searchParams }: PageProps<"/custom
         <Table
           head={
             <tr>
+              <th className="w-8"><SelectAllBox ids={rows.map((r) => r.id)} /></th>
               {ranked && <th className="num">#</th>}
               <th>{t("Customer")}</th>
               <th className="num">{t("Sales (EGP)")}</th>
@@ -65,6 +68,7 @@ export default async function CustomersPage({ searchParams }: PageProps<"/custom
           empty={t("No customers yet.")}
           footer={rows.length > 0 && (
             <tr>
+              <td />
               {ranked && <td />}
               <td>{t("Total")}</td>
               <td className="num">{money(total("sales"), 0)}</td>
@@ -81,6 +85,7 @@ export default async function CustomersPage({ searchParams }: PageProps<"/custom
         >
           {rows.map((r, i) => (
             <tr key={r.id}>
+              <td><SelectBox id={r.id} label={r.name} /></td>
               {ranked && <td className="num text-slate-500">{i + 1}</td>}
               <td><RowLink href={`/customers/${r.id}`}>{r.name}</RowLink></td>
               <td className="num">
@@ -103,6 +108,7 @@ export default async function CustomersPage({ searchParams }: PageProps<"/custom
           ))}
         </Table>
       </Card>
+      </BulkPrint>
       <div id="add" className="max-w-xl scroll-mt-6">
         <Card title={t("Add a customer")}>
           <ActionForm action={createCustomer} resetOnSuccess>

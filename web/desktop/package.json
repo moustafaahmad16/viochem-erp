@@ -29,6 +29,7 @@
     "files": [
       "main.js",
       "signer.js",
+      "pdf.js",
       "splash.html",
       "build/icon.png",
       "package.json",

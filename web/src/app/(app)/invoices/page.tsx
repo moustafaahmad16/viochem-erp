@@ -1,3 +1,4 @@
+import { BulkPrint, SelectAllBox, SelectBox } from "@/components/bulk-print";
 import { ButtonLink, Card, PageHeader, RowLink, Table, NameLink } from "@/components/ui";
 import { invoiceTotals } from "@/lib/costing";
 import { db } from "@/lib/db";
@@ -64,13 +65,15 @@ export default async function InvoicesPage({ searchParams }: PageProps<"/invoice
         ))}
         <div className="ms-auto"><MonthFilter months={monthsSince(first._min.date)} /></div>
       </div>
+      <BulkPrint kind="invoices">
       <Card padded={false}>
         <Table
-          head={<tr><th>{t("Invoice")}</th><th>{t("Customer")}</th><th>{t("Type")}</th><th>{t("Date")}</th><th>{t("Delivery note no.")}</th><th>{t("Status")}</th><th>{t("E-invoice")}</th><th className="num">{t("Total (EGP)")}</th></tr>}
+          head={<tr><th className="w-8"><SelectAllBox ids={invoices.filter((i) => i.status !== "DRAFT").map((i) => i.id)} /></th><th>{t("Invoice")}</th><th>{t("Customer")}</th><th>{t("Type")}</th><th>{t("Date")}</th><th>{t("Delivery note no.")}</th><th>{t("Status")}</th><th>{t("E-invoice")}</th><th className="num">{t("Total (EGP)")}</th></tr>}
           empty={t("No invoices here.")}
         >
           {invoices.map((i) => (
             <tr key={i.id} className="hover:bg-slate-50">
+              <td><SelectBox id={i.id} disabled={i.status === "DRAFT" && t("Drafts can't be printed.")} label={i.number} /></td>
               <td><RowLink href={`/invoices/${i.id}`}><InvoiceNumber number={i.number} /></RowLink></td>
               <td><NameLink href={`/customers/${i.customerId}`}>{i.customer.name}</NameLink></td>
               <td><InvoiceKindBadge kind={i.kind} /></td>
@@ -83,6 +86,7 @@ export default async function InvoicesPage({ searchParams }: PageProps<"/invoice
           ))}
         </Table>
       </Card>
+      </BulkPrint>
     </>
   );
 }
