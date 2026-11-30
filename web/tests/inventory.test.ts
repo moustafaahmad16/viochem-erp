@@ -9,8 +9,8 @@ import {
   createShipment,
   postInvoice,
   receiveShipment,
-  recostShipment,
 } from "@/lib/services/inventory";
+import { addCharge } from "@/lib/services/shipment-costs";
 import { marginReport, stockSummary } from "@/lib/services/reports";
 
 const d = (s: string) => parseInputDate(s)!;
@@ -69,15 +69,22 @@ describe("import to sale", () => {
     expect(num(report.total.cost)).toBe(22000);
     expect(num(report.total.margin)).toBe(10000);
 
-    // The customs bill arrives late: cost of lots and of the past sale both update.
-    await db.shipmentCharge.create({ data: { shipmentId: s.id, kind: "Customs duty", amountEgp: 40000 } });
-    await db.$transaction((tx) => recostShipment(tx, s.id));
+    // The customs bill arrives late. What is still in stock takes it; the sale already made keeps its cost,
+    // and the share for the 40 kg sold goes to cost of sales on the day the bill came.
+    await addCharge(s.id, { kind: "Customs duty", description: null, currency: "EGP", amount: "40000", fxRate: null, estimated: false, date: d("2026-02-20"), accountId: null });
+    expect(num((await db.lot.findUniqueOrThrow({ where: { id: lot.id } })).unitCostEgp)).toBe(650); // 500 + 60,000 x 25% / 100 kg
     report = await marginReport(d("2026-02-01"), d("2026-02-28"), "item");
-    expect(num(report.total.cost)).toBe(26000); // 40 kg at 650: 500 + 60,000 x 25% / 100 kg
+    expect(num(report.total.cost)).toBe(22000);
     expect(report.rows[0].label).toBe("Linalool");
+    // Linalool: 10,000 of the duty, 6,000 for the 60 kg left and 4,000 for the 40 kg sold. Vanillin: 30,000, all in stock.
+    const adj = await db.shipmentCostAdjustment.findFirstOrThrow({ where: { shipmentId: s.id } });
+    expect([num(adj.stockEgp), num(adj.cogsEgp), adj.date]).toEqual([36000, 4000, d("2026-02-20")]);
 
+    // Cancelling the sale puts the 40 kg back at the new cost, so their 4,000 moves back from cost of sales to stock.
     await cancelInvoice(inv.id);
     expect(num((await db.lot.findUniqueOrThrow({ where: { id: lot.id } })).qtyOnHand)).toBe(100);
+    const back = await db.shipmentCostAdjustment.findFirstOrThrow({ where: { shipmentId: s.id, memo: { contains: "cancelled" } } });
+    expect([num(back.stockEgp), num(back.cogsEgp)]).toEqual([4000, -4000]);
     report = await marginReport(d("2026-02-01"), d("2026-02-28"), "item");
     expect(report.rows).toHaveLength(0);
   });

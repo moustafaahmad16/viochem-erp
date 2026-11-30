@@ -33,6 +33,7 @@ export async function clearAllData(tx: Tx) {
   await tx.lot.deleteMany();
   await tx.shipmentDocument.deleteMany();
   await tx.shipmentCharge.deleteMany();
+  await tx.shipmentCostAdjustment.deleteMany();
   await tx.shipmentLine.deleteMany();
   await tx.shipment.deleteMany();
   await tx.purchaseOrderLine.deleteMany();

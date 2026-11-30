@@ -147,6 +147,7 @@ model Shipment {
   createdAt         DateTime           @default(now())
   lines             ShipmentLine[]
   charges           ShipmentCharge[]
+  costAdjustments   ShipmentCostAdjustment[]
   payments          SupplierPayment[]
   cheques           Cheque[]
   documents         ShipmentDocument[]
@@ -205,11 +206,40 @@ model ShipmentCharge {
   shipment    Shipment      @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
   kind        String
   description String?
+  // What the cost adds to the goods, in EGP: amount × fxRate.
   amountEgp   Decimal       @db.Decimal(14, 2)
+  // The bill as it was charged: freight is often paid in USD. fxRate is EGP for 1 unit.
+  currency    String        @default("EGP")
+  amount      Decimal       @default(0) @db.Decimal(14, 2)
+  fxRate      Decimal       @default(1) @db.Decimal(14, 6)
+  // An estimate, booked as a cost owed while its invoice hasn't arrived yet.
+  estimated   Boolean       @default(false)
+  // Kept once the actual invoice replaces the estimate: what was estimated, in EGP, and when.
+  estimateEgp Decimal?      @db.Decimal(14, 2)
+  estimatedOn DateTime?     @db.Date
+  // The rate on the day paid, when an estimate in another currency was paid at a different rate.
+  // The difference is an exchange gain or loss, not product cost.
+  paidFxRate  Decimal?      @db.Decimal(14, 6)
   // When and from which account it was paid, so bank balances include it.
   date        DateTime?     @db.Date
   accountId   Int?
   account     MoneyAccount? @relation(fields: [accountId], references: [id])
+}
+
+// A cost that changed after the goods were received: a late bill, or an estimate replaced by the
+// actual invoice. The part for goods still in stock goes into their cost; the part for goods
+// already sold goes to cost of sales on this date, so profits already reported stay as they were.
+model ShipmentCostAdjustment {
+  id         Int      @id @default(autoincrement())
+  shipmentId Int
+  shipment   Shipment @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+  date       DateTime @db.Date
+  memo       String
+  stockEgp   Decimal  @db.Decimal(14, 2)
+  cogsEgp    Decimal  @db.Decimal(14, 2)
+  createdAt  DateTime @default(now())
+
+  @@index([shipmentId])
 }
 
 model Lot {

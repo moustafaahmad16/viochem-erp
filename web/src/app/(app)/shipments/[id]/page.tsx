@@ -13,7 +13,7 @@ import { supplierAccounts } from "@/lib/services/accounts";
 import { batchesMissing, CERTIFICATE_TYPE } from "@/lib/services/batches";
 import { documentTypes, shipmentDocuments } from "@/lib/services/documents";
 import { accountOptions, AccountSelect } from "../../payments/parts";
-import { addCharge, addLine, receiveShipment, removeCharge, removeDocument, removeLine, setShipmentStatus, splitLine, updateBatch, updateShipment, uploadDocument } from "../actions";
+import { addCharge, addLine, receiveShipment, removeCharge, removeDocument, removeLine, setShipmentStatus, settleCharge, splitLine, updateBatch, updateShipment, uploadDocument } from "../actions";
 import { StatusBadge } from "../status";
 import { DocumentUpload } from "./documents";
 
@@ -38,7 +38,7 @@ export default async function ShipmentPage({ params, searchParams }: PageProps<"
   const tab = (TABS as readonly string[]).includes(tabParam) ? tabParam : "";
   const s = await db.shipment.findUnique({
     where: { id },
-    include: { supplier: true, purchaseOrder: { select: { id: true, number: true } }, lines: { include: { item: true, lot: true, certificates: { select: { id: true, fileName: true, size: true } } }, orderBy: { id: "asc" } }, charges: { include: { account: true }, orderBy: { id: "asc" } } },
+    include: { supplier: true, purchaseOrder: { select: { id: true, number: true } }, lines: { include: { item: true, lot: true, certificates: { select: { id: true, fileName: true, size: true } } }, orderBy: { id: "asc" } }, charges: { include: { account: true }, orderBy: { id: "asc" } }, costAdjustments: { orderBy: [{ date: "asc" }, { id: "asc" }] }, payments: { orderBy: { date: "asc" } } },
   });
   if (!s) notFound();
   const received = s.status === "RECEIVED";
@@ -55,6 +55,13 @@ export default async function ShipmentPage({ params, searchParams }: PageProps<"
   const goodsForeign = s.lines.reduce((sum, l) => sum.plus(d(l.qty).times(d(l.unitPrice))), new Decimal(0));
   const goodsEgp = goodsForeign.times(fx);
   const charges = s.charges.reduce((sum, c) => sum.plus(d(c.amountEgp)), new Decimal(0));
+  const estimates = s.charges.filter((c) => c.estimated);
+  const estimated = estimates.reduce((sum, c) => sum.plus(d(c.amountEgp)), new Decimal(0));
+  // Charges can be paid in EGP, the shipment's currency, or the usual foreign currencies.
+  const currencies = [...new Set(["EGP", s.currency, "USD", "EUR"])];
+  // Paying the supplier at a different rate from the one the goods were costed at: a gain or loss, not product cost.
+  const supplierPayments = s.payments.filter((p) => p.currency === s.currency && s.currency !== "EGP");
+  const fxDifference = supplierPayments.reduce((sum, p) => sum.plus(d(p.amount).times(d(p.fxRate).minus(fx))), new Decimal(0)).toDecimalPlaces(2);
   // Each product's goods value in EGP and its share of the costs, the same split landedUnitCosts makes.
   const totalQty = s.lines.reduce((sum, l) => sum.plus(d(l.qty)), new Decimal(0));
   const breakdown = s.lines.map((l) => {
@@ -63,8 +70,10 @@ export default async function ShipmentPage({ params, searchParams }: PageProps<"
     return { line: l, goods, share: charges.times(basis), perUnit: unitCosts.get(l.id) ?? new Decimal(0) };
   });
 
-  const [[supplierAcc], accounts, allTypes, documents, missing] = await Promise.all([supplierAccounts({ id: s.supplierId }), accountOptions({ egpOnly: true }), documentTypes(), shipmentDocuments(s.id), batchesMissing(s.id)]);
+  const [[supplierAcc], accounts, allTypes, documents, missing] = await Promise.all([supplierAccounts({ id: s.supplierId }), accountOptions(), documentTypes(), shipmentDocuments(s.id), batchesMissing(s.id)]);
   // Certificates belong to a batch, so they're uploaded with it rather than with the documents.
+  // Most costs are paid in EGP, so EGP accounts come first and are chosen unless another is picked.
+  accounts.sort((a, b) => Number(!a.label.endsWith("(EGP)")) - Number(!b.label.endsWith("(EGP)")));
   const types = allTypes.filter((ty) => ty.name !== CERTIFICATE_TYPE);
   // The standard documents always show, so it's clear which are still missing; other types only once they have a file.
   const checklist = types.filter((ty) => ty.builtIn || documents.some((doc) => doc.typeId === ty.id));
@@ -113,7 +122,7 @@ export default async function ShipmentPage({ params, searchParams }: PageProps<"
         <div className="flex-1">
           <div className="text-xs text-slate-500">{t("Costs on top")}</div>
           <div className="num text-start text-lg font-semibold">EGP {money(charges)}</div>
-          <div className="text-xs text-slate-500">{t("Freight, customs and the rest")}</div>
+          <div className="text-xs text-slate-500">{estimated.isZero() ? t("Freight, customs and the rest") : t("Includes EGP {amount} estimated", { amount: money(estimated) })}</div>
         </div>
         <div aria-hidden className="text-center text-2xl text-slate-300">=</div>
         <div className="flex-1 rounded-lg bg-brand-50 p-3">
@@ -138,6 +147,17 @@ export default async function ShipmentPage({ params, searchParams }: PageProps<"
               )}
             </div>
             <Field label={t("Arrival date")} name="arrivalDate" type="date" defaultValue={toInputDate(today())} required />
+            {s.currency !== "EGP" && (
+              <Field
+                label={t("Exchange rate on arrival day (EGP per {currency})", { currency: s.currency })}
+                name="fxRate"
+                defaultValue={s.fxRate.toString()}
+                inputMode="decimal"
+                required
+                className="w-full sm:w-72"
+                hint={t("This fixes what the goods cost. If the rate changes before you pay the supplier, the difference goes to profit and loss.")}
+              />
+            )}
             <Submit confirm="Receive this shipment into stock? Products can't be changed after this.">{t("Receive shipment")}</Submit>
           </ActionForm>
         </div>
@@ -168,7 +188,30 @@ export default async function ShipmentPage({ params, searchParams }: PageProps<"
                 <tr key={c.id}>
                   <td>
                     <span className="font-medium">{t(c.kind)}</span>{c.description && <span className="text-slate-500"> · {c.description}</span>}
-                    {(c.date || c.account) && <div className="text-xs text-slate-500">{t("Paid {details}", { details: [t.date(c.date), c.account && t("from {account}", { account: c.account.name })].filter(Boolean).join(" ") })}</div>}
+                    {c.estimated && <span className="ms-2"><Badge color="amber">{t("Estimate")}</Badge></span>}
+                    {c.currency !== "EGP" && <div className="num text-start text-xs text-slate-500">{c.currency} {money(c.amount)} × {c.fxRate.toString()}</div>}
+                    {c.estimated ? (
+                      <div className="text-xs text-amber-800">{t("Invoice not here yet. The goods carry this estimate until it comes.")}</div>
+                    ) : (
+                      <>
+                        {(c.date || c.account) && <div className="text-xs text-slate-500">{t("Paid {details}", { details: [t.date(c.date), c.account && t("from {account}", { account: c.account.name })].filter(Boolean).join(" ") })}</div>}
+                        {c.estimateEgp && <div className="text-xs text-slate-500">{t("Estimated EGP {estimate}, actual EGP {actual}", { estimate: money(c.estimateEgp), actual: money(c.amountEgp) })}</div>}
+                        {c.paidFxRate && <div className="text-xs text-slate-500">{t("Paid at {rate}. The rate difference is an exchange gain or loss, not product cost.", { rate: c.paidFxRate.toString() })}</div>}
+                      </>
+                    )}
+                    {c.estimated && (
+                      <details className="mt-2">
+                        <summary className="cursor-pointer text-xs font-medium text-brand-700">{t("Enter the actual invoice")}</summary>
+                        <ActionForm action={settleCharge.bind(null, s.id, c.id)} className="mt-2 grid gap-3 rounded-lg bg-slate-50 p-3 sm:grid-cols-2">
+                          <Field label={t("Actual amount ({currency})", { currency: c.currency })} name="amount" inputMode="decimal" required defaultValue={c.amount.toString()} />
+                          {c.currency !== "EGP" && <Field label={t("Exchange rate on the day paid")} name="fxRate" inputMode="decimal" required defaultValue={c.fxRate.toString()} hint={t("The cost stays at the estimate's rate; any difference is an exchange gain or loss.")} />}
+                          <AccountSelect label="Paid from" accounts={accounts} />
+                          <Field label={t("Paid on")} name="date" type="date" defaultValue={toInputDate(today())} required />
+                          <Field label={t("Note (optional)")} name="description" defaultValue={c.description ?? ""} className="sm:col-span-2" />
+                          <div><Submit variant="secondary">{t("Save actual invoice")}</Submit></div>
+                        </ActionForm>
+                      </details>
+                    )}
                   </td>
                   <td className="num">{money(c.amountEgp)}</td>
                   <td className="text-end">
@@ -179,6 +222,20 @@ export default async function ShipmentPage({ params, searchParams }: PageProps<"
                 </tr>
               ))}
             </Table>
+            {s.costAdjustments.length > 0 && (
+              <div className="border-t border-slate-100 px-5 py-3">
+                <h3 className="mb-1 text-sm font-semibold text-slate-800">{t("Cost changes after the goods arrived")}</h3>
+                <p className="mb-2 text-xs text-slate-500">{t("The part for goods still in stock went into their cost. The part for goods already sold went to cost of sales, so past invoices keep their profit.")}</p>
+                <ul className="space-y-1 text-sm">
+                  {s.costAdjustments.map((a) => (
+                    <li key={a.id} className="flex flex-wrap justify-between gap-x-4">
+                      <span>{t.date(a.date)} · {adjustmentMemo(t, a.memo)}</span>
+                      <span className="num text-xs text-slate-600">{t("Stock {stock} · Cost of sales {cogs}", { stock: money(a.stockEgp), cogs: money(a.cogsEgp) })}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
             <div className="border-t border-slate-100 bg-slate-50/60 p-4">
               <h3 className="mb-3 text-sm font-semibold text-slate-800">{t("Add a cost")}</h3>
               <ActionForm action={addCharge.bind(null, s.id)} className="space-y-3" resetOnSuccess>
@@ -193,13 +250,30 @@ export default async function ShipmentPage({ params, searchParams }: PageProps<"
                     ))}
                   </div>
                 </fieldset>
+                <fieldset>
+                  <legend className="mb-1.5 text-sm text-slate-700">{t("Is the invoice here?")}</legend>
+                  <div className="flex flex-wrap gap-2">
+                    {[
+                      { value: "paid", label: t("Yes, paid") },
+                      { value: "estimate", label: t("Not yet, enter an estimate") },
+                    ].map((o, i) => (
+                      <label key={o.value} className="cursor-pointer rounded-full border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-700 hover:border-brand-400 has-[:checked]:border-brand-600 has-[:checked]:bg-brand-600 has-[:checked]:text-white has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand-300">
+                        <input type="radio" name="status" value={o.value} defaultChecked={i === 0} className="sr-only" />
+                        {o.label}
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
                 <div className="grid gap-3 sm:grid-cols-3">
-                  <Field label={t("Amount (EGP)")} name="amountEgp" inputMode="decimal" required placeholder={t("e.g. {value}", { value: "25000" })} />
+                  <Field label={t("Amount")} name="amount" inputMode="decimal" required placeholder={t("e.g. {value}", { value: "25000" })} />
+                  <Select label={t("Currency")} name="currency" defaultValue="EGP" options={currencies.map((c) => ({ value: c, label: c }))} />
+                  <Field label={t("Exchange rate (EGP per 1)")} name="fxRate" inputMode="decimal" placeholder={t("Only if not EGP")} hint={t("The rate on the day paid. For an estimate, today's rate.")} />
                   <AccountSelect label="Paid from" accounts={accounts} />
                   <Field label={t("Paid on")} name="date" type="date" defaultValue={toInputDate(today())} />
                 </div>
+                <p className="text-xs text-slate-500">{t("For an estimate, the account is left out: it's paid when you enter the actual invoice.")}</p>
                 <Field label={t("Note (optional)")} name="description" placeholder={t("e.g. {value}", { value: t("Bill no. 1234") })} />
-                {received && <p className="text-xs text-slate-500">{t("This shipment is received. Changing a charge updates the cost of its batches and of any sales already made from them.")}</p>}
+                {received && <p className="text-xs text-slate-500">{t("This shipment is received. A cost added or changed now goes into the batches still in stock; the share for goods already sold goes to cost of sales.")}</p>}
                 <Submit>{t("Add cost")}</Submit>
               </ActionForm>
             </div>
@@ -371,7 +445,7 @@ export default async function ShipmentPage({ params, searchParams }: PageProps<"
               {!received && (
                 <>
                   <input type="hidden" name="status" value={s.status} />
-                  <Field label={t("Exchange rate (EGP per {currency})", { currency: s.currency })} name="fxRate" defaultValue={s.fxRate.toString()} inputMode="decimal" required hint={t("The rate you paid the supplier at. You can change it until the goods arrive.")} />
+                  <Field label={t("Exchange rate (EGP per {currency})", { currency: s.currency })} name="fxRate" defaultValue={s.fxRate.toString()} inputMode="decimal" required hint={t("Your best estimate until the goods arrive. It is fixed at the rate on the arrival day.")} />
                   <Select
                     label={t("Spread charges by")}
                     name="allocation"
@@ -397,13 +471,29 @@ export default async function ShipmentPage({ params, searchParams }: PageProps<"
                 <Detail label={t("Due")}>{t.date(bill.dueDate)}</Detail>
                 <Detail label={t("Paid ({currency})", { currency: s.currency })}>{money(bill.paid)}</Detail>
                 <Detail label={t("Still owed ({currency})", { currency: s.currency })}>{bill.outstanding.gt(0) ? money(bill.outstanding) : t("Paid in full")}</Detail>
+                {supplierPayments.length > 0 && (
+                  <Detail label={t("Exchange difference")}>
+                    {fxDifference.isZero() ? t("None") : <span className={fxDifference.gt(0) ? "text-red-700" : "text-emerald-700"}>EGP {money(fxDifference.abs())} {fxDifference.gt(0) ? t("loss") : t("gain")}</span>}
+                  </Detail>
+                )}
               </dl>
+              {supplierPayments.length > 0 && !fxDifference.isZero() && (
+                <p className="mt-3 text-xs text-slate-500">
+                  {t("The goods are costed at {rate}. Paying at another rate is booked as an exchange gain or loss in profit and loss, so the product cost doesn't change.", { rate: s.fxRate.toString() })}
+                </p>
+              )}
             </Card>
           )}
         </div>
       )}
     </>
   );
+}
+
+/** Cost adjustment notes are written in English with the charge's name after a "·". */
+function adjustmentMemo(t: Awaited<ReturnType<typeof getT>>, memo: string) {
+  const [what, ...rest] = memo.split(" · ");
+  return [t.message(what), ...rest.map((r) => t(r))].join(" · ");
 }
 
 function fileSize(bytes: number) {

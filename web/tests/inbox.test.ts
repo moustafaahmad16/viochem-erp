@@ -82,7 +82,8 @@ describe("requests from reps outside the office", () => {
     const { res, body } = await send(link, {
       customer: "inbox known customer",
       phone: "0100 123 4567",
-      product: ["Inbox Linalool", "106-24-1", "Hedione"],
+      // A name no other test file gives a product, since the test database is shared between files.
+      product: ["Inbox Linalool", "106-24-1", "Inbox Unknown Musk"],
       qty: ["25", "١٠", "1,500"],
       unit: ["kg", "kg", "g"],
       notes: "Needs it before Sunday",
@@ -99,7 +100,7 @@ describe("requests from reps outside the office", () => {
     expect(saved.lines.map((l) => [l.itemId === linalool, l.itemId !== null, l.productName, Number(l.qty), l.unit])).toEqual([
       [true, true, null, 25, "kg"],
       [false, true, null, 10, "kg"], // Typed as a CAS number and linked to our Geraniol.
-      [false, false, "Hedione", 1500, "g"],
+      [false, false, "Inbox Unknown Musk", 1500, "g"],
     ]);
     expect(await checkInbox(inbox)).toEqual({ saved: 0 });
     const left = await inbox(`${URL_}/api/requests`, { headers: { Authorization: `Bearer ${KEY}` } });

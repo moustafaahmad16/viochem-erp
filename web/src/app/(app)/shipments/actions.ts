@@ -7,11 +7,11 @@ import { date, decimal, fail, int, optionalDate, required, text } from "@/lib/ac
 import { requireUser } from "@/lib/auth";
 import { shipmentDateProblem } from "@/lib/dates";
 import { db } from "@/lib/db";
-import { activeAccount } from "@/lib/services/banking";
 import { UserError } from "@/lib/services/errors";
 import { addBatchLine, batchesMissing, removeCertificate, saveBatch, splitBatch } from "@/lib/services/batches";
 import { addShipmentDocument, documentType, removeShipmentDocument } from "@/lib/services/documents";
-import { createShipment as create, receiveShipment as receive, recostShipment } from "@/lib/services/inventory";
+import { createShipment as create, receiveShipment as receive } from "@/lib/services/inventory";
+import { addCharge as add, removeCharge as remove, settleCharge as settle } from "@/lib/services/shipment-costs";
 
 const ALLOCATIONS = ["VALUE", "QUANTITY"] as const;
 const STATUSES = ["ORDERED", "IN_TRANSIT", "AT_CUSTOMS"] as const;
@@ -168,36 +168,52 @@ export async function removeLine(id: number, lineId: number) {
   revalidatePath(`/shipments/${id}`);
 }
 
-// Charges can change after receiving: the lots and past sales are re-costed straight away.
+const rate = (fd: FormData) => (text(fd, "fxRate") ? decimal(fd, "fxRate", "Exchange rate") : null);
+const accountId = (fd: FormData) => (text(fd, "accountId") ? Number(text(fd, "accountId")) : null);
+
+// Costs can change after receiving: what is still in stock takes the change, sales already made keep their cost.
 export async function addCharge(id: number, _: FormState, fd: FormData): Promise<FormState> {
   await requireUser();
+  const estimated = text(fd, "status") === "estimate";
   try {
-    const data = {
-      shipmentId: id,
+    await add(id, {
       kind: required(fd, "kind", "Charge"),
       description: text(fd, "description"),
-      amountEgp: decimal(fd, "amountEgp", "Amount"),
+      currency: text(fd, "currency") ?? "EGP",
+      amount: decimal(fd, "amount", "Amount"),
+      fxRate: (text(fd, "currency") ?? "EGP") === "EGP" ? null : rate(fd),
+      estimated,
       date: optionalDate(fd, "date"),
-      accountId: text(fd, "accountId") ? Number(text(fd, "accountId")) : null,
-    };
-    await db.$transaction(async (tx) => {
-      await activeAccount(tx, data.accountId, { egpOnly: true });
-      await tx.shipmentCharge.create({ data });
-      await recostShipment(tx, id);
+      accountId: accountId(fd),
     });
   } catch (e) {
     return fail(e);
   }
   revalidatePath(`/shipments/${id}`);
-  return { ok: "Charge added." };
+  return { ok: estimated ? "Estimate added. Enter the actual invoice when it arrives." : "Charge added." };
+}
+
+/** The invoice for an estimated cost arrived: record the actual amount and how it was paid. */
+export async function settleCharge(id: number, chargeId: number, _: FormState, fd: FormData): Promise<FormState> {
+  await requireUser();
+  try {
+    await settle(id, chargeId, {
+      amount: decimal(fd, "amount", "Amount"),
+      fxRate: rate(fd),
+      date: date(fd, "date", "Paid on"),
+      accountId: accountId(fd),
+      description: text(fd, "description"),
+    });
+  } catch (e) {
+    return fail(e);
+  }
+  revalidatePath(`/shipments/${id}`);
+  return { ok: "Actual invoice saved." };
 }
 
 export async function removeCharge(id: number, chargeId: number) {
   await requireUser();
-  await db.$transaction(async (tx) => {
-    await tx.shipmentCharge.delete({ where: { id: chargeId, shipmentId: id } });
-    await recostShipment(tx, id);
-  });
+  await remove(id, chargeId);
   revalidatePath(`/shipments/${id}`);
 }
 
@@ -212,7 +228,7 @@ export async function receiveShipment(id: number, _: FormState, fd: FormData): P
           .join("\n")}`,
       );
     }
-    await receive(id, date(fd, "arrivalDate", "Arrival date"));
+    await receive(id, date(fd, "arrivalDate", "Arrival date"), rate(fd));
   } catch (e) {
     return fail(e);
   }

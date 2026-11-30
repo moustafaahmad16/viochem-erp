@@ -3,6 +3,7 @@ import type { MoneyAccount } from "@prisma/client";
 import { dayOf } from "@/lib/dates";
 import { db, type Tx } from "@/lib/db";
 import { UserError } from "./errors";
+import { chargePaid } from "./shipment-costs";
 import { nextNumber } from "./numbering";
 
 /**
@@ -59,7 +60,10 @@ export async function accountLedgers(where: { id?: number } = {}) {
       moves.push({ date: p.date, order: p.createdAt.getTime(), label: p.number, detail, href: `/suppliers/${p.supplierId}`, amount: out.neg() });
     }
     for (const c of a.charges) {
-      moves.push({ date: c.date ?? c.shipment.orderDate, order: c.id, label: c.kind, detail: `For ${c.shipment.ref}${c.description ? ` · ${c.description}` : ""}`, href: `/shipments/${c.shipmentId}`, amount: dec(c.amountEgp).neg() });
+      if (c.estimated) continue;
+      const paid = chargePaid(c);
+      const detail = `For ${c.shipment.ref}${c.description ? ` · ${c.description}` : ""}${c.currency !== a.currency ? ` · ${c.currency} ${paid.amount.toFixed(2)} at ${paid.rate.toString()}` : ""}`;
+      moves.push({ date: c.date ?? c.shipment.orderDate, order: c.id, label: c.kind, detail, href: `/shipments/${c.shipmentId}`, amount: amountInAccount(a, c.currency, paid.amount, paid.rate).neg() });
     }
     for (const e of a.expenses) {
       moves.push({ date: e.date, order: e.createdAt.getTime(), label: e.number, detail: [e.category, e.payee, e.description].filter(Boolean).join(" · "), href: "/expenses", amount: dec(e.amount).plus(dec(e.vat)).neg() });

@@ -24,9 +24,19 @@ async function lineCosts(tx: Tx, shipmentId: number) {
   return { shipment, costs };
 }
 
-/** Receive a shipment into stock: one new lot per line, costed with freight, duty and other charges. */
-export async function receiveShipment(shipmentId: number, arrivalDate: Date) {
+/**
+ * Receive a shipment into stock: one new lot per line, costed with freight, duty and other charges.
+ * The exchange rate on the arrival day fixes the goods' cost in EGP. When the supplier is paid later
+ * at another rate, the difference is an exchange gain or loss, not a change in the cost of the goods.
+ */
+export async function receiveShipment(shipmentId: number, arrivalDate: Date, fxRate?: Decimal.Value | null) {
   return db.$transaction(async (tx) => {
+    if (fxRate != null) {
+      const rate = new Decimal(fxRate);
+      if (rate.lte(0)) throw new UserError("Exchange rate must be more than zero.");
+      const s = await tx.shipment.findUniqueOrThrow({ where: { id: shipmentId } });
+      if (s.status !== "RECEIVED" && s.currency !== "EGP") await tx.shipment.update({ where: { id: shipmentId }, data: { fxRate: rate.toString() } });
+    }
     const { shipment, costs } = await lineCosts(tx, shipmentId);
     if (shipment.status === "RECEIVED") throw new UserError("This shipment has already been received.");
     if (!shipment.lines.length) throw new UserError("Add the products in this shipment before receiving it.");
@@ -54,21 +64,6 @@ export async function receiveShipment(shipmentId: number, arrivalDate: Date) {
     }
     await tx.shipment.update({ where: { id: shipmentId }, data: { status: "RECEIVED", arrivalDate } });
   });
-}
-
-/**
- * Re-cost a received shipment after its charges change (a customs bill often arrives late).
- * Because each lot keeps its own cost, this updates the lots and every sale already made from them,
- * so margins stay right without any manual correction.
- */
-export async function recostShipment(tx: Tx, shipmentId: number) {
-  const { shipment, costs } = await lineCosts(tx, shipmentId);
-  if (shipment.status !== "RECEIVED") return;
-  for (const line of shipment.lines) {
-    const unitCost = costs.get(line.id)!.toFixed(4);
-    const lot = await tx.lot.update({ where: { shipmentLineId: line.id }, data: { unitCostEgp: unitCost } });
-    await tx.stockMove.updateMany({ where: { lotId: lot.id }, data: { unitCostEgp: unitCost } });
-  }
 }
 
 /** Stock already on the shelf before VIOCHEM started using this app. */
@@ -180,11 +175,22 @@ export async function postInvoice(invoiceId: number) {
 /** Cancel a posted invoice and put its stock back into the same lots. */
 export async function cancelInvoice(invoiceId: number) {
   return db.$transaction(async (tx) => {
-    const invoice = await tx.invoice.findUniqueOrThrow({ where: { id: invoiceId }, include: { lines: { include: { moves: true } } } });
+    const invoice = await tx.invoice.findUniqueOrThrow({ where: { id: invoiceId }, include: { lines: { include: { moves: { include: { lot: { include: { shipmentLine: true } } } } } } } });
     if (invoice.status !== "POSTED") throw new UserError("Only posted invoices can be cancelled.");
     if (await tx.creditNote.count({ where: { invoiceId, status: "POSTED" } })) throw new UserError("Cancel its credit notes first.");
+    // A late shipment cost since the sale charged these units' share to cost of sales. They are back
+    // in stock at the batch's new cost, so that share moves back from cost of sales to stock.
+    const back = new Map<number, Decimal>();
     for (const move of invoice.lines.flatMap((l) => l.moves)) {
       await tx.lot.update({ where: { id: move.lotId }, data: { qtyOnHand: { increment: dec(move.qty).neg().toString() } } });
+      const shipmentId = move.lot.shipmentLine?.shipmentId;
+      const diff = dec(move.lot.unitCostEgp).minus(dec(move.unitCostEgp)).times(dec(move.qty).neg());
+      if (shipmentId && !diff.isZero()) back.set(shipmentId, (back.get(shipmentId) ?? new Decimal(0)).plus(diff));
+    }
+    for (const [shipmentId, diff] of back) {
+      const amount = diff.toDecimalPlaces(2);
+      if (amount.isZero()) continue;
+      await tx.shipmentCostAdjustment.create({ data: { shipmentId, date: today(), memo: `Invoice ${invoice.number} cancelled`, stockEgp: amount.toFixed(2), cogsEgp: amount.neg().toFixed(2) } });
     }
     await tx.stockMove.deleteMany({ where: { invoiceLineId: { in: invoice.lines.map((l) => l.id) } } });
     await tx.invoice.update({ where: { id: invoiceId }, data: { status: "CANCELLED" } });
