@@ -6,7 +6,7 @@ import { useState } from "react";
 import { useT } from "@/i18n/client";
 import { LangSwitch } from "@/i18n/switch";
 import { QuickNew } from "./quick-new";
-import { BarChart3, Boxes, Building2, CalendarClock, FlaskConical, LayoutDashboard, Receipt, Settings, Ship, Upload, Users, FileCheck, Wallet, HandCoins, FileText, Undo2, ClipboardList, BadgeCheck, PackageMinus, Landmark, ReceiptText, TrendingUp, ListTree, NotebookPen, Scale, BookOpen, FileSearch, HardDrive, Trash2, Percent, Layers, Hash, Inbox, PackageSearch, type LucideIcon, Smartphone } from "lucide-react";
+import { BarChart3, Boxes, Building2, CalendarClock, FlaskConical, LayoutDashboard, Receipt, Settings, Ship, Upload, Users, FileCheck, Wallet, HandCoins, FileText, Undo2, ClipboardList, BadgeCheck, PackageMinus, Landmark, ReceiptText, TrendingUp, ListTree, NotebookPen, Scale, BookOpen, FileSearch, HardDrive, Trash2, Percent, Layers, Hash, Inbox, PackageSearch, type LucideIcon, Smartphone, Truck } from "lucide-react";
 
 const SECTIONS: { title: string; links: { href: string; label: string; icon: LucideIcon }[] }[] = [
   { title: "", links: [{ href: "/", label: "Dashboard", icon: LayoutDashboard }] },
@@ -15,6 +15,7 @@ const SECTIONS: { title: string; links: { href: string; label: string; icon: Luc
     links: [
       { href: "/requests", label: "Customer requests", icon: Inbox },
       { href: "/quotes", label: "Quotations", icon: FileText },
+      { href: "/delivery-notes", label: "Delivery notes", icon: Truck },
       { href: "/invoices", label: "Invoices", icon: Receipt },
       { href: "/credit-notes", label: "Credit notes", icon: Undo2 },
       { href: "/customers", label: "Customers", icon: Users },

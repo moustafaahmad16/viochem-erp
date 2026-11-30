@@ -30,7 +30,7 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
   const id = Number((await params).id);
   const inv = await db.invoice.findUnique({
     where: { id },
-    include: { customer: true, quote: true, lines: { include: { item: true, lot: true, moves: { include: { lot: true } } }, orderBy: { id: "asc" } } },
+    include: { customer: true, quote: true, deliveryNote: true, lines: { include: { item: true, lot: true, moves: { include: { lot: true } } }, orderBy: { id: "asc" } } },
   });
   if (!inv) notFound();
   const isDraft = inv.status === "DRAFT";
@@ -65,7 +65,7 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
     <>
       <PageHeader
         title={<span className="flex items-center gap-3"><InvoiceNumber number={inv.number} /> <InvoiceStatusBadge status={inv.status} />{!taxed && <Badge color="gray">{t("Non-taxed")}</Badge>}</span>}
-        subtitle={<><RowLink href={`/customers/${inv.customerId}`}>{inv.customer.name}</RowLink> · {t.date(inv.date)}{inv.deliveryNoteNo && <> · {t("Delivery note {no}", { no: inv.deliveryNoteNo })}</>}{inv.quote && <> · {t("From quotation")} <RowLink href={`/quotes/${inv.quote.id}`}>{inv.quote.number}</RowLink></>}</>}
+        subtitle={<><RowLink href={`/customers/${inv.customerId}`}>{inv.customer.name}</RowLink> · {t.date(inv.date)}{inv.deliveryNote ? <> · {t("Delivery note")} <RowLink href={`/delivery-notes/${inv.deliveryNote.id}`}>{inv.deliveryNote.number}</RowLink></> : inv.deliveryNoteNo && <> · {t("Delivery note {no}", { no: inv.deliveryNoteNo })}</>}{inv.quote && <> · {t("From quotation")} <RowLink href={`/quotes/${inv.quote.id}`}>{inv.quote.number}</RowLink></>}</>}
         back={{ href: "/invoices", label: t("Invoices") }}
         actions={!isDraft && <ButtonLink href={`/print/invoices/${inv.id}`} variant="secondary">{t("Print")}</ButtonLink>}
       />
@@ -197,7 +197,11 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
                   <Field label={t("Invoice date")} name="date" type="date" defaultValue={toInputDate(inv.date)} required />
                   <Select label={t("Invoice type")} name="kind" defaultValue={inv.kind} options={[{ value: "TAXED", label: t("Taxed (with VAT, sent to ETA)") }, { value: "NON_TAXED", label: t("Non-taxed (NT, no VAT)") }]} />
                   <Field label={t("Invoice number")} name="number" defaultValue={isDraftNumber(inv.number) ? "" : inv.number} dir="ltr" hint={t("Leave empty to number it when it is posted")} />
-                  <Field label={t("Delivery note no.")} name="deliveryNoteNo" defaultValue={inv.deliveryNoteNo ?? ""} dir="ltr" />
+                  {inv.deliveryNote ? (
+                    <Field label={t("Delivery note no.")} name="deliveryNoteNo" defaultValue={inv.deliveryNote.number} dir="ltr" readOnly className="opacity-70" hint={t("Filled in from the delivery note.")} />
+                  ) : (
+                    <Field label={t("Delivery note no.")} name="deliveryNoteNo" defaultValue={inv.deliveryNoteNo ?? ""} dir="ltr" />
+                  )}
                   {taxed && (
                     <>
                       <Field label={t("VAT %")} name="vatRate" defaultValue={inv.vatRate.toString()} inputMode="decimal" required />

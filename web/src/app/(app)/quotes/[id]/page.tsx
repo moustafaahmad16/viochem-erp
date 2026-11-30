@@ -3,11 +3,13 @@ import { notFound } from "next/navigation";
 import { ActionForm, Field, Select, Submit, TextArea } from "@/components/forms";
 import { Badge, ButtonLink, Card, PageHeader, RowLink, Table } from "@/components/ui";
 import { invoiceTotals } from "@/lib/costing";
-import { toInputDate } from "@/lib/dates";
+import { toInputDate, today } from "@/lib/dates";
 import { db } from "@/lib/db";
 import { money, pct, qty } from "@/lib/format";
 import { isExpired } from "@/lib/services/quotes";
 import { getT } from "@/i18n/server";
+import { createDeliveryNote } from "../../delivery-notes/actions";
+import { DeliveryNoteStatusBadge } from "../../delivery-notes/status";
 import { addLine, confirmQuote, declineQuote, deleteQuote, editQuote, removeLine, reopenQuote, toInvoice, updateLine, updateQuote } from "../actions";
 import { currentUser } from "@/lib/auth";
 import { availability, NOTHING, shortages } from "@/lib/services/reservations";
@@ -29,7 +31,7 @@ export default async function QuotePage({ params }: PageProps<"/quotes/[id]">) {
   if (!Number.isInteger(id)) notFound();
   const q = await db.quote.findUnique({
     where: { id },
-    include: { customer: true, invoice: true, request: true, lines: { include: { item: true }, orderBy: { id: "asc" } } },
+    include: { customer: true, invoice: true, request: true, deliveryNotes: { orderBy: { id: "asc" } }, lines: { include: { item: true }, orderBy: { id: "asc" } } },
   });
   if (!q) notFound();
   const isOpen = q.status === "OPEN";
@@ -172,13 +174,33 @@ export default async function QuotePage({ params }: PageProps<"/quotes/[id]">) {
               </ActionForm>
             </Card>
           )}
+          {live && q.lines.length > 0 && (
+            <Card title={t("Delivery note")}>
+              <ActionForm action={createDeliveryNote.bind(null, q.id)}>
+                <p className="text-sm text-slate-600">{t("When the customer accepts, make the delivery note (إذن تسليم) for the goods going out. The invoice is then made from it and carries its number.")}</p>
+                <Field label={t("Delivery date")} name="date" type="date" defaultValue={toInputDate(today())} required />
+                {isOpen && short.length > 0 && (
+                  <div className="rounded-lg bg-red-50 p-3 text-sm text-red-800">
+                    {short.map((w) => <p key={w}>{t.message(w)}</p>)}
+                    {isAdmin ? (
+                      <label className="mt-2 flex items-center gap-2 font-medium"><input type="checkbox" name="short" /> {t("Confirm anyway")}</label>
+                    ) : (
+                      <p className="mt-1">{t("Only an admin can confirm it.")}</p>
+                    )}
+                  </div>
+                )}
+                {expired && <p className="text-sm text-amber-800">{t("This quotation has expired. Check the prices are still right.")}</p>}
+                <Submit confirm={t("Make the delivery note for {number}?", { number: q.number })}>{t("Make delivery note")}</Submit>
+              </ActionForm>
+            </Card>
+          )}
           {live && (
-            <Card title={t("Turn into invoice")}>
+            <Card title={t("Invoice without a delivery note")}>
               <ActionForm action={toInvoice.bind(null, q.id)}>
                 <p className="text-sm text-slate-600">{t("Makes a draft invoice dated today with these products and prices. You can still change the quantities and prices before posting it.")}</p>
                 <Select label={t("Invoice type")} name="kind" defaultValue={q.kind} options={[{ value: "TAXED", label: t("Taxed (with VAT, sent to ETA)") }, { value: "NON_TAXED", label: t("Non-taxed (NT, no VAT)") }]} />
                 {expired && <p className="text-sm text-amber-800">{t("This quotation has expired. Check the prices are still right.")}</p>}
-                <Submit confirm={t("Turn {number} into an invoice?", { number: q.number })}>{t("Turn into invoice")}</Submit>
+                <Submit variant="secondary" confirm={t("Turn {number} into an invoice?", { number: q.number })}>{t("Turn into invoice")}</Submit>
               </ActionForm>
             </Card>
           )}
@@ -210,6 +232,18 @@ export default async function QuotePage({ params }: PageProps<"/quotes/[id]">) {
                   </ActionForm>
                 )}
               </div>
+            </Card>
+          )}
+          {q.deliveryNotes.length > 0 && (
+            <Card title={t("Delivery notes")}>
+              <ul className="space-y-1 text-sm">
+                {q.deliveryNotes.map((d) => (
+                  <li key={d.id} className="flex items-center justify-between gap-2">
+                    <span><RowLink href={`/delivery-notes/${d.id}`}>{d.number}</RowLink> · {t.date(d.date)}</span>
+                    <DeliveryNoteStatusBadge status={d.status} />
+                  </li>
+                ))}
+              </ul>
             </Card>
           )}
           {q.status === "ACCEPTED" && q.invoice && (
