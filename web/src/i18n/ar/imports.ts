@@ -151,7 +151,7 @@ export const imports: Record<string, string> = {
   "Exchange rate (EGP per 1)": "سعر الصرف (جنيه لكل 1)",
   "Only if not EGP": "فقط لغير الجنيه",
   "The rate on the day paid. For an estimate, today's rate.": "السعر يوم الدفع. وللتقدير، سعر اليوم.",
-  "For an estimate, the account is left out: it's paid when you enter the actual invoice.": "في حالة التقدير لا يُختار حساب: يُسجَّل الدفع عند إدخال الفاتورة الفعلية.",
+  "You'll choose the bank or cash account when the actual invoice arrives.": "ستختار البنك أو الخزينة عند وصول الفاتورة الفعلية.",
   "This shipment is received. A cost added or changed now goes into the batches still in stock; the share for goods already sold goes to cost of sales.":
     "تم استلام هذه الشحنة. أي مصروف يُضاف أو يُعدَّل الآن يدخل في تكلفة التشغيلات الموجودة في المخزن، ونصيب البضاعة المباعة يذهب إلى تكلفة المبيعات.",
   "Your best estimate until the goods arrive. It is fixed at the rate on the arrival day.": "أفضل تقدير لديك حتى وصول البضاعة. ويُثبَّت على سعر يوم الوصول.",

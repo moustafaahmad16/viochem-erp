@@ -238,7 +238,8 @@ export default async function ShipmentPage({ params, searchParams }: PageProps<"
             )}
             <div className="border-t border-slate-100 bg-slate-50/60 p-4">
               <h3 className="mb-3 text-sm font-semibold text-slate-800">{t("Add a cost")}</h3>
-              <ActionForm action={addCharge.bind(null, s.id)} className="space-y-3" resetOnSuccess>
+              {/* "group" lets the account field hide itself while "estimate" is picked: an estimate isn't paid yet. */}
+              <ActionForm action={addCharge.bind(null, s.id)} className="group space-y-3" resetOnSuccess>
                 <fieldset>
                   <legend className="mb-1.5 text-sm text-slate-700">{t("What was it for?")}</legend>
                   <div className="flex flex-wrap gap-2">
@@ -258,7 +259,7 @@ export default async function ShipmentPage({ params, searchParams }: PageProps<"
                       { value: "estimate", label: t("Not yet, enter an estimate") },
                     ].map((o, i) => (
                       <label key={o.value} className="cursor-pointer rounded-full border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-700 hover:border-brand-400 has-[:checked]:border-brand-600 has-[:checked]:bg-brand-600 has-[:checked]:text-white has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand-300">
-                        <input type="radio" name="status" value={o.value} defaultChecked={i === 0} className="sr-only" />
+                        <input type="radio" name="status" value={o.value} defaultChecked={i === 0} className={`sr-only ${o.value === "estimate" ? "estimate-choice" : ""}`} />
                         {o.label}
                       </label>
                     ))}
@@ -268,10 +269,12 @@ export default async function ShipmentPage({ params, searchParams }: PageProps<"
                   <Field label={t("Amount")} name="amount" inputMode="decimal" required placeholder={t("e.g. {value}", { value: "25000" })} />
                   <Select label={t("Currency")} name="currency" defaultValue="EGP" options={currencies.map((c) => ({ value: c, label: c }))} />
                   <Field label={t("Exchange rate (EGP per 1)")} name="fxRate" inputMode="decimal" placeholder={t("Only if not EGP")} hint={t("The rate on the day paid. For an estimate, today's rate.")} />
-                  <AccountSelect label="Paid from" accounts={accounts} />
-                  <Field label={t("Paid on")} name="date" type="date" defaultValue={toInputDate(today())} />
+                  <div className="group-has-[.estimate-choice:checked]:hidden">
+                    <AccountSelect label="Paid from" accounts={accounts} />
+                  </div>
+                  <Field label={t("Date")} name="date" type="date" defaultValue={toInputDate(today())} />
                 </div>
-                <p className="text-xs text-slate-500">{t("For an estimate, the account is left out: it's paid when you enter the actual invoice.")}</p>
+                <p className="hidden text-xs text-slate-500 group-has-[.estimate-choice:checked]:block">{t("You'll choose the bank or cash account when the actual invoice arrives.")}</p>
                 <Field label={t("Note (optional)")} name="description" placeholder={t("e.g. {value}", { value: t("Bill no. 1234") })} />
                 {received && <p className="text-xs text-slate-500">{t("This shipment is received. A cost added or changed now goes into the batches still in stock; the share for goods already sold goes to cost of sales.")}</p>}
                 <Submit>{t("Add cost")}</Submit>
