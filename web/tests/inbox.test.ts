@@ -81,8 +81,8 @@ describe("requests from reps outside the office", () => {
     const link = `${URL_}/r/${rep.code}`;
     const { res, body } = await send(link, {
       customer: "inbox known customer",
-      // A name no other test file gives a product, since the test database is shared between files.
       phone: "0100 123 4567",
+      // A name no other test file gives a product, since the test database is shared between files.
       product: ["Inbox Linalool", "106-24-1", "Inbox Unknown Musk"],
       qty: ["25", "١٠", "1,500"],
       unit: ["kg", "kg", "g"],
