@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { creditNoteDocs } from "./credit-note";
+import { deliveryNoteDocs } from "./delivery-note";
 import { invoiceDocs } from "./invoice";
 import { purchaseOrderDocs } from "./purchase-order";
 import { quoteDocs } from "./quote";
@@ -18,6 +19,7 @@ export const PRINTABLE = {
   quotes: { title: "Quotations", load: quoteDocs },
   "purchase-orders": { title: "Purchase orders", load: purchaseOrderDocs },
   "credit-notes": { title: "Credit notes", load: creditNoteDocs },
+  "delivery-notes": { title: "Delivery notes", load: deliveryNoteDocs },
   statements: { title: "Statements", load: statementDocs },
 } satisfies Record<string, { title: string; load: (ids: number[]) => Promise<PrintDoc[]> }>;
 

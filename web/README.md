@@ -7,12 +7,13 @@ Imports, stock by lot, sales invoices and margins for VIOCHEM, an importer of ar
 - **Import shipments**: products and prices in the supplier's currency, the exchange rate, and every charge (freight, duty, clearance). Receiving a shipment turns each product into a lot with its real landed cost per kg.
 - **Late bills**: adding or changing a charge after the goods arrived re-costs the lots and every sale already made from them.
 - **Stock by lot**: expiry dates, supplier batch numbers, full history, stock count corrections, opening stock.
+- **Delivery notes (إذن تسليم)**: made from a quotation the customer accepted, numbered DN-2026-0001, printed bilingual with signature boxes and no prices. The invoice is made from the delivery note and carries its number. Until then its products stay reserved.
 - **Sales invoices**: draft, post, cancel. Posting takes stock earliest-expiry first (or a chosen lot) and won't sell stock that isn't there on that date. Bilingual printed tax invoice.
 - **Payments**: what each customer owes and what is owed to each supplier, by how late it is; payments received and paid; running statements and a printable bilingual customer statement.
 - **Accounting**: bank accounts and cash boxes with balances from every payment, charge, expense and transfer; expenses by category; profit and loss by month.
 - **E-invoicing**: sends posted invoices to the Egyptian Tax Authority and keeps the result on the invoice.
 - **Excel import**: products, suppliers, customers (with opening balances) and opening stock, from downloadable templates. A file with any problem saves nothing.
-- **Printing**: every printed document and report is A4 portrait. In the lists of invoices, quotations, purchase orders, credit notes and customers (statements), tick several to print them together, or download them as one PDF or as a PDF each in a zip. PDF downloads are made by the Windows app, or by a Chromium through Playwright on a server that has one (`PDF_CHROMIUM_PATH`); elsewhere, Print and Save as PDF still gives one file.
+- **Printing**: every printed document and report is A4 portrait. In the lists of invoices, quotations, delivery notes, purchase orders, credit notes and customers (statements), tick several to print them together, or download them as one PDF or as a PDF each in a zip. PDF downloads are made by the Windows app, or by a Chromium through Playwright on a server that has one (`PDF_CHROMIUM_PATH`); elsewhere, Print and Save as PDF still gives one file.
 - **Reports**: profit and loss; margin by product, customer, shipment or lot; expiring lots; dashboard.
 - **Dates** are stored as calendar days and always shown as `08 Oct 2026`, so day and month can't be swapped.
 

@@ -1,0 +1,89 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import type { FormState } from "@/components/forms";
+import { date, decimal, fail, optionalDate, text } from "@/lib/actions";
+import { requireUser } from "@/lib/auth";
+import { UserError } from "@/lib/services/errors";
+import * as svc from "@/lib/services/delivery-notes";
+import { ShortError } from "@/lib/services/quotes";
+import type { InvoiceKind } from "@prisma/client";
+
+const kindOf = (fd: FormData): InvoiceKind => (fd.get("kind") === "NON_TAXED" ? "NON_TAXED" : "TAXED");
+
+/** From the quotation page, once the customer accepts. */
+export async function createDeliveryNote(quoteId: number, _: FormState, fd: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const admin = user.role === "ADMIN";
+  let id: number;
+  try {
+    id = (await svc.createDeliveryNote(quoteId, {
+      date: optionalDate(fd, "date") ?? undefined,
+      deliverTo: text(fd, "deliverTo"),
+      carrier: text(fd, "carrier"),
+      notes: text(fd, "notes"),
+      allowShort: admin && fd.get("short") === "on",
+    })).id;
+  } catch (e) {
+    if (e instanceof ShortError) return fail(new UserError(`${e.message}\n${admin ? "Tick \"Confirm anyway\" to reserve what there is." : "Ask an admin to confirm it."}`));
+    return fail(e);
+  }
+  revalidatePath("/quotes");
+  revalidatePath(`/quotes/${quoteId}`);
+  revalidatePath("/stock");
+  redirect(`/delivery-notes/${id}`);
+}
+
+export async function updateDeliveryNote(id: number, _: FormState, fd: FormData): Promise<FormState> {
+  await requireUser();
+  try {
+    await svc.updateDeliveryNote(id, { date: date(fd, "date", "Delivery date"), deliverTo: text(fd, "deliverTo"), carrier: text(fd, "carrier"), notes: text(fd, "notes") });
+  } catch (e) {
+    return fail(e);
+  }
+  revalidatePath(`/delivery-notes/${id}`);
+  return { ok: "Saved." };
+}
+
+export async function updateLine(id: number, lineId: number, _: FormState, fd: FormData): Promise<FormState> {
+  await requireUser();
+  try {
+    await svc.updateDeliveryLine(id, lineId, decimal(fd, "qty", "Quantity"));
+  } catch (e) {
+    return fail(e);
+  }
+  revalidatePath(`/delivery-notes/${id}`);
+  return { ok: "Saved." };
+}
+
+export async function removeLine(id: number, lineId: number) {
+  await requireUser();
+  await svc.removeDeliveryLine(id, lineId);
+  revalidatePath(`/delivery-notes/${id}`);
+}
+
+export async function cancelDeliveryNote(id: number): Promise<FormState> {
+  await requireUser();
+  try {
+    await svc.cancelDeliveryNote(id);
+  } catch (e) {
+    return fail(e);
+  }
+  revalidatePath(`/delivery-notes/${id}`);
+  revalidatePath("/stock");
+  return { ok: "Cancelled. The quotation is confirmed again, so a new delivery note can be made from it." };
+}
+
+export async function toInvoice(id: number, _: FormState, fd: FormData): Promise<FormState> {
+  await requireUser();
+  let invoiceId: number;
+  try {
+    invoiceId = (await svc.deliveryNoteToInvoice(id, kindOf(fd))).id;
+  } catch (e) {
+    return fail(e);
+  }
+  revalidatePath("/delivery-notes");
+  revalidatePath(`/delivery-notes/${id}`);
+  redirect(`/invoices/${invoiceId}`);
+}

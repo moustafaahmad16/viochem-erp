@@ -3,8 +3,8 @@ import { db } from "@/lib/db";
 import { today } from "@/lib/dates";
 
 /**
- * Reserved stock. A confirmed quotation holds its products until its valid-until date, and a draft
- * invoice (taxed or not) holds its products until it is posted or deleted. Nothing leaves the
+ * Reserved stock. A confirmed quotation holds its products until its valid-until date, a delivery note
+ * holds them until it is invoiced, and a draft invoice (taxed or not) holds them until it is posted or deleted. Nothing leaves the
  * batches until an invoice is posted; reserving only lowers what is free to promise to others.
  */
 
@@ -26,18 +26,19 @@ export const reservingQuote = (on: Date = today(), quoteId?: number) => ({
 /** On hand (batches not yet expired), reserved, and free for each product, leaving out the given quotation or invoice. */
 export async function availability(itemIds?: number[], except: Except = {}, on: Date = today()): Promise<Map<number, Availability>> {
   const itemId = itemIds ? { in: itemIds } : undefined;
-  const [stock, quoted, drafts] = await Promise.all([
+  const [stock, quoted, delivered, drafts] = await Promise.all([
     db.lot.findMany({ where: { itemId, qtyOnHand: { gt: 0 }, OR: [{ expiryDate: null }, { expiryDate: { gte: on } }] }, select: { itemId: true, qtyOnHand: true, unitCostEgp: true } }),
     db.quoteLine.groupBy({ by: ["itemId"], where: { itemId, quote: reservingQuote(on, except.quoteId) }, _sum: { qty: true } }),
+    db.deliveryNoteLine.groupBy({ by: ["itemId"], where: { itemId, note: { status: "OPEN" } }, _sum: { qty: true } }),
     db.invoiceLine.groupBy({ by: ["itemId"], where: { itemId, invoice: { status: "DRAFT", ...(except.invoiceId ? { id: { not: except.invoiceId } } : {}) } }, _sum: { qty: true } }),
   ]);
-  const ids = new Set([...(itemIds ?? []), ...stock.map((s) => s.itemId), ...quoted.map((q) => q.itemId), ...drafts.map((d) => d.itemId)]);
+  const ids = new Set([...(itemIds ?? []), ...stock.map((s) => s.itemId), ...quoted.map((q) => q.itemId), ...delivered.map((d) => d.itemId), ...drafts.map((d) => d.itemId)]);
   const result = new Map<number, Availability>();
   for (const id of ids) {
     const lots = stock.filter((s) => s.itemId === id);
     const onHand = lots.reduce((s, l) => s.plus(dec(l.qtyOnHand)), ZERO);
     const value = lots.reduce((s, l) => s.plus(dec(l.qtyOnHand).times(dec(l.unitCostEgp))), ZERO);
-    const reserved = dec(quoted.find((q) => q.itemId === id)?._sum.qty).plus(dec(drafts.find((d) => d.itemId === id)?._sum.qty));
+    const reserved = dec(quoted.find((q) => q.itemId === id)?._sum.qty).plus(dec(delivered.find((d) => d.itemId === id)?._sum.qty)).plus(dec(drafts.find((d) => d.itemId === id)?._sum.qty));
     result.set(id, { onHand, reserved, free: onHand.minus(reserved), avgCost: onHand.gt(0) ? value.div(onHand) : null });
   }
   return result;
@@ -63,14 +64,16 @@ export async function shortages(lines: { itemId: number; qty: { toString(): stri
   });
 }
 
-/** Who is holding a product: confirmed quotations and draft invoices, oldest first. */
+/** Who is holding a product: confirmed quotations, delivery notes not yet invoiced and draft invoices, oldest first. */
 export async function reservationsFor(itemId: number, on: Date = today()) {
-  const [quotes, invoices] = await Promise.all([
+  const [quotes, notes, invoices] = await Promise.all([
     db.quoteLine.findMany({ where: { itemId, quote: reservingQuote(on) }, include: { quote: { include: { customer: true } } } }),
+    db.deliveryNoteLine.findMany({ where: { itemId, note: { status: "OPEN" } }, include: { note: { include: { customer: true } } } }),
     db.invoiceLine.findMany({ where: { itemId, invoice: { status: "DRAFT" } }, include: { invoice: { include: { customer: true } } } }),
   ]);
   return [
     ...quotes.map((l) => ({ key: `q${l.id}`, kind: "quote" as const, href: `/quotes/${l.quoteId}`, number: l.quote.number, customer: l.quote.customer.name, date: l.quote.date, until: l.quote.validUntil, qty: dec(l.qty) })),
+    ...notes.map((l) => ({ key: `d${l.id}`, kind: "delivery" as const, href: `/delivery-notes/${l.noteId}`, number: l.note.number, customer: l.note.customer.name, date: l.note.date, until: null, qty: dec(l.qty) })),
     ...invoices.map((l) => ({ key: `i${l.id}`, kind: "invoice" as const, href: `/invoices/${l.invoiceId}`, number: l.invoice.number, customer: l.invoice.customer.name, date: l.invoice.date, until: null, qty: dec(l.qty) })),
   ].sort((a, b) => a.date.getTime() - b.date.getTime());
 }
