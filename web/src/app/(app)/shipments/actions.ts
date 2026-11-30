@@ -92,6 +92,16 @@ export async function updateShipment(id: number, _: FormState, fd: FormData): Pr
   return { ok: "Saved." };
 }
 
+/** One click on the progress bar: ordered, in transit or at customs. Receiving has its own button. */
+export async function setShipmentStatus(id: number, status: string) {
+  await requireUser();
+  if (!STATUSES.includes(status as never)) throw new UserError("Choose a status.");
+  await editable(id);
+  await db.shipment.update({ where: { id }, data: { status: status as (typeof STATUSES)[number] } });
+  revalidatePath(`/shipments/${id}`);
+  revalidatePath("/shipments");
+}
+
 /** The certificate file in a form, if one was chosen. */
 async function certificate(fd: FormData) {
   const file = fd.get("certificate");
