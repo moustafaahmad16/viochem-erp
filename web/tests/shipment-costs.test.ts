@@ -1,0 +1,110 @@
+import Decimal from "decimal.js";
+import { beforeAll, describe, expect, it } from "vitest";
+import { db } from "@/lib/db";
+import { parseInputDate } from "@/lib/dates";
+import { accountLedgers } from "@/lib/services/banking";
+import { generalLedger, totals, trialBalance } from "@/lib/services/gl";
+import { createInvoice, createShipment, postInvoice, receiveShipment } from "@/lib/services/inventory";
+import { recordSupplierPayment } from "@/lib/services/payments";
+import { addCharge, removeCharge, settleCharge } from "@/lib/services/shipment-costs";
+
+// 2029 dates keep these books apart from the other test files, which share the database.
+const d = (s: string) => parseInputDate(s)!;
+const n = (v: { toString(): string }) => Number(v.toString());
+const START = d("2029-01-01");
+const END = d("2029-12-31");
+let egp: number, eur: number, supplier: number, customer: number, item: number, shipment: number;
+
+const balance = async (code: string, to = END) => {
+  const t = totals(await generalLedger(), { from: START, to }).get(code);
+  return t ? n(t.debit.minus(t.credit)) : 0;
+};
+const charge = (over: Partial<Parameters<typeof addCharge>[1]>) =>
+  addCharge(shipment, { kind: "Freight", description: null, currency: "EGP", amount: "1", fxRate: null, estimated: false, date: d("2029-01-20"), accountId: egp, ...over });
+
+beforeAll(async () => {
+  egp = (await db.moneyAccount.create({ data: { name: "SC EGP bank", openingBalance: 1000000, openingDate: d("2029-01-01") } })).id;
+  eur = (await db.moneyAccount.create({ data: { name: "SC EUR bank", currency: "EUR", openingBalance: 0 } })).id;
+  supplier = (await db.supplier.create({ data: { name: "SC Supplier", currency: "USD" } })).id;
+  customer = (await db.customer.create({ data: { name: "SC Customer" } })).id;
+  item = (await db.item.create({ data: { code: "SC-ITEM", name: "Sodium benzoate" } })).id;
+
+  // USD 10,000 of goods, ordered when the rate looked like 49.
+  shipment = (await createShipment({ supplierId: supplier, currency: "USD", fxRate: "49", orderDate: d("2029-01-05"), etd: null, eta: null, supplierInvoiceNo: null, allocation: "VALUE", notes: null })).id;
+  await db.shipmentLine.create({ data: { shipmentId: shipment, itemId: item, qty: 1000, unitPrice: 10 } });
+});
+
+describe("shipment costs in other currencies and estimates", () => {
+  it("pays freight in USD at the rate on the day paid", async () => {
+    await expect(charge({ currency: "USD", amount: "1000" })).rejects.toThrow(/exchange rate for USD/);
+    await expect(charge({ currency: "USD", amount: "1000", fxRate: "50.5", accountId: eur })).rejects.toThrow(/holds EUR/);
+    await charge({ currency: "USD", amount: "1000", fxRate: "50.5" });
+    const c = await db.shipmentCharge.findFirstOrThrow({ where: { shipmentId: shipment, kind: "Freight" } });
+    expect([c.currency, n(c.amount), n(c.amountEgp)]).toEqual(["USD", 1000, 50500]);
+
+    const [bank] = await accountLedgers({ id: egp });
+    expect(bank.ledger.find((m) => m.label === "Freight")?.amount.toNumber()).toBe(-50500);
+  });
+
+  it("carries estimates for invoices not here yet, and fixes the goods at the arrival day's rate", async () => {
+    await charge({ kind: "Customs clearance", amount: "15000", estimated: true, accountId: null, date: d("2029-01-25") });
+    await charge({ kind: "Insurance", currency: "USD", amount: "100", fxRate: "50", estimated: true, accountId: null, date: d("2029-01-25") });
+    // On arrival, USD 1 = EGP 50: goods 500,000 + freight 50,500 + estimates 15,000 and 5,000 = 570,500 for 1,000 kg.
+    await receiveShipment(shipment, d("2029-02-01"), "50");
+    const lot = await db.lot.findFirstOrThrow({ where: { itemId: item } });
+    expect(n(lot.unitCostEgp)).toBe(570.5);
+    expect(await balance("2130", d("2029-02-10"))).toBe(-20000); // owed, invoices not yet received
+  });
+
+  it("puts the actual invoice's difference into stock for what is left, and cost of sales for what was sold", async () => {
+    const inv = await createInvoice(customer, d("2029-02-05"));
+    await db.invoiceLine.create({ data: { invoiceId: inv.id, itemId: item, qty: 400, unitPrice: 800 } });
+    await postInvoice(inv.id);
+
+    // Clearance comes in at 16,000: 1,000 more, 600 for the 600 kg in stock and 400 for the 400 kg sold.
+    const clearance = await db.shipmentCharge.findFirstOrThrow({ where: { shipmentId: shipment, kind: "Customs clearance" } });
+    await settleCharge(shipment, clearance.id, { amount: "16000", fxRate: null, date: d("2029-02-15"), accountId: egp, description: "Bill 77" });
+    await expect(settleCharge(shipment, clearance.id, { amount: "16000", fxRate: null, date: d("2029-02-15"), accountId: egp, description: null })).rejects.toThrow(/already the actual/);
+
+    // Insurance comes in at USD 110, paid when USD 1 = 51. The cost is USD 110 at the arrival rate of 50,
+    // 500 more than the estimate; the extra 1 EGP a dollar (110) is an exchange loss.
+    const insurance = await db.shipmentCharge.findFirstOrThrow({ where: { shipmentId: shipment, kind: "Insurance" } });
+    await settleCharge(shipment, insurance.id, { amount: "110", fxRate: "51", date: d("2029-02-20"), accountId: egp, description: null });
+
+    const adjustments = await db.shipmentCostAdjustment.findMany({ where: { shipmentId: shipment }, orderBy: { id: "asc" } });
+    expect(adjustments.map((a) => [n(a.stockEgp), n(a.cogsEgp)])).toEqual([[600, 400], [300, 200]]);
+    expect(n((await db.lot.findFirstOrThrow({ where: { itemId: item } })).unitCostEgp)).toBe(572);
+    // The sale keeps the cost it was made at.
+    expect(n((await db.stockMove.findFirstOrThrow({ where: { kind: "SALE", lot: { itemId: item } } })).unitCostEgp)).toBe(570.5);
+  });
+
+  it("books the supplier's rate change at payment as an exchange loss, not product cost", async () => {
+    // Paid 3 months later at 52: 520,000 for goods costed at 500,000.
+    await recordSupplierPayment(supplier, { date: d("2029-05-01"), amount: "10000", currency: "USD", fxRate: "52", shipmentId: shipment, accountId: egp, method: "BANK_TRANSFER", reference: null, notes: null });
+
+    const gl = await generalLedger();
+    for (const e of gl.entries) expect([e.ref, n(e.lines.reduce((s, l) => s.plus(l.debit).minus(l.credit), new Decimal(0)))]).toEqual([e.ref, 0]);
+    const tb = trialBalance(gl, END);
+    expect(n(tb.debit)).toBe(n(tb.credit));
+
+    expect(await balance("6350")).toBe(20110); // 20,000 on the supplier, 110 on insurance
+    expect(await balance("1310")).toBe(343200); // 600 kg at 572
+    expect(await balance("5100")).toBe(228800); // 400 kg at 570.5, plus 400 and 200 of late costs
+    expect(await balance("1320")).toBe(0);
+    expect(await balance("2130")).toBe(0);
+    expect(await balance("2110")).toBe(0);
+    const [bank] = await accountLedgers({ id: egp });
+    expect(bank.balance.toNumber()).toBe(1000000 - 50500 - 16000 - 5610 - 520000);
+  });
+
+  it("takes a removed cost back out of stock and cost of sales", async () => {
+    await charge({ kind: "Port fees", amount: "2000", date: d("2029-06-01") });
+    const port = await db.shipmentCharge.findFirstOrThrow({ where: { shipmentId: shipment, kind: "Port fees" } });
+    expect(n((await db.lot.findFirstOrThrow({ where: { itemId: item } })).unitCostEgp)).toBe(574);
+    await removeCharge(shipment, port.id);
+    expect(n((await db.lot.findFirstOrThrow({ where: { itemId: item } })).unitCostEgp)).toBe(572);
+    expect(await balance("1310")).toBe(343200);
+    expect(await balance("5100")).toBe(228800);
+    expect(await balance("1320")).toBe(0);
+  });
+});

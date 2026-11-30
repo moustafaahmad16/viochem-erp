@@ -1,0 +1,183 @@
+import Decimal from "decimal.js";
+import type { MoneyAccount } from "@prisma/client";
+import { landedUnitCosts } from "@/lib/costing";
+import { db, type Tx } from "@/lib/db";
+import { today } from "@/lib/dates";
+import { activeAccount, amountInAccount } from "./banking";
+import { UserError } from "./errors";
+
+/**
+ * The costs on top of an import shipment's goods: freight, duty, clearance and the rest.
+ *
+ * A cost can be paid in EGP or in another currency (freight is often paid in USD); its EGP value is
+ * taken at the rate on the day it is paid. A cost whose invoice hasn't arrived yet can be entered as
+ * an estimate, so the goods carry it from the day they arrive. When the invoice comes, the estimate
+ * is replaced by the actual amount.
+ *
+ * Once the goods are received, a change in the costs is not pushed back into sales already made:
+ * the share for what is still in stock goes into its cost, and the share for what was already sold
+ * goes to cost of sales on the day of the change (see ShipmentCostAdjustment).
+ */
+
+const dec = (v: { toString(): string }) => new Decimal(v.toString());
+const ZERO = new Decimal(0);
+
+function positive(v: string, what: string) {
+  const d = new Decimal(v);
+  if (d.lte(0)) throw new UserError(`${what} must be more than 0.`);
+  return d;
+}
+
+function currencyCode(c: string) {
+  const code = c.trim().toUpperCase();
+  if (!/^[A-Z]{3}$/.test(code)) throw new UserError("Choose a currency.");
+  return code;
+}
+
+/** EGP per unit, or 1 for EGP. */
+function rateFor(currency: string, rate: string | null, label = "Exchange rate") {
+  if (currency === "EGP") return new Decimal(1);
+  if (!rate) throw new UserError(`Enter the exchange rate for ${currency}: how many EGP for 1 ${currency}.`);
+  return positive(rate, label);
+}
+
+/** The account must be able to pay this currency: an EGP account, or one in the same currency. */
+async function payingAccount(tx: Tx, accountId: number | null, currency: string, amount: Decimal, rate: Decimal): Promise<MoneyAccount | null> {
+  const account = await activeAccount(tx, accountId);
+  if (account) amountInAccount(account, currency, amount, rate);
+  return account;
+}
+
+/** Each line's total landed cost in EGP, and the unit costs, from the shipment's charges as they are now. */
+async function landed(tx: Tx, shipmentId: number) {
+  const shipment = await tx.shipment.findUniqueOrThrow({ where: { id: shipmentId }, include: { lines: { include: { lot: true } }, charges: true } });
+  const units = landedUnitCosts(
+    shipment.lines.map((l) => ({ id: l.id, qty: dec(l.qty), unitPrice: dec(l.unitPrice) })),
+    dec(shipment.fxRate),
+    shipment.charges.map((c) => dec(c.amountEgp)),
+    shipment.allocation,
+  );
+  const charges = shipment.charges.reduce((s, c) => s.plus(dec(c.amountEgp)), ZERO);
+  return { shipment, units, charges };
+}
+
+/**
+ * Make a change to a shipment's costs. Before the goods arrive, that's all. After, each batch's cost
+ * per unit is updated for what is still in stock, and a cost adjustment records how much of the
+ * change went to stock and how much to cost of sales. Sales already made keep the cost they had.
+ */
+export async function changeCosts<T>(tx: Tx, shipmentId: number, date: Date, memo: string, change: () => Promise<T>): Promise<T> {
+  const before = await landed(tx, shipmentId);
+  const result = await change();
+  if (before.shipment.status !== "RECEIVED") return result;
+  const after = await landed(tx, shipmentId);
+  const total = after.charges.minus(before.charges);
+  if (total.isZero()) return result;
+
+  let stock = ZERO;
+  for (const line of after.shipment.lines) {
+    const qty = dec(line.qty);
+    const unit = after.units.get(line.id)!;
+    if (!line.lot || qty.isZero()) continue;
+    const lineChange = unit.minus(before.units.get(line.id)!).times(qty);
+    stock = stock.plus(lineChange.times(dec(line.lot.qtyOnHand)).div(qty));
+    await tx.lot.update({ where: { id: line.lot.id }, data: { unitCostEgp: unit.toFixed(4) } });
+  }
+  stock = stock.toDecimalPlaces(2);
+  await tx.shipmentCostAdjustment.create({
+    data: { shipmentId, date, memo, stockEgp: stock.toFixed(2), cogsEgp: total.minus(stock).toFixed(2) },
+  });
+  return result;
+}
+
+export type NewCharge = {
+  kind: string;
+  description: string | null;
+  currency: string;
+  amount: string;
+  /** EGP for 1 unit: on the day paid, or for an estimate, the rate expected. */
+  fxRate: string | null;
+  /** True when the invoice hasn't arrived and this is an estimate. */
+  estimated: boolean;
+  date: Date | null;
+  accountId: number | null;
+};
+
+/** Add a cost that was paid, or an estimate of one whose invoice hasn't come yet. */
+export async function addCharge(shipmentId: number, c: NewCharge) {
+  const currency = currencyCode(c.currency);
+  const amount = positive(c.amount, "Amount");
+  const rate = rateFor(currency, c.fxRate);
+  const amountEgp = amount.times(rate).toDecimalPlaces(2);
+  return db.$transaction(async (tx) => {
+    const shipment = await tx.shipment.findUniqueOrThrow({ where: { id: shipmentId } });
+    const date = c.date ?? today();
+    const label = [c.kind, c.description].filter(Boolean).join(" · ");
+    if (!c.estimated) await payingAccount(tx, c.accountId, currency, amount, rate);
+    // An estimate is owed from the day the goods arrive, or from today if they already have.
+    const estimatedOn = shipment.arrivalDate && shipment.arrivalDate > date ? shipment.arrivalDate : date;
+    return changeCosts(tx, shipmentId, date, c.estimated ? `Estimate · ${label}` : label, () =>
+      tx.shipmentCharge.create({
+        data: {
+          shipmentId,
+          kind: c.kind,
+          description: c.description,
+          currency,
+          amount: amount.toFixed(2),
+          fxRate: rate.toString(),
+          amountEgp: amountEgp.toFixed(2),
+          ...(c.estimated
+            ? { estimated: true, estimateEgp: amountEgp.toFixed(2), estimatedOn, date: null, accountId: null }
+            : { date: c.date, accountId: c.accountId }),
+        },
+      }),
+    );
+  });
+}
+
+/**
+ * The invoice for an estimated cost has arrived and been paid. The cost becomes the actual amount.
+ * In another currency, the actual amount is valued at the rate of the estimate, the same as the goods,
+ * and any difference against the rate on the day paid is an exchange gain or loss.
+ */
+export async function settleCharge(shipmentId: number, chargeId: number, p: { amount: string; fxRate: string | null; date: Date; accountId: number | null; description: string | null }) {
+  const amount = positive(p.amount, "Amount");
+  return db.$transaction(async (tx) => {
+    const c = await tx.shipmentCharge.findUniqueOrThrow({ where: { id: chargeId, shipmentId } });
+    if (!c.estimated) throw new UserError("This cost is already the actual amount.");
+    const paidRate = rateFor(c.currency, p.fxRate, "Exchange rate on the day paid");
+    await payingAccount(tx, p.accountId, c.currency, amount, paidRate);
+    const amountEgp = amount.times(dec(c.fxRate)).toDecimalPlaces(2);
+    const label = [c.kind, p.description ?? c.description].filter(Boolean).join(" · ");
+    return changeCosts(tx, shipmentId, p.date, `Actual invoice · ${label}`, () =>
+      tx.shipmentCharge.update({
+        where: { id: chargeId },
+        data: {
+          estimated: false,
+          amount: amount.toFixed(2),
+          amountEgp: amountEgp.toFixed(2),
+          paidFxRate: c.currency === "EGP" || paidRate.eq(dec(c.fxRate)) ? null : paidRate.toString(),
+          date: p.date,
+          accountId: p.accountId,
+          description: p.description ?? c.description,
+        },
+      }),
+    );
+  });
+}
+
+export async function removeCharge(shipmentId: number, chargeId: number) {
+  return db.$transaction(async (tx) => {
+    const c = await tx.shipmentCharge.findUniqueOrThrow({ where: { id: chargeId, shipmentId } });
+    const label = [c.kind, c.description].filter(Boolean).join(" · ");
+    // Its own entries leave the books, so taking it out of the goods is dated when it went in.
+    await changeCosts(tx, shipmentId, c.date ?? c.estimatedOn ?? today(), `Removed · ${label}`, () => tx.shipmentCharge.delete({ where: { id: chargeId } }));
+  });
+}
+
+/** What leaves the bank or cash account for a paid cost, in the charge's currency, and at what rate. */
+export function chargePaid(c: { currency: string; amount: { toString(): string }; amountEgp: { toString(): string }; fxRate: { toString(): string }; paidFxRate: { toString(): string } | null }) {
+  // Charges entered before currencies were added carry only their EGP amount.
+  if (c.currency === "EGP") return { amount: dec(c.amountEgp), rate: new Decimal(1) };
+  return { amount: dec(c.amount), rate: dec(c.paidFxRate ?? c.fxRate) };
+}

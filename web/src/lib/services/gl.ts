@@ -3,6 +3,7 @@ import type { LedgerSection, MoneyAccount } from "@prisma/client";
 import { invoiceTotals } from "@/lib/costing";
 import { dayOf } from "@/lib/dates";
 import { db } from "@/lib/db";
+import { chargePaid } from "./shipment-costs";
 
 /**
  * The general ledger. Every invoice, shipment, payment, expense and stock movement is turned into a
@@ -28,6 +29,7 @@ export const CODES = {
   whtByCustomers: "1430",
   suppliers: "2110",
   chequesOut: "2120",
+  importCostsOwed: "2130",
   vatOut: "2210",
   retained: "3200",
   opening: "3900",
@@ -121,7 +123,7 @@ export async function generalLedger() {
     db.moneyAccount.findMany({ orderBy: { id: "asc" } }),
     db.customer.findMany({ where: { NOT: { openingBalance: 0 } } }),
     db.supplier.findMany({ where: { NOT: { openingBalance: 0 } } }),
-    db.shipment.findMany({ include: { lines: true, charges: true, supplier: true } }),
+    db.shipment.findMany({ include: { lines: true, charges: true, costAdjustments: true, supplier: true } }),
     db.stockMove.findMany({ where: { kind: { in: ["OPENING", "RECEIPT", "ADJUSTMENT"] } }, include: { lot: { include: { item: true, shipmentLine: true } } } }),
     db.invoice.findMany({ where: { status: "POSTED" }, include: { customer: true, lines: { include: { moves: true } } } }),
     db.customerPayment.findMany({ include: { customer: true } }),
@@ -206,14 +208,44 @@ export async function generalLedger() {
       }));
     }
     for (const c of sh.charges) {
+      const label = [c.kind, c.description].filter(Boolean).join(" · ");
+      const cost = dec(c.amountEgp);
+      // An estimate is a cost owed until its invoice arrives.
+      const estimate = c.estimateEgp ? dec(c.estimateEgp) : null;
+      if (estimate) {
+        const date = c.estimatedOn ?? sh.arrivalDate ?? sh.orderDate;
+        add(date, 2, c.id, () => ({ date, ref: sh.ref, href, memo: `${label} · Estimate`, lines: [line(CODES.transit, estimate), line(CODES.importCostsOwed, estimate.neg())] }));
+      }
+      if (c.estimated) continue;
       const date = c.date ?? sh.orderDate;
-      add(date, 2, c.id, () => ({
-        date,
-        ref: sh.ref,
-        href,
-        memo: [c.kind, c.description].filter(Boolean).join(" · "),
-        lines: [line(CODES.transit, dec(c.amountEgp)), moneyLine(c.accountId, dec(c.amountEgp).neg(), new Decimal(1))],
-      }));
+      add(date, 2, 1e9 + c.id, () => {
+        const { amount, rate } = chargePaid(c);
+        const acc = c.accountId ? money.get(c.accountId) : undefined;
+        // Paid in another currency from an EGP account: what left the account at that day's rate.
+        const paid = acc && acc.currency === "EGP" && c.currency !== "EGP" ? line(moneyCode(acc), amount.times(rate).toDecimalPlaces(2).neg()) : moneyLine(c.accountId, amount.neg(), rate);
+        return {
+          date,
+          ref: sh.ref,
+          href,
+          memo: `${label}${c.currency !== "EGP" ? ` · ${c.currency} ${amount.toFixed(2)} at ${rate.toString()}` : ""}${estimate ? " · Actual invoice" : ""}`,
+          // Against an estimate, the estimate is cleared and the difference added to the goods.
+          lines: balanced(estimate ? [line(CODES.importCostsOwed, estimate), line(CODES.transit, cost.minus(estimate)), paid] : [line(CODES.transit, cost), paid]),
+        };
+      });
+    }
+    // Costs that changed after the goods arrived: the part for goods still in stock, and the part for goods sold.
+    for (const a of sh.costAdjustments) {
+      add(a.date, 3, 1e9 + a.id, () => {
+        const stock = dec(a.stockEgp);
+        const cogs = dec(a.cogsEgp);
+        return {
+          date: a.date,
+          ref: sh.ref,
+          href,
+          memo: `Cost changed after arrival · ${a.memo}`,
+          lines: [line(CODES.stock, stock, "Goods still in stock"), line(CODES.cogs, cogs, "Goods already sold"), line(CODES.transit, stock.plus(cogs).neg())].filter((l) => !l.debit.isZero() || !l.credit.isZero()),
+        };
+      });
     }
   }
   const receipts = new Map<number, typeof moves>();
@@ -227,7 +259,9 @@ export async function generalLedger() {
     add(date, 3, sh.id, () => {
       const stock = got.reduce((s, m) => s.plus(dec(m.qty).times(dec(m.unitCostEgp))), ZERO).toDecimalPlaces(2);
       const goods = sh.lines.reduce((s, l) => s.plus(dec(l.qty).times(dec(l.unitPrice))), ZERO).times(dec(sh.fxRate)).toDecimalPlaces(2);
-      const landed = sh.charges.reduce((s, c) => s.plus(dec(c.amountEgp)), goods);
+      // What the goods cost on the day they arrived: later changes are booked as cost adjustments.
+      const later = sh.costAdjustments.reduce((s, a) => s.plus(dec(a.stockEgp)).plus(dec(a.cogsEgp)), ZERO);
+      const landed = sh.charges.reduce((s, c) => s.plus(dec(c.amountEgp)), goods).minus(later);
       return {
         date,
         ref: sh.ref,
@@ -400,7 +434,7 @@ export async function generalLedger() {
     customerPayments.filter((p) => !p.accountId).length +
     supplierPayments.filter((p) => !p.accountId).length +
     expenses.filter((e) => !e.accountId).length +
-    shipments.flatMap((sh) => sh.charges).filter((c) => !c.accountId).length;
+    shipments.flatMap((sh) => sh.charges).filter((c) => !c.accountId && !c.estimated).length;
   if (unlinked) {
     warnings.push(
       `${unlinked} payment${unlinked === 1 ? " doesn't" : "s and expenses don't"} say which bank or cash account was used, so ${unlinked === 1 ? "it sits" : "they sit"} in 1190. Move the total to the right account with a journal entry, or choose the account when recording from now on.`,
