@@ -1,3 +1,4 @@
+import { BulkPrint, SelectAllBox, SelectBox } from "@/components/bulk-print";
 import { Card, PageHeader, RowLink, Table, NameLink } from "@/components/ui";
 import { db } from "@/lib/db";
 import { money } from "@/lib/format";
@@ -40,13 +41,15 @@ export default async function CreditNotesPage({ searchParams }: PageProps<"/cred
           </a>
         ))}
       </div>
+      <BulkPrint kind="credit-notes">
       <Card padded={false}>
         <Table
-          head={<tr><th>{t("Credit note")}</th><th>{t("Invoice")}</th><th>{t("Customer")}</th><th>{t("Date")}</th><th>{t("Status")}</th><th>{t("E-invoice")}</th><th className="num">{t("Total (EGP)")}</th></tr>}
+          head={<tr><th className="w-8"><SelectAllBox ids={notes.filter((n) => n.status !== "DRAFT").map((n) => n.id)} /></th><th>{t("Credit note")}</th><th>{t("Invoice")}</th><th>{t("Customer")}</th><th>{t("Date")}</th><th>{t("Status")}</th><th>{t("E-invoice")}</th><th className="num">{t("Total (EGP)")}</th></tr>}
           empty={t("No credit notes here.")}
         >
           {notes.map((n) => (
             <tr key={n.id} className="hover:bg-slate-50">
+              <td><SelectBox id={n.id} disabled={n.status === "DRAFT" && t("Drafts can't be printed.")} label={n.number} /></td>
               <td><RowLink href={`/credit-notes/${n.id}`}>{n.number}</RowLink></td>
               <td><RowLink href={`/invoices/${n.invoiceId}`}>{n.invoice.number}</RowLink></td>
               <td><NameLink href={`/customers/${n.customerId}`}>{n.customer.name}</NameLink></td>
@@ -58,6 +61,7 @@ export default async function CreditNotesPage({ searchParams }: PageProps<"/cred
           ))}
         </Table>
       </Card>
+      </BulkPrint>
     </>
   );
 }

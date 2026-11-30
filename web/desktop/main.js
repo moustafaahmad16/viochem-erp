@@ -6,6 +6,7 @@ const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 const { Bonjour } = require("bonjour-service");
+const pdf = require("./pdf");
 const signer = require("./signer");
 
 const PORT = 3000;
@@ -24,14 +25,21 @@ let quitting = false;
 /** Secrets made on first start and kept in the data folder: the session key and the signer's password. */
 function secrets() {
   const file = path.join(dataDir, "secrets.json");
+  let s = {};
   try {
-    return JSON.parse(fs.readFileSync(file, "utf8"));
+    s = JSON.parse(fs.readFileSync(file, "utf8"));
   } catch {
-    const s = { sessionSecret: crypto.randomBytes(32).toString("hex"), signerToken: crypto.randomBytes(24).toString("hex") };
+    // First start.
+  }
+  // Fill in any missing (a newer version can add one), keeping those already made.
+  const made = { sessionSecret: 32, signerToken: 24, pdfToken: 24 };
+  const missing = Object.keys(made).filter((k) => !s[k]);
+  if (missing.length) {
+    for (const k of missing) s[k] = crypto.randomBytes(made[k]).toString("hex");
     fs.mkdirSync(dataDir, { recursive: true });
     fs.writeFileSync(file, JSON.stringify(s, null, 2));
-    return s;
   }
+  return s;
 }
 
 function readSettings() {
@@ -52,7 +60,7 @@ const defaultBackupDir = () => path.join(app.getPath("documents"), "VIOCHEM Back
 const backupDir = () => readSettings().backupDir || defaultBackupDir();
 
 function startServer() {
-  const { sessionSecret, signerToken } = secrets();
+  const { sessionSecret, signerToken, pdfToken } = secrets();
   const log = fs.createWriteStream(logFile, { flags: "a" });
   log.write(`\n--- ${new Date().toISOString()} starting ---\n`);
   server = utilityProcess.fork(path.join(serverDir, "server.js"), [], {
@@ -72,6 +80,9 @@ function startServer() {
       VIOCHEM_BACKUP_DIR: defaultBackupDir(),
       ETA_SIGNER_URL: `http://localhost:${signer.PORT}/sign`,
       ETA_SIGNER_TOKEN: signerToken,
+      // PDF downloads of invoices, quotations and the rest are made by the app (desktop/pdf.js).
+      VIOCHEM_PDF_URL: `http://127.0.0.1:${pdf.PORT}/pdf`,
+      VIOCHEM_PDF_TOKEN: pdfToken,
     },
   });
   server.stdout?.pipe(log);
@@ -308,6 +319,7 @@ if (!app.requestSingleInstanceLock()) {
 
   app.whenReady().then(async () => {
     fs.mkdirSync(dataDir, { recursive: true });
+    pdf.start(LOCAL, secrets().pdfToken);
     startServer();
     announce();
     buildMenu();
@@ -323,6 +335,7 @@ if (!app.requestSingleInstanceLock()) {
   app.on("before-quit", () => {
     quitting = true;
     signer.stop();
+    pdf.stop();
     bonjour?.unpublishAll(() => bonjour?.destroy());
     server?.kill();
   });

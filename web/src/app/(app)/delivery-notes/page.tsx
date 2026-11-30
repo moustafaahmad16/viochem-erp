@@ -1,3 +1,4 @@
+import { BulkPrint, SelectAllBox, SelectBox } from "@/components/bulk-print";
 import { Card, NameLink, PageHeader, RowLink, Table } from "@/components/ui";
 import { db } from "@/lib/db";
 import { qty } from "@/lib/format";
@@ -41,13 +42,15 @@ export default async function DeliveryNotesPage({ searchParams }: PageProps<"/de
           </a>
         ))}
       </div>
+      <BulkPrint kind="delivery-notes">
       <Card padded={false}>
         <Table
-          head={<tr><th>{t("Delivery note")}</th><th>{t("Customer")}</th><th>{t("Date")}</th><th>{t("Products")}</th><th>{t("Quotation")}</th><th>{t("Status")}</th><th>{t("Invoice")}</th></tr>}
+          head={<tr><th className="w-8"><SelectAllBox ids={notes.map((n) => n.id)} /></th><th>{t("Delivery note")}</th><th>{t("Customer")}</th><th>{t("Date")}</th><th>{t("Products")}</th><th>{t("Quotation")}</th><th>{t("Status")}</th><th>{t("Invoice")}</th></tr>}
           empty={t("No delivery notes here.")}
         >
           {notes.map((n) => (
             <tr key={n.id} className="hover:bg-slate-50">
+              <td><SelectBox id={n.id} label={n.number} /></td>
               <td><RowLink href={`/delivery-notes/${n.id}`}>{n.number}</RowLink></td>
               <td><NameLink href={`/customers/${n.customerId}`}>{n.customer.name}</NameLink></td>
               <td>{t.date(n.date)}</td>
@@ -59,6 +62,7 @@ export default async function DeliveryNotesPage({ searchParams }: PageProps<"/de
           ))}
         </Table>
       </Card>
+      </BulkPrint>
     </>
   );
 }

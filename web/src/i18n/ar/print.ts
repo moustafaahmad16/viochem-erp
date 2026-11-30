@@ -1,0 +1,21 @@
+/** Ticking documents in a list to print them together or download them as PDF. */
+export const print: Record<string, string> = {
+  Select: "تحديد",
+  "Select all": "تحديد الكل",
+  Statements: "كشوف الحساب",
+  "Drafts can't be printed.": "لا يمكن طباعة المسودات.",
+  "It has no products yet.": "لا توجد به أصناف بعد.",
+  "Selected documents": "المستندات المحددة",
+  "{count} selected": "تم تحديد {count}",
+  "Clear selection": "إلغاء التحديد",
+  "Choose up to {max} at a time.": "اختر حتى {max} في المرة الواحدة.",
+  "One PDF": "ملف PDF واحد",
+  "Making PDF…": "جارٍ إنشاء PDF…",
+  "All of them in one PDF file, each on its own page": "كلها في ملف PDF واحد، كل مستند في صفحة مستقلة",
+  "Separate PDFs": "ملفات PDF منفصلة",
+  "Making PDFs…": "جارٍ إنشاء الملفات…",
+  "A PDF file for each, together in a zip": "ملف PDF لكل مستند، مجمعة في ملف مضغوط (zip)",
+  "The PDF couldn't be made. Try again, or use Print and save as PDF.": "تعذر إنشاء ملف PDF. حاول مرة أخرى، أو استخدم الطباعة واحفظه بصيغة PDF.",
+  "PDF downloads work in the Windows app. Here, use Print and choose Save as PDF.": "تنزيل ملفات PDF متاح في برنامج ويندوز. هنا، استخدم الطباعة واختر الحفظ بصيغة PDF.",
+  "None of these can be printed.": "لا يمكن طباعة أي من هذه المستندات.",
+};
