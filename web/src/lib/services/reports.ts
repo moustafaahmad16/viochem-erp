@@ -81,10 +81,12 @@ export type WithholdingRow = { customerId: number; name: string; taxId: string |
  * gave back, per customer. VIOCHEM counts it against its own income tax.
  */
 export async function withholdingReport(from: Date, to: Date): Promise<{ rows: WithholdingRow[]; total: { net: Decimal; wht: Decimal } }> {
+  // Invoices posted before withholding moved to payments carry their own tax; since then the payment says what was deducted.
   const where = { status: "POSTED" as const, whtRate: { gt: 0 }, date: { gte: from, lte: to } };
-  const [invoices, notes] = await Promise.all([
-    db.invoice.findMany({ where, include: { customer: true, lines: true }, orderBy: [{ date: "asc" }, { id: "asc" }] }),
-    db.creditNote.findMany({ where, include: { customer: true, lines: true }, orderBy: [{ date: "asc" }, { id: "asc" }] }),
+  const [invoices, notes, payments] = await Promise.all([
+    db.invoice.findMany({ where: { ...where, whtAtPosting: true }, include: { customer: true, lines: true }, orderBy: [{ date: "asc" }, { id: "asc" }] }),
+    db.creditNote.findMany({ where: { ...where, invoice: { whtAtPosting: true } }, include: { customer: true, lines: true }, orderBy: [{ date: "asc" }, { id: "asc" }] }),
+    db.customerPayment.findMany({ where: { wht: { gt: 0 }, date: { gte: from, lte: to } }, include: { customer: true, invoice: true }, orderBy: [{ date: "asc" }, { id: "asc" }] }),
   ]);
   const rows = new Map<number, WithholdingRow>();
   const add = (doc: (typeof invoices)[number] | (typeof notes)[number], sign: 1 | -1) => {
@@ -97,6 +99,16 @@ export async function withholdingReport(from: Date, to: Date): Promise<{ rows: W
   };
   for (const inv of invoices) add(inv, 1);
   for (const cn of notes) add(cn, -1);
+  for (const p of payments) {
+    const wht = dec(p.wht);
+    const rate = p.invoice ? dec(p.invoice.whtRate) : new Decimal(0);
+    const row = rows.get(p.customerId) ?? { customerId: p.customerId, name: p.customer.name, taxId: p.customer.taxId, documents: [], net: new Decimal(0), wht: new Decimal(0) };
+    row.documents.push(p.number);
+    // The amount the tax was worked out on, when the payment names an invoice and its rate.
+    if (rate.gt(0)) row.net = row.net.plus(wht.times(100).div(rate).toDecimalPlaces(2));
+    row.wht = row.wht.plus(wht);
+    rows.set(p.customerId, row);
+  }
   const list = [...rows.values()].sort((a, b) => b.wht.comparedTo(a.wht) || a.name.localeCompare(b.name));
   return { rows: list, total: { net: list.reduce((s, r) => s.plus(r.net), new Decimal(0)), wht: list.reduce((s, r) => s.plus(r.wht), new Decimal(0)) } };
 }

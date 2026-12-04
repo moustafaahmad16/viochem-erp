@@ -1,11 +1,12 @@
 import Decimal from "decimal.js";
 import type { InvoiceKind } from "@prisma/client";
 import { db, type Tx } from "@/lib/db";
-import { landedUnitCosts, pickLots } from "@/lib/costing";
+import { addsToCost, landedUnitCosts, pickLots } from "@/lib/costing";
 import { addDays, formatDate, today } from "@/lib/dates";
 import { batchName, isExpired } from "./batches";
 import { UserError } from "./errors";
 import { draftNumber, isDraftNumber, takeInvoiceNumber } from "./invoice-numbers";
+import { assertOpen } from "./lock";
 import { nextNumber } from "./numbering";
 
 const dec = (v: { toString(): string }) => new Decimal(v.toString());
@@ -18,7 +19,7 @@ async function lineCosts(tx: Tx, shipmentId: number) {
   const costs = landedUnitCosts(
     shipment.lines.map((l) => ({ id: l.id, qty: dec(l.qty), unitPrice: dec(l.unitPrice) })),
     dec(shipment.fxRate),
-    shipment.charges.map((c) => dec(c.amountEgp)),
+    shipment.charges.filter(addsToCost).map((c) => dec(c.amountEgp)),
     shipment.allocation,
   );
   return { shipment, costs };
@@ -31,10 +32,12 @@ async function lineCosts(tx: Tx, shipmentId: number) {
  */
 export async function receiveShipment(shipmentId: number, arrivalDate: Date, fxRate?: Decimal.Value | null) {
   return db.$transaction(async (tx) => {
+    await assertOpen(tx, arrivalDate);
     if (fxRate != null) {
       const rate = new Decimal(fxRate);
       if (rate.lte(0)) throw new UserError("Exchange rate must be more than zero.");
       const s = await tx.shipment.findUniqueOrThrow({ where: { id: shipmentId } });
+      if (s.status !== "RECEIVED" && s.currency !== "EGP" && !rate.eq(dec(s.fxRate))) await assertOpen(tx, s.invoiceDate ?? s.orderDate);
       if (s.status !== "RECEIVED" && s.currency !== "EGP") await tx.shipment.update({ where: { id: shipmentId }, data: { fxRate: rate.toString() } });
     }
     const { shipment, costs } = await lineCosts(tx, shipmentId);
@@ -79,6 +82,7 @@ export async function addOpeningStock(input: {
   if (new Decimal(input.qty).lte(0)) throw new UserError("Quantity must be more than zero.");
   if (new Decimal(input.unitCostEgp).lt(0)) throw new UserError("Cost can't be negative.");
   return db.$transaction(async (tx) => {
+    await assertOpen(tx, input.date);
     const lot = await tx.lot.create({
       data: {
         lotNo: await nextNumber(tx, "LOT", input.date),
@@ -105,6 +109,7 @@ export async function adjustLot(lotId: number, countedQty: Decimal.Value, note: 
   if (counted.lt(0)) throw new UserError("Counted quantity can't be negative.");
   if (!note.trim()) throw new UserError("Say why the quantity changed.");
   return db.$transaction(async (tx) => {
+    await assertOpen(tx, today());
     const lot = await tx.lot.findUniqueOrThrow({ where: { id: lotId } });
     const diff = counted.minus(dec(lot.qtyOnHand));
     if (diff.isZero()) return;
@@ -126,6 +131,7 @@ export async function postInvoice(invoiceId: number) {
       include: { customer: true, lines: { include: { item: true } } },
     });
     if (invoice.status !== "DRAFT") throw new UserError("Only draft invoices can be posted.");
+    await assertOpen(tx, invoice.date);
     if (!invoice.lines.length) throw new UserError("Add at least one product to the invoice.");
     // A draft gets its real number now, so deleted drafts leave no gaps. A typed number is kept.
     let number = invoice.number;
@@ -177,6 +183,7 @@ export async function cancelInvoice(invoiceId: number) {
   return db.$transaction(async (tx) => {
     const invoice = await tx.invoice.findUniqueOrThrow({ where: { id: invoiceId }, include: { lines: { include: { moves: { include: { lot: { include: { shipmentLine: true } } } } } } } });
     if (invoice.status !== "POSTED") throw new UserError("Only posted invoices can be cancelled.");
+    await assertOpen(tx, invoice.date, today());
     if (await tx.creditNote.count({ where: { invoiceId, status: "POSTED" } })) throw new UserError("Cancel its credit notes first.");
     // A late shipment cost since the sale charged these units' share to cost of sales. They are back
     // in stock at the batch's new cost, so that share moves back from cost of sales to stock.
@@ -236,7 +243,8 @@ export async function createShipment(data: {
   notes: string | null;
 }) {
   if (new Decimal(data.fxRate).lte(0)) throw new UserError("Exchange rate must be more than zero.");
-  return db.$transaction(async (tx) =>
-    tx.shipment.create({ data: { ...data, ref: await nextNumber(tx, "SHP", data.orderDate) } }),
-  );
+  return db.$transaction(async (tx) => {
+    await assertOpen(tx, data.orderDate);
+    return tx.shipment.create({ data: { ...data, ref: await nextNumber(tx, "SHP", data.orderDate) } });
+  });
 }

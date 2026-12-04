@@ -5,6 +5,7 @@ import type { FormState } from "@/components/forms";
 import { date, decimal, fail, int, optionalDate, required, text } from "@/lib/actions";
 import { requireAdmin, requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { assertOpeningOpen } from "@/lib/services/lock";
 import { recordTransfer } from "@/lib/services/banking";
 import { UserError } from "@/lib/services/errors";
 
@@ -39,6 +40,7 @@ export async function updateAccount(id: number, _: FormState, fd: FormData): Pro
     const used = await db.moneyAccount.findUniqueOrThrow({ where: { id } });
     const d = data(fd);
     if (d.currency !== used.currency) throw new UserError("An account's currency can't change. Add a new account instead.");
+    await assertOpeningOpen(db, { openingBalance: used.openingBalance, date: used.openingDate, rate: used.openingFxRate, createdAt: used.createdAt }, { openingBalance: d.openingBalance, date: d.openingDate, rate: d.openingFxRate });
     await db.moneyAccount.update({ where: { id }, data: { ...d, active: fd.get("active") === "on" } });
   } catch (e) {
     return fail(e);

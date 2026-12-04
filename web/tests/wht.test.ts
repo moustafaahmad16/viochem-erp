@@ -31,10 +31,10 @@ describe("withholding tax (WHT)", () => {
     expect(n(invoiceTotals([{ qty: 1, unitPrice: 100 }], 14).due)).toBe(114);
   });
 
-  it("leaves the customer owing the total less the tax, and books the tax as withheld", async () => {
+  it("bills the full total, and books the tax when the customer pays and deducts it", async () => {
     const [acc] = await customerAccounts({ id: customer });
-    expect(n(acc.balance)).toBe(113000);
-    await recordCustomerPayment(customer, { invoiceId, accountId: null, date: d("2020-03-01"), amount: "113000", method: "BANK_TRANSFER", reference: null, notes: null });
+    expect(n(acc.balance)).toBe(114000);
+    await recordCustomerPayment(customer, { invoiceId, accountId: null, date: d("2020-03-01"), amount: "113000", wht: "1000", method: "BANK_TRANSFER", reference: null, notes: null });
     const [paid] = await customerAccounts({ id: customer });
     expect(n(paid.balance)).toBe(0);
     const t = totals(await generalLedger(), { to: d("2020-12-31") });
@@ -42,16 +42,30 @@ describe("withholding tax (WHT)", () => {
     expect(balance("1430")).toBe(1000);
   });
 
-  it("gives back the tax on a credit note, and reports what was withheld", async () => {
+  it("credits the full total on a credit note, and reports the tax the payment recorded", async () => {
     const line = await db.invoiceLine.findFirstOrThrow({ where: { invoiceId } });
     const cn = await createCreditNote(invoiceId, d("2020-03-10"), "Returned");
     expect(n(cn.whtRate)).toBe(1);
     await addCreditLine(cn.id, { invoiceLineId: line.id, qty: 10, restock: true });
     await postCreditNote(cn.id);
     const [acc] = await customerAccounts({ id: customer });
-    expect(n(acc.balance)).toBe(-11300); // 11,400 credited less the 100 of tax the customer kept
+    expect(n(acc.balance)).toBe(-11400);
     const { rows, total } = await withholdingReport(d("2020-01-01"), d("2020-03-31"));
-    expect(rows.map((r) => [r.name, n(r.net), n(r.wht)])).toEqual([["WHT Customer", 90000, 900]]);
-    expect(n(total.wht)).toBe(900);
+    expect(rows.map((r) => [r.name, n(r.net), n(r.wht)])).toEqual([["WHT Customer", 100000, 1000]]);
+    expect(n(total.wht)).toBe(1000);
+  });
+
+  it("keeps invoices posted before the change as they were: the tax taken off when posted", async () => {
+    const item = await db.item.findFirstOrThrow({ where: { code: "WHT-ITEM" } });
+    const inv = await createInvoice(customer, d("2020-04-01"), { whtRate: 1 });
+    await db.invoiceLine.create({ data: { invoiceId: inv.id, itemId: item.id, qty: 10, unitPrice: 1000 } });
+    await postInvoice(inv.id);
+    await db.invoice.update({ where: { id: inv.id }, data: { whtAtPosting: true } });
+    const [acc] = await customerAccounts({ id: customer });
+    expect(n(acc.balance)).toBe(-11400 + 11300);
+    const t = totals(await generalLedger(), { from: d("2020-04-01"), to: d("2020-04-01") });
+    expect(n(t.get("1430")!.debit)).toBe(100);
+    const { total } = await withholdingReport(d("2020-04-01"), d("2020-04-30"));
+    expect(n(total.wht)).toBe(100);
   });
 });

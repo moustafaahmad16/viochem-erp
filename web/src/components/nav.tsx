@@ -6,7 +6,7 @@ import { useState } from "react";
 import { useT } from "@/i18n/client";
 import { LangSwitch } from "@/i18n/switch";
 import { QuickNew } from "./quick-new";
-import { BarChart3, Boxes, Building2, CalendarClock, FlaskConical, LayoutDashboard, Receipt, Settings, Ship, Upload, Users, FileCheck, Wallet, HandCoins, FileText, Undo2, ClipboardList, BadgeCheck, PackageMinus, Landmark, ReceiptText, TrendingUp, ListTree, NotebookPen, Scale, BookOpen, FileSearch, HardDrive, Trash2, Percent, Layers, Hash, Inbox, PackageSearch, type LucideIcon, Smartphone, Truck } from "lucide-react";
+import { BarChart3, Boxes, Building2, CalendarClock, FlaskConical, LayoutDashboard, Receipt, Settings, Ship, Upload, Users, FileCheck, Wallet, HandCoins, FileText, Undo2, ClipboardList, BadgeCheck, PackageMinus, Landmark, ReceiptText, TrendingUp, ListTree, NotebookPen, Scale, BookOpen, FileSearch, HardDrive, Trash2, Percent, Layers, Hash, Inbox, PackageSearch, type LucideIcon, Smartphone, Truck, Armchair, Coins } from "lucide-react";
 
 const SECTIONS: { title: string; links: { href: string; label: string; icon: LucideIcon }[] }[] = [
   { title: "", links: [{ href: "/", label: "Dashboard", icon: LayoutDashboard }] },
@@ -40,6 +40,8 @@ const SECTIONS: { title: string; links: { href: string; label: string; icon: Luc
       { href: "/ledger/balance-sheet", label: "Balance sheet", icon: Scale },
       { href: "/ledger/trial-balance", label: "Trial balance", icon: ListTree },
       { href: "/ledger/journal", label: "Journal", icon: NotebookPen },
+      { href: "/ledger/assets", label: "Fixed assets", icon: Armchair },
+      { href: "/ledger/revaluation", label: "Exchange rates at period end", icon: Coins },
       { href: "/ledger", label: "Chart of accounts", icon: BookOpen },
     ],
   },

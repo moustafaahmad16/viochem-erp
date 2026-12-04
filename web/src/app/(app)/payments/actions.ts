@@ -5,8 +5,8 @@ import { revalidatePath } from "next/cache";
 import type { FormState } from "@/components/forms";
 import { date, decimal, fail, required, text } from "@/lib/actions";
 import { requireAdmin, requireUser } from "@/lib/auth";
-import { db } from "@/lib/db";
 import { money } from "@/lib/format";
+import * as payments from "@/lib/services/payments";
 import { recordCustomerPayment, recordSupplierPayment } from "@/lib/services/payments";
 
 const optionalId = (fd: FormData, name: string) => {
@@ -14,9 +14,9 @@ const optionalId = (fd: FormData, name: string) => {
   return v ? Number(v) : null;
 };
 
-const common = (fd: FormData) => ({
+const common = (fd: FormData, { allowZero = false } = {}) => ({
   date: date(fd, "date", "Date"),
-  amount: decimal(fd, "amount", "Amount"),
+  amount: allowZero && !text(fd, "amount") ? "0" : decimal(fd, "amount", "Amount", { allowZero }),
   method: required(fd, "method", "Paid by") as PaymentMethod,
   reference: text(fd, "reference"),
   notes: text(fd, "notes"),
@@ -27,7 +27,12 @@ export async function receivePayment(customerId: number, _: FormState, fd: FormD
   await requireUser();
   let p;
   try {
-    p = await recordCustomerPayment(customerId, { ...common(fd), invoiceId: optionalId(fd, "invoiceId") });
+    p = await recordCustomerPayment(customerId, {
+      ...common(fd, { allowZero: true }),
+      wht: text(fd, "wht") ? decimal(fd, "wht", "Tax deducted", { allowZero: true }) : "0",
+      writeOff: text(fd, "writeOff") ? decimal(fd, "writeOff", "Written off", { allowZero: true }) : "0",
+      invoiceId: optionalId(fd, "invoiceId"),
+    });
   } catch (e) {
     return fail(e);
   }
@@ -45,6 +50,7 @@ export async function paySupplier(supplierId: number, _: FormState, fd: FormData
       currency,
       fxRate: currency === "EGP" ? "1" : decimal(fd, "fxRate", "Exchange rate"),
       shipmentId: optionalId(fd, "shipmentId"),
+      wht: text(fd, "wht") ? decimal(fd, "wht", "Tax kept back", { allowZero: true }) : "0",
     });
   } catch (e) {
     return fail(e);
@@ -53,14 +59,24 @@ export async function paySupplier(supplierId: number, _: FormState, fd: FormData
   return { ok: `Saved as ${p.number}: ${p.currency} ${money(p.amount)} paid.` };
 }
 
-export async function deleteCustomerPayment(id: number) {
+export async function deleteCustomerPayment(id: number): Promise<FormState> {
   await requireAdmin();
-  await db.customerPayment.delete({ where: { id } });
+  try {
+    await payments.deleteCustomerPayment(id);
+  } catch (e) {
+    return fail(e);
+  }
   revalidatePath("/", "layout");
+  return { ok: "Deleted." };
 }
 
-export async function deleteSupplierPayment(id: number) {
+export async function deleteSupplierPayment(id: number): Promise<FormState> {
   await requireAdmin();
-  await db.supplierPayment.delete({ where: { id } });
+  try {
+    await payments.deleteSupplierPayment(id);
+  } catch (e) {
+    return fail(e);
+  }
   revalidatePath("/", "layout");
+  return { ok: "Deleted." };
 }

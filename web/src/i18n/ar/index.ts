@@ -1,3 +1,4 @@
+import { accounting } from "./accounting";
 import { alerts } from "./alerts";
 import { cheques } from "./cheques";
 import { common } from "./common";
@@ -19,4 +20,4 @@ import { rfq } from "./rfq";
 import { sales } from "./sales";
 
 /** Arabic for each English text, gathered by area of the app. */
-export const ar: Record<string, string> = { ...common, ...sales, ...imports, ...money, ...quotes, ...credits, ...cheques, ...orders, ...alerts, ...eta, ...product, ...rfq, ...reports, ...desktop, ...requests, ...reps, ...nav, ...delivery, ...print };
+export const ar: Record<string, string> = { ...common, ...sales, ...imports, ...money, ...quotes, ...credits, ...cheques, ...orders, ...alerts, ...eta, ...product, ...rfq, ...reports, ...desktop, ...requests, ...reps, ...nav, ...delivery, ...print, ...accounting };

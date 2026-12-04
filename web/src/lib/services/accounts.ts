@@ -3,6 +3,7 @@ import { invoiceTotals } from "@/lib/costing";
 import { dayOf, formatDate, today } from "@/lib/dates";
 import { db } from "@/lib/db";
 import { aging, settle, type Bill, type Credit, type SettledBill } from "@/lib/ledger";
+import { customerSettled, supplierSettled } from "./payments";
 
 /**
  * What customers owe VIOCHEM and what VIOCHEM owes suppliers, worked out from invoices, shipments
@@ -22,6 +23,24 @@ export type Account = {
   aging: Decimal[];
   statement: StatementLine[];
 };
+
+/**
+ * What a posted invoice adds to what the customer owes. Invoices posted before withholding tax moved
+ * to payments took the tax off here; newer ones bill the full total and the payment records the tax.
+ */
+export function receivable(inv: { lines: { qty: Decimal.Value; unitPrice: Decimal.Value }[]; vatRate: { toString(): string }; whtRate: { toString(): string }; whtAtPosting: boolean }) {
+  const t = invoiceTotals(inv.lines, inv.vatRate.toString(), inv.whtRate.toString());
+  return inv.whtAtPosting ? t.due : t.total;
+}
+
+/** What a posted credit note takes off what the customer owes, the same way as its invoice. */
+export function creditReceivable(cn: { lines: { qty: Decimal.Value; unitPrice: Decimal.Value }[]; vatRate: { toString(): string }; whtRate: { toString(): string }; invoice: { whtAtPosting: boolean } }) {
+  const t = invoiceTotals(cn.lines, cn.vatRate.toString(), cn.whtRate.toString());
+  return cn.invoice.whtAtPosting ? t.due : t.total;
+}
+
+/** The day an import is owed to its supplier: the date on their invoice, or the order date until it is known. */
+export const billDate = (sh: { invoiceDate: Date | null; orderDate: Date }) => sh.invoiceDate ?? sh.orderDate;
 
 const METHOD: Record<string, string> = { CASH: "Cash", BANK_TRANSFER: "Bank transfer", CHEQUE: "Cheque" };
 export const methodLabel = (m: string) => METHOD[m] ?? m;
@@ -96,26 +115,35 @@ export async function customerAccounts(where: { id?: number } = {}) {
     if (!opening.isZero()) entries.push({ date: openingDate, order: 0, label: "Opening balance", charge: Decimal.max(opening, 0), payment: Decimal.max(opening.neg(), 0) });
 
     for (const inv of c.invoices) {
-      const amount = invoiceTotals(inv.lines, inv.vatRate.toString(), inv.whtRate.toString()).due;
+      const amount = receivable(inv);
       const key = `inv:${inv.id}`;
       bills.push({ key, date: inv.date, dueDate: inv.dueDate ?? inv.date, amount, label: inv.number, href: `/invoices/${inv.id}` });
       entries.push({ date: inv.date, order: inv.id, label: inv.number, href: `/invoices/${inv.id}`, charge: amount, payment: new Decimal(0) });
     }
     // A credit note always reduces its own invoice first.
     for (const cn of c.creditNotes) {
-      const amount = invoiceTotals(cn.lines, cn.vatRate.toString(), cn.whtRate.toString()).due;
+      const amount = creditReceivable(cn);
       credits.push({ amount, billKey: `inv:${cn.invoiceId}` });
       entries.push({ date: cn.date, order: 5e8 + cn.id, label: cn.number, href: `/credit-notes/${cn.id}`, detail: `Credit for ${cn.invoice.number}`, charge: new Decimal(0), payment: amount });
     }
     for (const p of c.payments) {
-      credits.push({ amount: dec(p.amount), billKey: p.invoiceId ? `inv:${p.invoiceId}` : null });
+      const settled = customerSettled(p);
+      credits.push({ amount: settled, billKey: p.invoiceId ? `inv:${p.invoiceId}` : null });
       entries.push({
         date: p.date,
         order: 1e9 + p.id,
         label: p.number,
-        detail: [methodLabel(p.method), p.reference, p.invoice && `for ${p.invoice.number}`].filter(Boolean).join(" · "),
+        detail: [
+          dec(p.amount).gt(0) && methodLabel(p.method),
+          p.reference,
+          p.invoice && `for ${p.invoice.number}`,
+          dec(p.wht).gt(0) && `Tax deducted ${dec(p.wht).toFixed(2)}`,
+          dec(p.writeOff).gt(0) && `Written off ${dec(p.writeOff).toFixed(2)}`,
+        ]
+          .filter(Boolean)
+          .join(" · "),
         charge: new Decimal(0),
-        payment: dec(p.amount),
+        payment: settled,
       });
     }
     for (const ch of c.cheques) {
@@ -153,10 +181,11 @@ export async function supplierAccounts(where: { id?: number } = {}) {
       if (amount.isZero()) continue;
       const g = group(sh.currency);
       const key = `shp:${sh.id}`;
-      const dueDate = sh.dueDate ?? new Date(sh.orderDate.getTime() + s.paymentTermsDays * 86_400_000);
-      g.bills.push({ key, date: sh.orderDate, dueDate, amount, label: sh.ref, href: `/shipments/${sh.id}` });
+      const billed = billDate(sh);
+      const dueDate = sh.dueDate ?? new Date(billed.getTime() + s.paymentTermsDays * 86_400_000);
+      g.bills.push({ key, date: billed, dueDate, amount, label: sh.ref, href: `/shipments/${sh.id}` });
       g.entries.push({
-        date: sh.orderDate,
+        date: billed,
         order: sh.id,
         label: sh.ref,
         href: `/shipments/${sh.id}`,
@@ -167,14 +196,15 @@ export async function supplierAccounts(where: { id?: number } = {}) {
     }
     for (const p of s.payments) {
       const g = group(p.currency);
-      g.credits.push({ amount: dec(p.amount), billKey: p.shipmentId ? `shp:${p.shipmentId}` : null });
+      const settled = supplierSettled(p);
+      g.credits.push({ amount: settled, billKey: p.shipmentId ? `shp:${p.shipmentId}` : null });
       g.entries.push({
         date: p.date,
         order: 1e9 + p.id,
         label: p.number,
-        detail: [methodLabel(p.method), p.reference, p.shipment && `for ${p.shipment.ref}`].filter(Boolean).join(" · "),
+        detail: [methodLabel(p.method), p.reference, p.shipment && `for ${p.shipment.ref}`, dec(p.wht).gt(0) && `Tax kept back ${dec(p.wht).toFixed(2)}`].filter(Boolean).join(" · "),
         charge: new Decimal(0),
-        payment: dec(p.amount),
+        payment: settled,
       });
     }
     for (const ch of s.cheques) {

@@ -4,8 +4,8 @@ import { revalidatePath } from "next/cache";
 import type { FormState } from "@/components/forms";
 import { date, decimal, fail, required, text } from "@/lib/actions";
 import { requireAdmin, requireUser } from "@/lib/auth";
-import { db } from "@/lib/db";
 import { money } from "@/lib/format";
+import * as banking from "@/lib/services/banking";
 import { recordExpense } from "@/lib/services/banking";
 
 export async function addExpense(_: FormState, fd: FormData): Promise<FormState> {
@@ -19,6 +19,7 @@ export async function addExpense(_: FormState, fd: FormData): Promise<FormState>
       payee: text(fd, "payee"),
       amount: decimal(fd, "amount", "Amount"),
       vat: text(fd, "vat") ? decimal(fd, "vat", "VAT", { allowZero: true }) : "0",
+      wht: text(fd, "wht") ? decimal(fd, "wht", "Tax kept back", { allowZero: true }) : "0",
       accountId: text(fd, "accountId") ? Number(text(fd, "accountId")) : null,
       reference: text(fd, "reference"),
     });
@@ -29,8 +30,13 @@ export async function addExpense(_: FormState, fd: FormData): Promise<FormState>
   return { ok: `Saved as ${e.number}: EGP ${money(e.amount)}.` };
 }
 
-export async function deleteExpense(id: number) {
+export async function deleteExpense(id: number): Promise<FormState> {
   await requireAdmin();
-  await db.expense.delete({ where: { id } });
+  try {
+    await banking.deleteExpense(id);
+  } catch (e) {
+    return fail(e);
+  }
   revalidatePath("/", "layout");
+  return { ok: "Deleted." };
 }

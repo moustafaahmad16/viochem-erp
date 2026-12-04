@@ -8,6 +8,7 @@ import { requireUser } from "@/lib/auth";
 import { shipmentDateProblem } from "@/lib/dates";
 import { db } from "@/lib/db";
 import { UserError } from "@/lib/services/errors";
+import { assertOpen } from "@/lib/services/lock";
 import { addBatchLine, batchesMissing, removeCertificate, saveBatch, splitBatch } from "@/lib/services/batches";
 import { addShipmentDocument, documentType, removeShipmentDocument } from "@/lib/services/documents";
 import { createShipment as create, receiveShipment as receive } from "@/lib/services/inventory";
@@ -58,6 +59,7 @@ export async function createShipment(_: FormState, fd: FormData): Promise<FormSt
 async function editable(id: number) {
   const s = await db.shipment.findUniqueOrThrow({ where: { id } });
   if (s.status === "RECEIVED") throw new UserError("This shipment is already received, so its products can't change.");
+  await assertOpen(db, s.invoiceDate ?? s.orderDate);
   return s;
 }
 
@@ -68,7 +70,14 @@ export async function updateShipment(id: number, _: FormState, fd: FormData): Pr
     const etd = optionalDate(fd, "etd");
     const eta = optionalDate(fd, "eta");
     checkDates(etd, eta, s.arrivalDate);
-    const common = { etd, eta, dueDate: optionalDate(fd, "dueDate"), supplierInvoiceNo: text(fd, "supplierInvoiceNo"), acidNumber: text(fd, "acidNumber"), notes: text(fd, "notes") };
+    const invoiceDate = optionalDate(fd, "invoiceDate");
+    const common = { etd, eta, invoiceDate, dueDate: optionalDate(fd, "dueDate"), supplierInvoiceNo: text(fd, "supplierInvoiceNo"), acidNumber: text(fd, "acidNumber"), notes: text(fd, "notes") };
+    // The goods are owed from the invoice date (or the order date), at the shipment's rate: those can't move in closed books.
+    const orderDate = s.status === "RECEIVED" ? s.orderDate : date(fd, "orderDate", "Order date");
+    const fxRate = s.status === "RECEIVED" ? s.fxRate.toString() : decimal(fd, "fxRate", "Exchange rate");
+    const before = s.invoiceDate ?? s.orderDate;
+    const after = invoiceDate ?? orderDate;
+    if (before.getTime() !== after.getTime() || fxRate !== s.fxRate.toString()) await assertOpen(db, before, after);
     if (s.status === "RECEIVED") {
       await db.shipment.update({ where: { id }, data: common });
     } else {
@@ -79,9 +88,9 @@ export async function updateShipment(id: number, _: FormState, fd: FormData): Pr
         data: {
           ...common,
           status: status as (typeof STATUSES)[number],
-          fxRate: decimal(fd, "fxRate", "Exchange rate"),
+          fxRate,
           allocation: allocation(fd),
-          orderDate: date(fd, "orderDate", "Order date"),
+          orderDate,
         },
       });
     }
@@ -211,10 +220,15 @@ export async function settleCharge(id: number, chargeId: number, _: FormState, f
   return { ok: "Actual invoice saved." };
 }
 
-export async function removeCharge(id: number, chargeId: number) {
+export async function removeCharge(id: number, chargeId: number): Promise<FormState> {
   await requireUser();
-  await remove(id, chargeId);
+  try {
+    await remove(id, chargeId);
+  } catch (e) {
+    return fail(e);
+  }
   revalidatePath(`/shipments/${id}`);
+  return { ok: "Removed." };
 }
 
 export async function receiveShipment(id: number, _: FormState, fd: FormData): Promise<FormState> {

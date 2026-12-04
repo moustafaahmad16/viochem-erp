@@ -1,6 +1,7 @@
 import Decimal from "decimal.js";
 import { ButtonLink, Card, PageHeader, RowLink, Table, NameLink } from "@/components/ui";
 import { MonthFilter } from "@/components/month-filter";
+import { addsToCost } from "@/lib/costing";
 import { db } from "@/lib/db";
 import { monthRange, monthsSince } from "@/lib/dates";
 import { getT } from "@/i18n/server";
@@ -33,7 +34,7 @@ export default async function ShipmentsPage({ searchParams }: PageProps<"/shipme
         >
           {shipments.map((s) => {
             const goods = s.lines.reduce((sum, l) => sum.plus(new Decimal(l.qty.toString()).times(l.unitPrice.toString())), new Decimal(0)).times(s.fxRate.toString());
-            const total = s.charges.reduce((sum, c) => sum.plus(c.amountEgp.toString()), goods);
+            const total = s.charges.filter(addsToCost).reduce((sum, c) => sum.plus(c.amountEgp.toString()), goods);
             return (
               <tr key={s.id} className="hover:bg-slate-50">
                 <td>

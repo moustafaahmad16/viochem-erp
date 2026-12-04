@@ -1,6 +1,7 @@
 import Decimal from "decimal.js";
 import { db } from "@/lib/db";
 import { UserError } from "./errors";
+import { assertOpen } from "./lock";
 import { nextNumber } from "./numbering";
 
 /**
@@ -39,6 +40,7 @@ export async function createJournal(input: JournalInput) {
   if (!debit.eq(credit)) throw new UserError(`Debits (${debit.toFixed(2)}) and credits (${credit.toFixed(2)}) must be equal.`);
 
   return db.$transaction(async (tx) => {
+    await assertOpen(tx, input.date);
     const parsed = lines.map((l) => ({ ...parseAccount(l.account), debit: l.debit.toString(), credit: l.credit.toString(), memo: l.memo }));
     for (const l of parsed) {
       if ("ledgerAccountId" in l) {
@@ -58,6 +60,9 @@ export async function createJournal(input: JournalInput) {
 }
 
 export async function deleteJournal(id: number) {
+  const entry = await db.journalEntry.findUnique({ where: { id } });
+  if (!entry) return;
+  await assertOpen(db, entry.date);
   await db.journalEntry.delete({ where: { id } });
 }
 

@@ -3,6 +3,7 @@ import type { MoneyAccount } from "@prisma/client";
 import { dayOf } from "@/lib/dates";
 import { db, type Tx } from "@/lib/db";
 import { UserError } from "./errors";
+import { assertOpen } from "./lock";
 import { chargePaid } from "./shipment-costs";
 import { nextNumber } from "./numbering";
 
@@ -46,6 +47,8 @@ export async function accountLedgers(where: { id?: number } = {}) {
       transfersIn: { include: { fromAccount: true } },
       journalLines: { include: { entry: true } },
       cheques: { where: { status: "CLEARED" }, include: { customer: true, supplier: true } },
+      assetsBought: true,
+      assetsSold: true,
     },
   });
   return accounts.map((a) => {
@@ -66,7 +69,14 @@ export async function accountLedgers(where: { id?: number } = {}) {
       moves.push({ date: c.date ?? c.shipment.orderDate, order: c.id, label: c.kind, detail, href: `/shipments/${c.shipmentId}`, amount: amountInAccount(a, c.currency, paid.amount, paid.rate).neg() });
     }
     for (const e of a.expenses) {
-      moves.push({ date: e.date, order: e.createdAt.getTime(), label: e.number, detail: [e.category, e.payee, e.description].filter(Boolean).join(" · "), href: "/expenses", amount: dec(e.amount).plus(dec(e.vat)).neg() });
+      moves.push({ date: e.date, order: e.createdAt.getTime(), label: e.number, detail: [e.category, e.payee, e.description].filter(Boolean).join(" · "), href: "/expenses", amount: expensePaid(e).neg() });
+    }
+    for (const f of a.assetsBought) {
+      moves.push({ date: f.acquiredOn, order: f.createdAt.getTime(), label: f.number, detail: `Asset bought · ${f.name}`, href: `/ledger/assets/${f.id}`, amount: dec(f.cost).plus(dec(f.vat)).neg() });
+    }
+    for (const f of a.assetsSold) {
+      if (!f.disposedOn || dec(f.disposalProceeds).isZero()) continue;
+      moves.push({ date: f.disposedOn, order: f.createdAt.getTime(), label: f.number, detail: `Asset sold · ${f.name}`, href: `/ledger/assets/${f.id}`, amount: dec(f.disposalProceeds) });
     }
     for (const t of a.transfersOut) {
       moves.push({ date: t.date, order: t.createdAt.getTime(), label: "Transfer out", detail: `To ${t.toAccount.name}${t.note ? ` · ${t.note}` : ""}`, href: `/accounts/${t.toAccountId}`, amount: dec(t.amount).neg() });
@@ -91,6 +101,9 @@ export async function accountLedgers(where: { id?: number } = {}) {
   });
 }
 
+/** What left the bank or cash box for an expense: the bill with its VAT, less the tax kept back. */
+export const expensePaid = (e: { amount: { toString(): string }; vat: { toString(): string }; wht: { toString(): string } }) => dec(e.amount).plus(dec(e.vat)).minus(dec(e.wht));
+
 export async function recordExpense(e: {
   date: Date;
   category: string;
@@ -98,14 +111,29 @@ export async function recordExpense(e: {
   payee: string | null;
   amount: string;
   vat: string;
+  /** Withholding tax kept back from the payee, to pay to the tax authority. */
+  wht?: string;
   accountId: number | null;
   reference: string | null;
 }) {
   if (new Decimal(e.amount).lte(0)) throw new UserError("Amount must be more than 0.");
   if (new Decimal(e.vat).lt(0)) throw new UserError("VAT can't be negative.");
+  const wht = new Decimal(e.wht || 0);
+  if (wht.lt(0)) throw new UserError("Withholding tax can't be negative.");
+  if (wht.gt(e.amount)) throw new UserError("Withholding tax can't be more than the amount.");
   return db.$transaction(async (tx) => {
+    await assertOpen(tx, e.date);
     await activeAccount(tx, e.accountId, { egpOnly: true });
-    return tx.expense.create({ data: { ...e, number: await nextNumber(tx, "EXP", e.date) } });
+    return tx.expense.create({ data: { ...e, wht: wht.toString(), number: await nextNumber(tx, "EXP", e.date) } });
+  });
+}
+
+export async function deleteExpense(id: number) {
+  await db.$transaction(async (tx) => {
+    const e = await tx.expense.findUnique({ where: { id } });
+    if (!e) return;
+    await assertOpen(tx, e.date);
+    await tx.expense.delete({ where: { id } });
   });
 }
 
@@ -113,6 +141,7 @@ export async function recordTransfer(t: { date: Date; fromAccountId: number; toA
   if (t.fromAccountId === t.toAccountId) throw new UserError("Choose two different accounts.");
   if (new Decimal(t.amount).lte(0)) throw new UserError("Amount must be more than 0.");
   return db.$transaction(async (tx) => {
+    await assertOpen(tx, t.date);
     const from = (await activeAccount(tx, t.fromAccountId))!;
     const to = (await activeAccount(tx, t.toAccountId))!;
     let toAmount = t.amount;

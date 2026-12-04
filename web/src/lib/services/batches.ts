@@ -3,6 +3,7 @@ import { db, type Tx } from "@/lib/db";
 import { addDays, today } from "@/lib/dates";
 import { documentType, MAX_DOCUMENT_BYTES } from "./documents";
 import { UserError } from "./errors";
+import { assertOpen } from "./lock";
 
 /**
  * Batches. Each shipment line is one batch from the supplier: its batch number, manufacturing and
@@ -93,6 +94,7 @@ export async function addBatchLine(shipmentId: number, input: { itemId: number; 
   return db.$transaction(async (tx) => {
     const s = await tx.shipment.findUniqueOrThrow({ where: { id: shipmentId } });
     if (s.status === "RECEIVED") throw new UserError("This shipment is already received, so its products can't change.");
+    await assertOpen(tx, s.invoiceDate ?? s.orderDate);
     const created = await tx.shipmentLine.create({
       data: {
         shipmentId,

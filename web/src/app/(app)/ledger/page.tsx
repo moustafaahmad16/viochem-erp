@@ -2,10 +2,11 @@ import { ActionForm, Field, Select, Submit } from "@/components/forms";
 import { Badge, ButtonLink, Card, PageHeader, Table } from "@/components/ui";
 import { getT } from "@/i18n/server";
 import { currentUser } from "@/lib/auth";
-import { today } from "@/lib/dates";
+import { toInputDate, today } from "@/lib/dates";
 import { generalLedger, normal, SECTIONS, totals } from "@/lib/services/gl";
 import type { LedgerSection } from "@prisma/client";
-import { addLedgerAccount } from "./actions";
+import { closedThrough } from "@/lib/services/lock";
+import { addLedgerAccount, closeBooks } from "./actions";
 import { AccountLink, Amount, Warnings } from "./parts";
 
 export async function generateMetadata() {
@@ -13,7 +14,7 @@ export async function generateMetadata() {
 }
 
 export default async function ChartPage() {
-  const [gl, user, t] = await Promise.all([generalLedger(), currentUser(), getT()]);
+  const [gl, user, t, closed] = await Promise.all([generalLedger(), currentUser(), getT(), closedThrough()]);
   const now = today();
   const sums = totals(gl, { to: now });
   const sections = Object.keys(SECTIONS) as LedgerSection[];
@@ -58,6 +59,17 @@ export default async function ChartPage() {
           })}
         </div>
         <div className="space-y-6">
+          <Card title={t("Closing the books")}>
+            <p className="mb-3 text-sm text-slate-600">
+              {closed ? t("Closed up to {date}. Nothing dated on or before it can be added, changed, cancelled or removed.", { date: t.date(closed) }) : t("Open. Close a month once its VAT return is filed, and a year once its accounts are final.")}
+            </p>
+            {user?.role === "ADMIN" && (
+              <ActionForm action={closeBooks}>
+                <Field label={t("Closed up to")} name="closedThrough" type="date" defaultValue={toInputDate(closed)} hint={t("Leave empty to open the books again. A mistake found later is corrected with a credit note or a journal entry dated after this day.")} />
+                <Submit variant="secondary">{t("Save")}</Submit>
+              </ActionForm>
+            )}
+          </Card>
           {user?.role === "ADMIN" && (
             <Card title={t("Add an account")}>
               <ActionForm action={addLedgerAccount} resetOnSuccess>
