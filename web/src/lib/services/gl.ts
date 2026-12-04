@@ -119,19 +119,6 @@ export class Positions {
     return p && !p.qty.isZero() ? p.value.div(p.qty) : null;
   }
 
-  /** Value what is held at a new rate, as at the end of a period. Returns the change in EGP. */
-  revalue(key: string, rate: Decimal): Decimal {
-    const p = this.held.get(key);
-    if (!p || p.qty.isZero()) return ZERO;
-    const value = p.qty.times(rate).toDecimalPlaces(2);
-    this.held.set(key, { qty: p.qty, value });
-    return value.minus(p.value);
-  }
-
-  /** Every balance held, by key. */
-  keys(): string[] {
-    return [...this.held.keys()];
-  }
 }
 
 const line = (code: string, amount: Decimal, memo?: string): GlLine =>
@@ -148,7 +135,7 @@ type Pending = { date: Date; rank: number; seq: number; build: () => GlEntry | n
 
 /** Build the whole ledger: the chart, every journal entry in date order, and anything that needs fixing. */
 export async function generalLedger() {
-  const [chart, moneyAccounts, customers, suppliers, shipments, moves, invoices, customerPayments, supplierPayments, expenses, transfers, manual, creditNotes, cheques, revaluations, assets, deliveryNotes] = await Promise.all([
+  const [chart, moneyAccounts, customers, suppliers, shipments, moves, invoices, customerPayments, supplierPayments, expenses, transfers, manual, creditNotes, cheques, assets, deliveryNotes] = await Promise.all([
     db.ledgerAccount.findMany({ orderBy: { code: "asc" } }),
     db.moneyAccount.findMany({ orderBy: { id: "asc" } }),
     db.customer.findMany({ where: { NOT: { openingBalance: 0 } } }),
@@ -163,7 +150,6 @@ export async function generalLedger() {
     db.journalEntry.findMany({ include: { lines: { include: { ledgerAccount: true, moneyAccount: true } } } }),
     db.creditNote.findMany({ where: { status: "POSTED" }, include: { customer: true, invoice: true, lines: { include: { moves: true } } } }),
     db.cheque.findMany({ include: { customer: true, supplier: true } }),
-    db.fxRevaluation.findMany({ orderBy: [{ date: "asc" }, { id: "asc" }] }),
     db.fixedAsset.findMany({ orderBy: { id: "asc" } }),
     db.deliveryNote.findMany({ where: { status: { not: "CANCELLED" } }, include: { lines: true, quote: true, customer: true, invoice: true } }),
   ]);
@@ -532,24 +518,6 @@ export async function generalLedger() {
         ].filter((l) => !l.debit.isZero() || !l.credit.isZero()),
       }));
     }
-  }
-
-  // Foreign money held and owed, valued at the period-end rate. The change is an exchange gain or loss.
-  for (const r of revaluations) {
-    add(r.date, 8, r.id, () => {
-      const rate = dec(r.rate);
-      const lines: GlLine[] = [];
-      for (const key of fx.keys()) {
-        const [kind, id, cur] = key.split(":");
-        const currency = kind === "money" ? money.get(Number(id))?.currency : cur;
-        if (currency !== r.currency) continue;
-        const change = fx.revalue(key, rate);
-        if (change.isZero()) continue;
-        lines.push(line(kind === "money" ? moneyCode(money.get(Number(id))!) : CODES.suppliers, change, kind === "money" ? undefined : `Owed in ${r.currency}`));
-      }
-      if (!lines.length) return null;
-      return { date: r.date, ref: "Revaluation", href: "/ledger/revaluation", memo: `${r.currency} valued at ${rate.toString()}`, lines: balanced(lines) };
-    });
   }
 
   for (const j of manual) {
