@@ -35,7 +35,12 @@ export default async function LedgerAccountPage({ params, searchParams }: PagePr
         <Card padded={false} className={account.ledgerAccountId && user?.role === "ADMIN" ? "lg:col-span-2" : "lg:col-span-3"}>
           <Table
             head={<tr><th>{t("Date")}</th><th>{t("Document")}</th><th>{t("Details")}</th><th className="num">{t("Debit")}</th><th className="num">{t("Credit")}</th><th className="num">{t("Balance")}</th></tr>}
-            footer={<tr><td colSpan={5}>{t("Balance on {date}", { date: t.date(to) })}</td><Amount v={s.closing} strong /></tr>}
+            footer={
+              <>
+                <tr><td colSpan={3}>{t("Total for the period")}</td><td className="num">{money(s.debit)}</td><td className="num">{money(s.credit)}</td><td /></tr>
+                <tr><td colSpan={5}>{t("Balance on {date}", { date: t.date(to) })}</td><Amount v={s.closing} strong /></tr>
+              </>
+            }
           >
             <tr className="text-slate-500"><td>{t.date(from)}</td><td colSpan={4}>{t("Brought forward")}</td><Amount v={s.opening} /></tr>
             {s.rows.map((r, i) => (

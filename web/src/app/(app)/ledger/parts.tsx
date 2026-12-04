@@ -14,6 +14,15 @@ export function dateParam(v: unknown, fallback: Date) {
   }
 }
 
+/** A date from the address bar, or undefined when it is missing or not a date. */
+export function optionalDate(v: unknown): Date | undefined {
+  try {
+    return parseInputDate(typeof v === "string" ? v : "") ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** Accountants' style: negatives in brackets, zero as a dash. */
 export function Amount({ v, strong = false, className = "" }: { v: Decimal; strong?: boolean; className?: string }) {
   return (
@@ -93,7 +102,7 @@ export function memoText(t: T, text: string | null | undefined, { transfer = fal
       if ((m = /^For (.+)$/.exec(part))) return t("For shipment {ref}", { ref: m[1] });
       if ((m = /^Cheque (.+)$/.exec(part))) return t("Cheque {no}", { no: m[1] });
       if ((m = /^([A-Z]{3}) (-?[\d.]+) at ([\d.]+)$/.exec(part))) return t("Foreign amount {currency} {amount} at {rate}", { currency: m[1], amount: m[2], rate: m[3] });
-      return t(part);
+      return t.message(part);
     })
     .join(" · ");
 }

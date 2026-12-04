@@ -6,6 +6,7 @@ import { currentUser } from "@/lib/auth";
 import { money } from "@/lib/format";
 import { customerAccounts } from "@/lib/services/accounts";
 import { getT } from "@/i18n/server";
+import { DateFilter, optionalDate } from "../../ledger/parts";
 import { updateCustomer } from "../actions";
 import { CustomerFields } from "../fields";
 import { PendingCheques } from "../../cheques/pending";
@@ -16,7 +17,9 @@ import { accountOptions, Balance, OpenBills, ReceivePaymentForm, Statement } fro
 export default async function CustomerPage({ params, searchParams }: PageProps<"/customers/[id]">) {
   const t = await getT();
   const id = Number((await params).id);
-  const tab = String((await searchParams).tab ?? "");
+  const sp = await searchParams;
+  const tab = String(sp.tab ?? "");
+  const period = { from: optionalDate(sp.from), to: optionalDate(sp.to) };
   const [acc] = await customerAccounts({ id });
   if (!acc) notFound();
   const c = acc.customer;
@@ -34,7 +37,7 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
         back={{ href: "/customers", label: t("Customers") }}
         actions={
           <>
-            <ButtonLink href={`/print/statements/${c.id}`} variant="secondary">{t("Print statement")}</ButtonLink>
+            <ButtonLink href={`/print/statements/${c.id}${sp.from || sp.to ? `?${new URLSearchParams({ from: String(sp.from ?? ""), to: String(sp.to ?? "") })}` : ""}`} variant="secondary">{t("Print statement")}</ButtonLink>
             <ButtonLink href={`/quotes/new?customer=${c.id}`} variant="secondary">{t("New quotation")}</ButtonLink>
             <ButtonLink href={`/invoices/new?customer=${c.id}`}>{t("New invoice")}</ButtonLink>
           </>
@@ -58,7 +61,10 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
           </Card>
           <CustomerHistory customerId={c.id} tab={tab} t={t} />
           <Card title={t("Statement")} padded={false}>
-            <Statement account={acc} onDelete={deletes} />
+            <div className="border-b border-slate-100 px-4 py-3">
+              <DateFilter from={period.from} to={period.to} />
+            </div>
+            <Statement account={acc} onDelete={deletes} period={period} />
           </Card>
         </div>
         <div className="space-y-6">

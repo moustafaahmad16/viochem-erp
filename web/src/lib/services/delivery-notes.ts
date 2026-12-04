@@ -3,15 +3,20 @@ import { db } from "@/lib/db";
 import { today } from "@/lib/dates";
 import { UserError } from "./errors";
 import { draftNumber } from "./invoice-numbers";
+import { assertOpen } from "./lock";
 import { nextNumber } from "./numbering";
 import { ShortError } from "./quotes";
-import { shortages } from "./reservations";
+import { availability, shortages } from "./reservations";
 
 /**
  * Delivery notes (إذن تسليم). Once the customer accepts a quotation, a delivery note goes out with the
  * goods: numbered DN-2026-0001, with the quotation's products and quantities. The invoice is then made
  * from the delivery note and carries its number. Until it is invoiced the note's products stay reserved
  * for the customer; the stock itself leaves the batches when the invoice is posted, as before.
+ *
+ * In the books the sale belongs to the day the goods went out. Until the invoice is posted, the note
+ * counts as a sale on its date: goods out of stock at their average cost when the note was made, and
+ * the sale's value as goods delivered not yet invoiced (1240). Posting the invoice replaces it.
  */
 
 async function openNote(id: number) {
@@ -35,7 +40,9 @@ export async function createDeliveryNote(quoteId: number, input: { date?: Date; 
   }
   const date = input.date ?? today();
   if (date < q.date) throw new UserError("The delivery note can't be dated before the quotation.");
+  const costs = await availability(q.lines.map((l) => l.itemId));
   return db.$transaction(async (tx) => {
+    await assertOpen(tx, date);
     // Only flip it if unchanged, so two people doing this at once can't both succeed.
     const { count } = await tx.quote.updateMany({ where: { id: quoteId, status: q.status }, data: { status: "ACCEPTED" } });
     if (count !== 1) throw new UserError("Only open or confirmed quotations can get a delivery note.");
@@ -48,7 +55,7 @@ export async function createDeliveryNote(quoteId: number, input: { date?: Date; 
         deliverTo: input.deliverTo?.trim() || null,
         carrier: input.carrier?.trim() || null,
         notes: input.notes?.trim() || null,
-        lines: { create: q.lines.map((l) => ({ itemId: l.itemId, qty: l.qty, unitPrice: l.unitPrice })) },
+        lines: { create: q.lines.map((l) => ({ itemId: l.itemId, qty: l.qty, unitPrice: l.unitPrice, unitCost: costs.get(l.itemId)?.avgCost?.toDecimalPlaces(4).toString() ?? null })) },
       },
     });
   });
@@ -58,17 +65,18 @@ export async function updateDeliveryNote(id: number, data: { date: Date; deliver
   const n = await openNote(id);
   const q = await db.quote.findUniqueOrThrow({ where: { id: n.quoteId } });
   if (data.date < q.date) throw new UserError("The delivery note can't be dated before the quotation.");
+  await assertOpen(db, n.date, data.date);
   return db.deliveryNote.update({ where: { id }, data });
 }
 
 /** What actually went out, when it differs from the quotation. */
 export async function updateDeliveryLine(id: number, lineId: number, qty: string) {
-  await openNote(id);
+  await assertOpen(db, (await openNote(id)).date);
   await db.deliveryNoteLine.update({ where: { id: lineId, noteId: id }, data: { qty } });
 }
 
 export async function removeDeliveryLine(id: number, lineId: number) {
-  await openNote(id);
+  await assertOpen(db, (await openNote(id)).date);
   if ((await db.deliveryNoteLine.count({ where: { noteId: id } })) <= 1) throw new UserError("A delivery note needs at least one product. Cancel it instead.");
   await db.deliveryNoteLine.delete({ where: { id: lineId, noteId: id } });
 }
@@ -79,6 +87,7 @@ export async function removeDeliveryLine(id: number, lineId: number) {
  */
 export async function cancelDeliveryNote(id: number) {
   const n = await openNote(id);
+  await assertOpen(db, n.date);
   await db.$transaction(async (tx) => {
     const { count } = await tx.deliveryNote.updateMany({ where: { id, status: "OPEN" }, data: { status: "CANCELLED" } });
     if (count !== 1) throw new UserError("Only delivery notes not yet invoiced can be changed.");

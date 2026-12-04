@@ -3,6 +3,7 @@ import { invoiceTotals } from "@/lib/costing";
 import { db, type Tx } from "@/lib/db";
 import { qty as fmtQty } from "@/lib/format";
 import { UserError } from "./errors";
+import { assertOpen } from "./lock";
 import { nextNumber } from "./numbering";
 import { batchName } from "./batches";
 
@@ -119,6 +120,7 @@ export async function postCreditNote(noteId: number) {
     if (!lines.length) throw new UserError("Add at least one product to the credit note.");
     const inv = await tx.invoice.findUniqueOrThrow({ where: { id: note.invoiceId } });
     if (inv.status !== "POSTED") throw new UserError(`${inv.number} isn't posted, so it can't be credited.`);
+    await assertOpen(tx, note.date);
     await checkQuantities(tx, noteId, note.invoiceId);
 
     for (const line of lines.filter((l) => l.restock)) {
@@ -152,6 +154,7 @@ export async function cancelCreditNote(noteId: number) {
   return db.$transaction(async (tx) => {
     const note = await tx.creditNote.findUniqueOrThrow({ where: { id: noteId } });
     if (note.status !== "POSTED") throw new UserError("Only posted credit notes can be cancelled.");
+    await assertOpen(tx, note.date);
     const moves = await tx.stockMove.findMany({ where: { kind: "RETURN", creditLine: { creditNoteId: noteId } }, include: { lot: true } });
     for (const m of moves) {
       const lot = await tx.lot.findUniqueOrThrow({ where: { id: m.lotId } });

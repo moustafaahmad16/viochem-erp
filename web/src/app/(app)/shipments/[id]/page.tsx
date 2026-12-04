@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { ActionForm, Field, Select, Submit, TextArea } from "@/components/forms";
 import { TabPills } from "@/components/tabs";
 import { Badge, Card, Detail, PageHeader, RowLink, Table } from "@/components/ui";
-import { landedUnitCosts } from "@/lib/costing";
+import { addsToCost, IMPORT_VAT, landedUnitCosts } from "@/lib/costing";
 import { toInputDate, today } from "@/lib/dates";
 import { db } from "@/lib/db";
 import { getT } from "@/i18n/server";
@@ -17,7 +17,7 @@ import { addCharge, addLine, receiveShipment, removeCharge, removeDocument, remo
 import { StatusBadge } from "../status";
 import { DocumentUpload } from "./documents";
 
-const CHARGE_KINDS = ["Freight", "Customs duty", "Customs clearance", "Insurance", "Port fees", "Inland transport", "Bank charges", "Other"];
+const CHARGE_KINDS = ["Freight", "Customs duty", IMPORT_VAT, "Customs clearance", "Insurance", "Port fees", "Inland transport", "Bank charges", "Other"];
 const STEPS = [
   { key: "ORDERED", label: "Ordered" },
   { key: "IN_TRANSIT", label: "In transit" },
@@ -49,12 +49,14 @@ export default async function ShipmentPage({ params, searchParams }: PageProps<"
   const unitCosts = landedUnitCosts(
     s.lines.map((l) => ({ id: l.id, qty: d(l.qty), unitPrice: d(l.unitPrice) })),
     fx,
-    s.charges.map((c) => d(c.amountEgp)),
+    s.charges.filter(addsToCost).map((c) => d(c.amountEgp)),
     s.allocation,
   );
   const goodsForeign = s.lines.reduce((sum, l) => sum.plus(d(l.qty).times(d(l.unitPrice))), new Decimal(0));
   const goodsEgp = goodsForeign.times(fx);
-  const charges = s.charges.reduce((sum, c) => sum.plus(d(c.amountEgp)), new Decimal(0));
+  // Import VAT is reclaimed, so it isn't part of the goods' cost.
+  const charges = s.charges.filter(addsToCost).reduce((sum, c) => sum.plus(d(c.amountEgp)), new Decimal(0));
+  const importVat = s.charges.filter((c) => !addsToCost(c)).reduce((sum, c) => sum.plus(d(c.amountEgp)), new Decimal(0));
   const estimates = s.charges.filter((c) => c.estimated);
   const estimated = estimates.reduce((sum, c) => sum.plus(d(c.amountEgp)), new Decimal(0));
   // Charges can be paid in EGP, the shipment's currency, or the usual foreign currencies.
@@ -182,13 +184,21 @@ export default async function ShipmentPage({ params, searchParams }: PageProps<"
             <Table
               head={<tr><th className="text-start">{t("What")}</th><th className="num">{t("Amount (EGP)")}</th><th /></tr>}
               empty={t("Nothing added yet. Add each bill as it comes: freight, customs duty, clearance.")}
-              footer={s.charges.length > 0 ? <tr><td>{t("Total")}</td><td className="num">{money(charges)}</td><td /></tr> : undefined}
+              footer={
+                s.charges.length > 0 ? (
+                  <>
+                    <tr><td>{t("Total added to the goods' cost")}</td><td className="num">{money(charges)}</td><td /></tr>
+                    {importVat.gt(0) && <tr><td className="font-normal text-slate-600">{t("Import VAT, reclaimed and not part of the cost")}</td><td className="num font-normal text-slate-600">{money(importVat)}</td><td /></tr>}
+                  </>
+                ) : undefined
+              }
             >
               {s.charges.map((c) => (
                 <tr key={c.id}>
                   <td>
                     <span className="font-medium">{t(c.kind)}</span>{c.description && <span className="text-slate-500"> · {c.description}</span>}
                     {c.estimated && <span className="ms-2"><Badge color="amber">{t("Estimate")}</Badge></span>}
+                    {!addsToCost(c) && <div className="text-xs text-slate-500">{t("Goes to VAT paid on purchases (1410), to reclaim against the VAT on sales.")}</div>}
                     {c.currency !== "EGP" && <div className="num text-start text-xs text-slate-500">{c.currency} {money(c.amount)} × {c.fxRate.toString()}</div>}
                     {c.estimated ? (
                       <div className="text-xs text-amber-800">{t("Invoice not here yet. The goods carry this estimate until it comes.")}</div>
@@ -215,9 +225,9 @@ export default async function ShipmentPage({ params, searchParams }: PageProps<"
                   </td>
                   <td className="num">{money(c.amountEgp)}</td>
                   <td className="text-end">
-                    <form action={removeCharge.bind(null, s.id, c.id)}>
+                    <ActionForm action={removeCharge.bind(null, s.id, c.id)} className="">
                       <button className="text-xs text-slate-400 hover:text-red-600">{t("Remove")}</button>
-                    </form>
+                    </ActionForm>
                   </td>
                 </tr>
               ))}
@@ -460,8 +470,9 @@ export default async function ShipmentPage({ params, searchParams }: PageProps<"
                 </>
               )}
               <Field label={t("Supplier invoice no.")} name="supplierInvoiceNo" defaultValue={s.supplierInvoiceNo ?? ""} />
+              <Field label={t("Supplier invoice date")} name="invoiceDate" type="date" defaultValue={toInputDate(s.invoiceDate)} hint={t("From this date the goods are owed to the supplier. Empty means the order date.")} />
               <Field label={t("ACID number")} name="acidNumber" defaultValue={s.acidNumber ?? ""} inputMode="numeric" hint={t("The 19-digit number from Nafeza.")} />
-              <Field label={t("Payment due")} name="dueDate" type="date" defaultValue={toInputDate(s.dueDate)} hint={t("Empty means {n} days after the order date, from the supplier's terms.", { n: s.supplier.paymentTermsDays })} />
+              <Field label={t("Payment due")} name="dueDate" type="date" defaultValue={toInputDate(s.dueDate)} hint={t("Empty means {n} days after the supplier invoice date, from the supplier's terms.", { n: s.supplier.paymentTermsDays })} />
               <Field label={t("Departure (ETD)")} name="etd" type="date" defaultValue={toInputDate(s.etd)} />
               <Field label={t("Expected (ETA)")} name="eta" type="date" defaultValue={toInputDate(s.eta)} />
               <TextArea label={t("Notes")} name="notes" defaultValue={s.notes ?? ""} className="sm:col-span-2" />

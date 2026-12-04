@@ -71,7 +71,8 @@ describe("requests from reps outside the office", () => {
     expect(page).toContain("Sending as Karim");
     expect(page).toContain('<option value="Inbox Linalool">');
     expect(page).toContain('<option value="Inbox Known Customer">');
-    expect(page).not.toMatch(/price|cost|EGP/i);
+    // Names in the lists are whatever other test files called their products and customers.
+    expect(page.replace(/<option value="[^"]*">/g, "")).not.toMatch(/price|cost|EGP/i);
     expect((await inbox(`${URL_}/r/${"x".repeat(24)}`)).status).toBe(404);
     expect(await (await inbox(`${URL_}/r/${rep.code}?lang=ar`)).text()).toContain('dir="rtl"');
   });

@@ -27,6 +27,9 @@ export async function clearAllData(tx: Tx) {
   await tx.supplierPayment.deleteMany();
   await tx.expense.deleteMany();
   await tx.transfer.deleteMany();
+  await tx.fixedAsset.deleteMany();
+  await tx.fxRevaluation.deleteMany();
+  await tx.booksSettings.deleteMany();
   await tx.stockMove.deleteMany();
   await tx.invoiceLine.deleteMany();
   await tx.invoice.deleteMany();

@@ -6,6 +6,7 @@ import { decimal, fail, optionalDate, required, text } from "@/lib/actions";
 import { UserError } from "@/lib/services/errors";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { assertOpeningOpen } from "@/lib/services/lock";
 
 const data = (fd: FormData) => ({
   name: required(fd, "name", "Name"),
@@ -40,7 +41,10 @@ export async function createSupplier(_: FormState, fd: FormData): Promise<FormSt
 export async function updateSupplier(id: number, _: FormState, fd: FormData): Promise<FormState> {
   await requireUser();
   try {
-    await db.supplier.update({ where: { id }, data: data(fd) });
+    const before = await db.supplier.findUniqueOrThrow({ where: { id } });
+    const d = data(fd);
+    await assertOpeningOpen(db, { openingBalance: before.openingBalance, date: before.openingBalanceDate, rate: before.openingFxRate, createdAt: before.createdAt }, { openingBalance: d.openingBalance, date: d.openingBalanceDate, rate: d.openingFxRate });
+    await db.supplier.update({ where: { id }, data: d });
   } catch (e) {
     return fail(e);
   }

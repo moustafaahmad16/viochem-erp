@@ -51,6 +51,8 @@ export default async function JournalPage({ searchParams }: PageProps<"/ledger/j
                 <span className="ms-2 text-slate-600">{memoText(t, e.memo, { transfer: e.ref === "Transfer" })}</span>
               </div>
               {e.manualId && <span className="text-xs font-medium text-accent-700">{t("Manual")}</span>}
+              {e.kind === "closing" && <span className="text-xs font-medium text-brand-700">{t("Year-end closing")}</span>}
+              {e.kind === "carry" && <span className="text-xs font-medium text-slate-500">{t("For the record: balances carry forward by themselves")}</span>}
             </div>
             <table className="w-full text-sm">
               <tbody>

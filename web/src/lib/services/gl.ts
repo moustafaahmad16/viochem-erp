@@ -1,8 +1,11 @@
 import Decimal from "decimal.js";
 import type { LedgerSection, MoneyAccount } from "@prisma/client";
-import { invoiceTotals } from "@/lib/costing";
-import { dayOf } from "@/lib/dates";
+import { addsToCost, invoiceTotals } from "@/lib/costing";
+import { dayOf, today } from "@/lib/dates";
 import { db } from "@/lib/db";
+import { billDate, creditReceivable, receivable } from "./accounts";
+import { depreciationSchedule } from "./assets";
+import { customerSettled, supplierSettled } from "./payments";
 import { chargePaid } from "./shipment-costs";
 
 /**
@@ -23,22 +26,30 @@ export const CODES = {
   unassigned: "1190",
   customers: "1210",
   chequesIn: "1220",
+  delivered: "1240",
   stock: "1310",
   transit: "1320",
   vatIn: "1410",
   whtByCustomers: "1430",
+  fixedAssets: "1510",
+  depreciationToDate: "1520",
   suppliers: "2110",
   chequesOut: "2120",
   importCostsOwed: "2130",
+  customerAdvances: "2150",
   vatOut: "2210",
+  whtPayable: "2220",
   retained: "3200",
   opening: "3900",
   sales: "4100",
   returns: "4110",
   salesNonTaxed: "4120",
+  assetSales: "4910",
   cogs: "5100",
   countDiff: "5200",
+  depreciation: "6219",
   otherExpense: "6220",
+  writtenOff: "6221",
   fx: "6350",
 } as const;
 
@@ -72,7 +83,12 @@ export type GlAccount = {
 };
 
 export type GlLine = { code: string; debit: Decimal; credit: Decimal; memo?: string };
-export type GlEntry = { date: Date; ref: string; href?: string; memo: string; manualId?: number; lines: GlLine[] };
+/**
+ * kind "closing": the year-end entry that closes income and expense accounts into retained earnings.
+ * kind "carry": the balance sheet accounts closed at year end and opened again the next day. The two
+ * cancel out and are shown for the record only; balances carry forward without them.
+ */
+export type GlEntry = { date: Date; ref: string; href?: string; memo: string; manualId?: number; kind?: "closing" | "carry"; lines: GlLine[] };
 
 /** The code a bank account or cash box has in the chart: 1110-xx for cash, 1120-xx for banks. */
 export const moneyCode = (a: Pick<MoneyAccount, "id" | "kind">) => `${a.kind === "CASH" ? "1110" : "1120"}-${String(a.id).padStart(2, "0")}`;
@@ -102,6 +118,20 @@ export class Positions {
     const p = this.held.get(key);
     return p && !p.qty.isZero() ? p.value.div(p.qty) : null;
   }
+
+  /** Value what is held at a new rate, as at the end of a period. Returns the change in EGP. */
+  revalue(key: string, rate: Decimal): Decimal {
+    const p = this.held.get(key);
+    if (!p || p.qty.isZero()) return ZERO;
+    const value = p.qty.times(rate).toDecimalPlaces(2);
+    this.held.set(key, { qty: p.qty, value });
+    return value.minus(p.value);
+  }
+
+  /** Every balance held, by key. */
+  keys(): string[] {
+    return [...this.held.keys()];
+  }
 }
 
 const line = (code: string, amount: Decimal, memo?: string): GlLine =>
@@ -118,7 +148,7 @@ type Pending = { date: Date; rank: number; seq: number; build: () => GlEntry | n
 
 /** Build the whole ledger: the chart, every journal entry in date order, and anything that needs fixing. */
 export async function generalLedger() {
-  const [chart, moneyAccounts, customers, suppliers, shipments, moves, invoices, customerPayments, supplierPayments, expenses, transfers, manual, creditNotes, cheques] = await Promise.all([
+  const [chart, moneyAccounts, customers, suppliers, shipments, moves, invoices, customerPayments, supplierPayments, expenses, transfers, manual, creditNotes, cheques, revaluations, assets, deliveryNotes] = await Promise.all([
     db.ledgerAccount.findMany({ orderBy: { code: "asc" } }),
     db.moneyAccount.findMany({ orderBy: { id: "asc" } }),
     db.customer.findMany({ where: { NOT: { openingBalance: 0 } } }),
@@ -133,6 +163,9 @@ export async function generalLedger() {
     db.journalEntry.findMany({ include: { lines: { include: { ledgerAccount: true, moneyAccount: true } } } }),
     db.creditNote.findMany({ where: { status: "POSTED" }, include: { customer: true, invoice: true, lines: { include: { moves: true } } } }),
     db.cheque.findMany({ include: { customer: true, supplier: true } }),
+    db.fxRevaluation.findMany({ orderBy: [{ date: "asc" }, { id: "asc" }] }),
+    db.fixedAsset.findMany({ orderBy: { id: "asc" } }),
+    db.deliveryNote.findMany({ where: { status: { not: "CANCELLED" } }, include: { lines: true, quote: true, customer: true, invoice: true } }),
   ]);
 
   const accounts: GlAccount[] = [
@@ -141,6 +174,7 @@ export async function generalLedger() {
   ].sort((a, b) => a.code.localeCompare(b.code));
 
   const expenseCode = new Map(chart.filter((a) => EXPENSE_SECTIONS.includes(a.section)).map((a) => [a.name.trim().toLowerCase(), a.code]));
+  const codeById = new Map(chart.map((a) => [a.id, a.code]));
   const warnings: string[] = [];
   const fx = new Positions();
   const money = new Map(moneyAccounts.map((m) => [m.id, m]));
@@ -155,6 +189,22 @@ export async function generalLedger() {
   /** A line on what is owed to a supplier in their currency. */
   const supplierLine = (supplierId: number, currency: string, amount: Decimal, rate: Decimal, memo?: string): GlLine =>
     line(CODES.suppliers, currency === "EGP" ? amount : fx.move(`supplier:${supplierId}:${currency}`, amount, rate), memo);
+
+  /**
+   * Lines on what a customer owes. What a customer has paid beyond what they owe is not a negative
+   * receivable but money held for them: it sits in customer advances (2150) until a later invoice uses it.
+   */
+  const owed = new Map<number, Decimal>();
+  const customerLines = (customerId: number, amount: Decimal, memo?: string): GlLine[] => {
+    const before = owed.get(customerId) ?? ZERO;
+    const after = before.plus(amount);
+    owed.set(customerId, after);
+    const receivableChange = Decimal.max(after, 0).minus(Decimal.max(before, 0));
+    const advanceChange = Decimal.max(after.neg(), 0).minus(Decimal.max(before.neg(), 0));
+    return [line(CODES.customers, receivableChange, memo), line(CODES.customerAdvances, advanceChange.neg(), advanceChange.gt(0) ? "Paid in advance" : "Advance used")].filter(
+      (l) => !l.debit.isZero() || !l.credit.isZero(),
+    );
+  };
 
   const pending: Pending[] = [];
   const add = (date: Date, rank: number, seq: number, build: () => GlEntry | null) => pending.push({ date, rank, seq, build });
@@ -176,7 +226,7 @@ export async function generalLedger() {
   for (const c of customers) {
     const date = c.openingBalanceDate ?? dayOf(c.createdAt);
     const amount = dec(c.openingBalance);
-    add(date, 0, c.id, () => ({ date, ref: "Opening balance", href: `/customers/${c.id}`, memo: c.name, lines: [line(CODES.customers, amount), line(CODES.opening, amount.neg())] }));
+    add(date, 0, c.id, () => ({ date, ref: "Opening balance", href: `/customers/${c.id}`, memo: c.name, lines: [...customerLines(c.id, amount), line(CODES.opening, amount.neg())] }));
   }
   for (const s of suppliers) {
     const date = s.openingBalanceDate ?? dayOf(s.createdAt);
@@ -199,8 +249,10 @@ export async function generalLedger() {
     const goodsEgp = goods.times(rate).toDecimalPlaces(2);
     const href = `/shipments/${sh.id}`;
     if (!goods.isZero()) {
-      add(sh.orderDate, 1, sh.id, () => ({
-        date: sh.orderDate,
+      // Owed to the supplier from the date on their invoice; until it is entered, the order date.
+      const billed = billDate(sh);
+      add(billed, 1, sh.id, () => ({
+        date: billed,
         ref: sh.ref,
         href,
         memo: `Goods from ${sh.supplier.name}${sh.currency !== "EGP" ? ` · ${sh.currency} ${goods.toFixed(2)} at ${rate.toString()}` : ""}`,
@@ -209,12 +261,14 @@ export async function generalLedger() {
     }
     for (const c of sh.charges) {
       const label = [c.kind, c.description].filter(Boolean).join(" · ");
+      // Import VAT is reclaimed against the VAT on sales; every other cost goes into the goods.
+      const target = addsToCost(c) ? CODES.transit : CODES.vatIn;
       const cost = dec(c.amountEgp);
       // An estimate is a cost owed until its invoice arrives.
       const estimate = c.estimateEgp ? dec(c.estimateEgp) : null;
       if (estimate) {
         const date = c.estimatedOn ?? sh.arrivalDate ?? sh.orderDate;
-        add(date, 2, c.id, () => ({ date, ref: sh.ref, href, memo: `${label} · Estimate`, lines: [line(CODES.transit, estimate), line(CODES.importCostsOwed, estimate.neg())] }));
+        add(date, 2, c.id, () => ({ date, ref: sh.ref, href, memo: `${label} · Estimate`, lines: [line(target, estimate), line(CODES.importCostsOwed, estimate.neg())] }));
       }
       if (c.estimated) continue;
       const date = c.date ?? sh.orderDate;
@@ -229,7 +283,7 @@ export async function generalLedger() {
           href,
           memo: `${label}${c.currency !== "EGP" ? ` · ${c.currency} ${amount.toFixed(2)} at ${rate.toString()}` : ""}${estimate ? " · Actual invoice" : ""}`,
           // Against an estimate, the estimate is cleared and the difference added to the goods.
-          lines: balanced(estimate ? [line(CODES.importCostsOwed, estimate), line(CODES.transit, cost.minus(estimate)), paid] : [line(CODES.transit, cost), paid]),
+          lines: balanced(estimate ? [line(CODES.importCostsOwed, estimate), line(target, cost.minus(estimate)), paid] : [line(target, cost), paid]),
         };
       });
     }
@@ -261,7 +315,7 @@ export async function generalLedger() {
       const goods = sh.lines.reduce((s, l) => s.plus(dec(l.qty).times(dec(l.unitPrice))), ZERO).times(dec(sh.fxRate)).toDecimalPlaces(2);
       // What the goods cost on the day they arrived: later changes are booked as cost adjustments.
       const later = sh.costAdjustments.reduce((s, a) => s.plus(dec(a.stockEgp)).plus(dec(a.cogsEgp)), ZERO);
-      const landed = sh.charges.reduce((s, c) => s.plus(dec(c.amountEgp)), goods).minus(later);
+      const landed = sh.charges.filter(addsToCost).reduce((s, c) => s.plus(dec(c.amountEgp)), goods).minus(later);
       return {
         date,
         ref: sh.ref,
@@ -289,13 +343,15 @@ export async function generalLedger() {
   for (const inv of invoices) {
     add(inv.date, 4, inv.id, () => {
       const t = invoiceTotals(inv.lines, inv.vatRate.toString(), inv.whtRate.toString());
+      // Older invoices took the customer's withholding tax off here; newer ones bill the total and the payment records the tax.
+      const wht = inv.whtAtPosting ? t.wht : ZERO;
       const cost = inv.lines.flatMap((l) => l.moves).reduce((s, m) => s.plus(dec(m.qty).neg().times(dec(m.unitCostEgp))), ZERO).toDecimalPlaces(2);
       return {
         date: inv.date,
         ref: inv.number,
         href: `/invoices/${inv.id}`,
         memo: inv.customer.name,
-        lines: [line(CODES.customers, t.due), line(CODES.whtByCustomers, t.wht), line(inv.kind === "NON_TAXED" ? CODES.salesNonTaxed : CODES.sales, t.net.neg()), line(CODES.vatOut, t.vat.neg()), line(CODES.cogs, cost), line(CODES.stock, cost.neg())].filter(
+        lines: [...customerLines(inv.customerId, receivable(inv)), line(CODES.whtByCustomers, wht), line(inv.kind === "NON_TAXED" ? CODES.salesNonTaxed : CODES.sales, t.net.neg()), line(CODES.vatOut, t.vat.neg()), line(CODES.cogs, cost), line(CODES.stock, cost.neg())].filter(
           (l) => !l.debit.isZero() || !l.credit.isZero(),
         ),
       };
@@ -306,17 +362,42 @@ export async function generalLedger() {
   for (const cn of creditNotes) {
     add(cn.date, 4, 1e9 + cn.id, () => {
       const t = invoiceTotals(cn.lines, cn.vatRate.toString(), cn.whtRate.toString());
+      const wht = cn.invoice.whtAtPosting ? t.wht : ZERO;
       const cost = cn.lines.flatMap((l) => l.moves).reduce((s, m) => s.plus(dec(m.qty).times(dec(m.unitCostEgp))), ZERO).toDecimalPlaces(2);
       return {
         date: cn.date,
         ref: cn.number,
         href: `/credit-notes/${cn.id}`,
         memo: `${cn.customer.name} · ${cn.invoice.number}`,
-        lines: [line(CODES.returns, t.net), line(CODES.vatOut, t.vat), line(CODES.customers, t.due.neg()), line(CODES.whtByCustomers, t.wht.neg()), line(CODES.stock, cost), line(CODES.cogs, cost.neg())].filter(
+        lines: [line(CODES.returns, t.net), line(CODES.vatOut, t.vat), ...customerLines(cn.customerId, creditReceivable(cn).neg()), line(CODES.whtByCustomers, wht.neg()), line(CODES.stock, cost), line(CODES.cogs, cost.neg())].filter(
           (l) => !l.debit.isZero() || !l.credit.isZero(),
         ),
       };
     });
+  }
+
+  // Goods delivered before they are invoiced: the sale counts from the day they went out. Posting the
+  // invoice takes this back on its own date and books the sale as invoiced, with its VAT and exact cost.
+  for (const n of deliveryNotes) {
+    const invoiced = n.invoice && n.invoice.status !== "DRAFT" ? n.invoice : null;
+    if (invoiced && invoiced.date <= n.date) continue;
+    const value = n.lines.reduce((s, l) => s.plus(dec(l.qty).times(dec(l.unitPrice))), ZERO).toDecimalPlaces(2);
+    const cost = n.lines.reduce((s, l) => s.plus(dec(l.qty).times(dec(l.unitCost ?? 0))), ZERO).toDecimalPlaces(2);
+    if (n.lines.some((l) => l.unitCost === null)) warnings.push(`Delivery note ${n.number} has products with no cost, so the goods it took out are booked at no cost until it is invoiced.`);
+    const sales = n.quote.kind === "NON_TAXED" ? CODES.salesNonTaxed : CODES.sales;
+    const lines = [line(CODES.delivered, value), line(sales, value.neg()), line(CODES.cogs, cost), line(CODES.stock, cost.neg())].filter((l) => !l.debit.isZero() || !l.credit.isZero());
+    const href = `/delivery-notes/${n.id}`;
+    add(n.date, 4, 2e9 + n.id, () => ({ date: n.date, ref: n.number, href, memo: `${n.customer.name} · Delivered, not yet invoiced`, lines }));
+    if (invoiced) {
+      const d = invoiced.date;
+      add(d, 3, n.id, () => ({
+        date: d,
+        ref: n.number,
+        href,
+        memo: `${n.customer.name} · Invoiced as ${invoiced.number}`,
+        lines: lines.map((l) => ({ ...l, debit: l.credit, credit: l.debit })),
+      }));
+    }
   }
 
   // Money in and out.
@@ -326,7 +407,13 @@ export async function generalLedger() {
       ref: p.number,
       href: `/customers/${p.customerId}`,
       memo: `From ${p.customer.name}`,
-      lines: [moneyLine(p.accountId, dec(p.amount), new Decimal(1)), line(CODES.customers, dec(p.amount).neg())],
+      // The money, the tax the customer deducted for us, and anything written off, together settle what they owed.
+      lines: [
+        moneyLine(p.accountId, dec(p.amount), new Decimal(1)),
+        line(CODES.whtByCustomers, dec(p.wht), "Tax deducted by the customer"),
+        line(CODES.writtenOff, dec(p.writeOff), "Written off"),
+        ...customerLines(p.customerId, customerSettled(p).neg()),
+      ].filter((l) => !l.debit.isZero() || !l.credit.isZero()),
     }));
   }
   for (const p of supplierPayments) {
@@ -340,7 +427,8 @@ export async function generalLedger() {
         ref: p.number,
         href: `/suppliers/${p.supplierId}`,
         memo: `To ${p.supplier.name}${p.currency !== "EGP" ? ` · ${p.currency} ${amount.toFixed(2)} at ${rate.toString()}` : ""}`,
-        lines: balanced([supplierLine(p.supplierId, p.currency, amount, rate), paid]),
+        // Tax kept back settles the supplier too; it is owed to the tax authority until paid over.
+        lines: balanced([supplierLine(p.supplierId, p.currency, supplierSettled(p), rate), paid, line(CODES.whtPayable, dec(p.wht).neg(), "Tax kept back")]),
       };
     });
   }
@@ -351,9 +439,10 @@ export async function generalLedger() {
       href: "/expenses",
       memo: [e.category, e.payee, e.description].filter(Boolean).join(" · "),
       lines: [
-        line(expenseCode.get(e.category.trim().toLowerCase()) ?? CODES.otherExpense, dec(e.amount)),
+        line((e.ledgerAccountId && codeById.get(e.ledgerAccountId)) || expenseCode.get(e.category.trim().toLowerCase()) || CODES.otherExpense, dec(e.amount)),
         line(CODES.vatIn, dec(e.vat)),
-        moneyLine(e.accountId, dec(e.amount).plus(dec(e.vat)).neg(), new Decimal(1)),
+        moneyLine(e.accountId, dec(e.amount).plus(dec(e.vat)).minus(dec(e.wht)).neg(), new Decimal(1)),
+        line(CODES.whtPayable, dec(e.wht).neg(), "Tax kept back"),
       ].filter((l) => !l.debit.isZero() || !l.credit.isZero()),
     }));
   }
@@ -385,14 +474,14 @@ export async function generalLedger() {
     const seq = c.createdAt.getTime();
     if (c.direction === "RECEIVED") {
       const memo = `From ${c.customer?.name ?? ""} · Cheque ${c.chequeNo}`;
-      add(c.date, 5, seq, () => ({ date: c.date, ref: c.number, href, memo, lines: [line(CODES.chequesIn, amount), line(CODES.customers, amount.neg())] }));
+      add(c.date, 5, seq, () => ({ date: c.date, ref: c.number, href, memo, lines: [line(CODES.chequesIn, amount), ...customerLines(c.customerId ?? 0, amount.neg())] }));
       if (c.status === "CLEARED" && c.clearedOn) {
         const d = c.clearedOn;
         add(d, 5, seq, () => ({ date: d, ref: c.number, href, memo: `${memo} · Cleared`, lines: [moneyLine(c.accountId, amount, one), line(CODES.chequesIn, amount.neg())] }));
       }
       if (c.status === "BOUNCED" && c.bouncedOn) {
         const d = c.bouncedOn;
-        add(d, 5, seq, () => ({ date: d, ref: c.number, href, memo: `${memo} · Bounced`, lines: [line(CODES.customers, amount), line(CODES.chequesIn, amount.neg())] }));
+        add(d, 5, seq, () => ({ date: d, ref: c.number, href, memo: `${memo} · Bounced`, lines: [...customerLines(c.customerId ?? 0, amount), line(CODES.chequesIn, amount.neg())] }));
       }
     } else if (c.supplierId) {
       const supplierId = c.supplierId;
@@ -407,6 +496,60 @@ export async function generalLedger() {
         add(d, 5, seq, () => ({ date: d, ref: c.number, href, memo: `${memo} · Returned`, lines: [line(CODES.chequesOut, amount), supplierLine(supplierId, "EGP", amount.neg(), one)] }));
       }
     }
+  }
+
+  // Fixed assets: bought, depreciated a share each month, and sold or scrapped.
+  const now = today();
+  for (const f of assets) {
+    const href = `/ledger/assets/${f.id}`;
+    const cost = dec(f.cost);
+    add(f.acquiredOn, 5, f.createdAt.getTime(), () => ({
+      date: f.acquiredOn,
+      ref: f.number,
+      href,
+      memo: `Asset bought · ${f.name}`,
+      lines: [line(CODES.fixedAssets, cost), line(CODES.vatIn, dec(f.vat)), moneyLine(f.accountId, cost.plus(dec(f.vat)).neg(), new Decimal(1))].filter((l) => !l.debit.isZero() || !l.credit.isZero()),
+    }));
+    const schedule = depreciationSchedule(f, f.disposedOn && f.disposedOn < now ? f.disposedOn : now);
+    for (const r of schedule) {
+      add(r.date, 7, f.id, () => ({ date: r.date, ref: f.number, href, memo: `Depreciation · ${f.name}`, lines: [line(CODES.depreciation, r.amount), line(CODES.depreciationToDate, r.amount.neg())] }));
+    }
+    if (f.disposedOn) {
+      const d = f.disposedOn;
+      const depreciated = schedule.reduce((t, r) => t.plus(r.amount), ZERO);
+      const proceeds = dec(f.disposalProceeds);
+      add(d, 7, 1e9 + f.id, () => ({
+        date: d,
+        ref: f.number,
+        href,
+        memo: `Asset sold or scrapped · ${f.name}`,
+        // What it brought in against its value in the books: the difference is a gain or a loss.
+        lines: [
+          moneyLine(f.disposalAccountId, proceeds, new Decimal(1)),
+          line(CODES.depreciationToDate, depreciated),
+          line(CODES.fixedAssets, cost.neg()),
+          line(CODES.assetSales, cost.minus(depreciated).minus(proceeds), "Gain or loss on sale"),
+        ].filter((l) => !l.debit.isZero() || !l.credit.isZero()),
+      }));
+    }
+  }
+
+  // Foreign money held and owed, valued at the period-end rate. The change is an exchange gain or loss.
+  for (const r of revaluations) {
+    add(r.date, 8, r.id, () => {
+      const rate = dec(r.rate);
+      const lines: GlLine[] = [];
+      for (const key of fx.keys()) {
+        const [kind, id, cur] = key.split(":");
+        const currency = kind === "money" ? money.get(Number(id))?.currency : cur;
+        if (currency !== r.currency) continue;
+        const change = fx.revalue(key, rate);
+        if (change.isZero()) continue;
+        lines.push(line(kind === "money" ? moneyCode(money.get(Number(id))!) : CODES.suppliers, change, kind === "money" ? undefined : `Owed in ${r.currency}`));
+      }
+      if (!lines.length) return null;
+      return { date: r.date, ref: "Revaluation", href: "/ledger/revaluation", memo: `${r.currency} valued at ${rate.toString()}`, lines: balanced(lines) };
+    });
   }
 
   for (const j of manual) {
@@ -425,13 +568,14 @@ export async function generalLedger() {
     }));
   }
 
-  const entries = pending
+  const built = pending
     .sort((a, b) => a.date.getTime() - b.date.getTime() || a.rank - b.rank || a.seq - b.seq)
     .map((p) => p.build())
     .filter((e): e is GlEntry => e !== null && e.lines.length > 0);
+  const entries = withYearEnds(built, accounts, now);
 
   const unlinked =
-    customerPayments.filter((p) => !p.accountId).length +
+    customerPayments.filter((p) => !p.accountId && dec(p.amount).gt(0)).length +
     supplierPayments.filter((p) => !p.accountId).length +
     expenses.filter((e) => !e.accountId).length +
     shipments.flatMap((sh) => sh.charges).filter((c) => !c.accountId && !c.estimated).length;
@@ -446,11 +590,68 @@ export async function generalLedger() {
 
 export type Ledger = Awaited<ReturnType<typeof generalLedger>>;
 
+const isIncome = (a: GlAccount | undefined) => !!a && SECTIONS[a.section].statement === "income";
+const yearEnd = (y: number) => new Date(Date.UTC(y, 11, 31));
+
+/**
+ * Close each year that has ended. On 31 December, income and expense accounts are closed into
+ * retained earnings (3200), so the new year starts them from zero. The balance sheet accounts are
+ * also shown closed that day and opened again on 1 January: those two entries cancel out and are
+ * for the record, since a balance sheet account simply carries its balance forward.
+ */
+function withYearEnds(entries: GlEntry[], accounts: GlAccount[], now: Date): GlEntry[] {
+  if (!entries.length) return entries;
+  const byCode = new Map(accounts.map((a) => [a.code, a]));
+  const out: GlEntry[] = [];
+  const running = new Map<string, Decimal>();
+  const yearProfit = new Map<string, Decimal>();
+  let year = entries[0].date.getUTCFullYear();
+  const close = (y: number) => {
+    const end = yearEnd(y);
+    const closing = [...yearProfit.entries()].filter(([, v]) => !v.isZero()).map(([code, v]) => line(code, v.neg()));
+    const profit = closing.reduce((s, l) => s.plus(l.debit).minus(l.credit), ZERO);
+    if (closing.length) {
+      out.push({ date: end, ref: "Year-end closing", memo: `Income and expenses of ${y} closed to retained earnings`, kind: "closing", lines: [...closing, line(CODES.retained, profit.neg(), profit.gte(0) ? "Profit for the year" : "Loss for the year")] });
+      for (const l of closing) running.set(l.code, (running.get(l.code) ?? ZERO).plus(l.debit).minus(l.credit));
+      running.set(CODES.retained, (running.get(CODES.retained) ?? ZERO).minus(profit));
+    }
+    yearProfit.clear();
+    const balances = [...running.entries()].filter(([code, v]) => !v.isZero() && !isIncome(byCode.get(code))).sort(([a], [b]) => a.localeCompare(b));
+    if (balances.length) {
+      out.push({ date: end, ref: "Closing balances", memo: `Balance sheet accounts closed at the end of ${y}`, kind: "carry", lines: balances.map(([code, v]) => line(code, v.neg())) });
+      out.push({ date: new Date(Date.UTC(y + 1, 0, 1)), ref: "Opening balances", memo: `Balances brought forward into ${y + 1}`, kind: "carry", lines: balances.map(([code, v]) => line(code, v)) });
+    }
+  };
+  const lastClosed = now.getUTCFullYear() - 1;
+  for (const e of entries) {
+    while (e.date.getUTCFullYear() > year) {
+      if (year <= lastClosed) close(year);
+      year++;
+    }
+    out.push(e);
+    for (const l of e.lines) {
+      const v = l.debit.minus(l.credit);
+      running.set(l.code, (running.get(l.code) ?? ZERO).plus(v));
+      if (isIncome(byCode.get(l.code))) yearProfit.set(l.code, (yearProfit.get(l.code) ?? ZERO).plus(v));
+    }
+  }
+  for (; year <= lastClosed; year++) close(year);
+  // The opening entry of a year belongs before that year's first document.
+  return out.sort((a, b) => a.date.getTime() - b.date.getTime() || Number(b.ref === "Opening balances") - Number(a.ref === "Opening balances"));
+}
+
+/**
+ * Whether an entry counts in a period up to `to`. A year-end closing dated `to` itself is left out,
+ * so a period ending on 31 December shows the year's income and expenses before they are closed.
+ */
+const counts = (e: GlEntry, to?: Date) => e.kind !== "carry" && !(e.kind === "closing" && to && e.date.getTime() === to.getTime());
+
 /** Debits and credits per account between two dates (both included; either may be left open). */
-export function totals(gl: Ledger, { from, to }: { from?: Date; to?: Date } = {}) {
+export function totals(gl: Ledger, { from, to, closing = true }: { from?: Date; to?: Date; closing?: boolean } = {}) {
   const sums = new Map<string, { debit: Decimal; credit: Decimal }>();
   for (const e of gl.entries) {
     if ((from && e.date < from) || (to && e.date > to)) continue;
+    if (!counts(e, to) || (!closing && e.kind === "closing")) continue;
     for (const l of e.lines) {
       const s = sums.get(l.code) ?? { debit: ZERO, credit: ZERO };
       sums.set(l.code, { debit: s.debit.plus(l.debit), credit: s.credit.plus(l.credit) });
@@ -465,26 +666,57 @@ export function normal(section: LedgerSection, t: { debit: Decimal; credit: Deci
   return SECTIONS[section].debitNormal ? t.debit.minus(t.credit) : t.credit.minus(t.debit);
 }
 
-/** Debit and credit balance of every account that has moved, as of a date. */
-export function trialBalance(gl: Ledger, asOf: Date) {
-  const sums = totals(gl, { to: asOf });
+/** Every account's debits and credits before a day: the balance brought forward into it, year-end closings included. */
+export function balancesBefore(gl: Ledger, day: Date) {
+  const sums = new Map<string, { debit: Decimal; credit: Decimal }>();
+  for (const e of gl.entries) {
+    if (e.date >= day) break;
+    if (e.kind === "carry") continue;
+    for (const l of e.lines) {
+      const s = sums.get(l.code) ?? { debit: ZERO, credit: ZERO };
+      sums.set(l.code, { debit: s.debit.plus(l.debit), credit: s.credit.plus(l.credit) });
+    }
+  }
+  return sums;
+}
+
+const net = (t: { debit: Decimal; credit: Decimal } | undefined) => (t ? t.debit.minus(t.credit) : ZERO);
+const side = (v: Decimal) => ({ debit: v.gt(0) ? v : ZERO, credit: v.lt(0) ? v.neg() : ZERO });
+
+/**
+ * The trial balance for a period: each account's balance brought forward at the start, its debits
+ * and credits in the period, and its balance at the end. Ending on 31 December shows the year before
+ * its income and expenses are closed. Without `from`, the period starts on 1 January of `to`'s year.
+ */
+export function trialBalance(gl: Ledger, to: Date, from: Date = new Date(Date.UTC(to.getUTCFullYear(), 0, 1))) {
+  const opening = balancesBefore(gl, from);
+  const moves = totals(gl, { from, to });
   const rows = gl.accounts
     .map((a) => {
-      const t = sums.get(a.code);
-      const net = t ? t.debit.minus(t.credit) : ZERO;
-      return { account: a, debit: net.gt(0) ? net : ZERO, credit: net.lt(0) ? net.neg() : ZERO };
+      const o = net(opening.get(a.code));
+      const m = moves.get(a.code) ?? { debit: ZERO, credit: ZERO };
+      const c = o.plus(m.debit).minus(m.credit);
+      return { account: a, opening: side(o), moves: m, ...side(c) };
     })
-    .filter((r) => !r.debit.isZero() || !r.credit.isZero());
+    .filter((r) => [r.opening.debit, r.opening.credit, r.moves.debit, r.moves.credit, r.debit, r.credit].some((v) => !v.isZero()));
+  const sum = (f: (r: (typeof rows)[number]) => Decimal) => rows.reduce((s, r) => s.plus(f(r)), ZERO);
   return {
+    from,
+    to,
     rows,
-    debit: rows.reduce((s, r) => s.plus(r.debit), ZERO),
-    credit: rows.reduce((s, r) => s.plus(r.credit), ZERO),
+    opening: { debit: sum((r) => r.opening.debit), credit: sum((r) => r.opening.credit) },
+    moves: { debit: sum((r) => r.moves.debit), credit: sum((r) => r.moves.credit) },
+    debit: sum((r) => r.debit),
+    credit: sum((r) => r.credit),
   };
 }
 
-/** Income statement lines per section for a period. */
+/** Income statement lines per section for a period. Year-end closings are left out. */
 export function incomeStatement(gl: Ledger, from: Date, to: Date) {
-  const sums = totals(gl, { from, to });
+  return statementFrom(gl, totals(gl, { from, to, closing: false }));
+}
+
+function statementFrom(gl: Ledger, sums: Map<string, { debit: Decimal; credit: Decimal }>) {
   const section = (s: LedgerSection) => {
     const lines = gl.accounts
       .filter((a) => a.section === s)
@@ -505,13 +737,15 @@ export function incomeStatement(gl: Ledger, from: Date, to: Date) {
   return { revenue, costOfSales, grossProfit, selling, admin, otherIncome, operatingProfit, finance, profitBeforeTax, incomeTax, netProfit: profitBeforeTax.minus(incomeTax.total) };
 }
 
-/** Assets against liabilities and equity on a date. Profits not yet closed are shown in equity. */
+/**
+ * Assets against liabilities and equity on a date. Profit of years already closed is in retained
+ * earnings (3200); this year's profit, and any earlier profit not yet closed, are shown on their own lines.
+ */
 export function balanceSheet(gl: Ledger, asOf: Date) {
   const sums = totals(gl, { to: asOf });
   const yearStart = new Date(Date.UTC(asOf.getUTCFullYear(), 0, 1));
   const profitThisYear = incomeStatement(gl, yearStart, asOf).netProfit;
-  const before = new Date(yearStart.getTime() - 86_400_000);
-  const earlierProfit = incomeStatement(gl, new Date(0), before).netProfit;
+  const earlierProfit = statementFrom(gl, balancesBefore(gl, yearStart)).netProfit;
   const section = (s: LedgerSection) => {
     const lines = gl.accounts
       .filter((a) => a.section === s)
@@ -530,23 +764,28 @@ export function balanceSheet(gl: Ledger, asOf: Date) {
   return { currentAssets, fixedAssets, totalAssets, currentLiabilities, longTermLiabilities, totalLiabilities, equity, earlierProfit, profitThisYear, totalEquity };
 }
 
-/** One account's movements in a period, with the balance carried in and after each line. */
+/** One account's movements in a period, with the balance brought forward and after each line. */
 export function accountStatement(gl: Ledger, account: GlAccount, from: Date, to: Date) {
   const sign = (l: { debit: Decimal; credit: Decimal }) => (SECTIONS[account.section].debitNormal ? l.debit.minus(l.credit) : l.credit.minus(l.debit));
   let opening = ZERO;
   const rows: { entry: GlEntry; line: GlLine; balance: Decimal }[] = [];
   let balance = ZERO;
+  let debit = ZERO;
+  let credit = ZERO;
   for (const e of gl.entries) {
     if (e.date > to) break;
+    if (e.date < from ? e.kind === "carry" : !counts(e, to)) continue;
     for (const l of e.lines) {
       if (l.code !== account.code) continue;
       if (e.date < from) opening = opening.plus(sign(l));
       else {
         if (!rows.length) balance = opening;
         balance = balance.plus(sign(l));
+        debit = debit.plus(l.debit);
+        credit = credit.plus(l.credit);
         rows.push({ entry: e, line: l, balance });
       }
     }
   }
-  return { opening, rows, closing: rows.length ? balance : opening };
+  return { opening, rows, debit, credit, closing: rows.length ? balance : opening };
 }

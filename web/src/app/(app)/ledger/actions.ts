@@ -3,7 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { FormState } from "@/components/forms";
-import { date, fail, required, text } from "@/lib/actions";
+import { date, decimal, fail, optionalDate, required, text } from "@/lib/actions";
+import { formatDate, today } from "@/lib/dates";
+import { addAsset, deleteAsset, disposeAsset } from "@/lib/services/assets";
+import { assertOpen, setClosedThrough } from "@/lib/services/lock";
 import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { UserError } from "@/lib/services/errors";
@@ -60,4 +63,99 @@ export async function removeJournal(id: number) {
   await deleteJournal(id);
   revalidatePath("/ledger", "layout");
   redirect("/ledger/journal");
+}
+
+export async function closeBooks(_: FormState, fd: FormData): Promise<FormState> {
+  await requireAdmin();
+  try {
+    const through = optionalDate(fd, "closedThrough");
+    if (through && through >= today()) throw new UserError("Close the books only up to a day that has passed.");
+    await setClosedThrough(through);
+    revalidatePath("/ledger", "layout");
+    return { ok: through ? `Books closed up to ${formatDate(through)}.` : "The books are open." };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function addRevaluation(_: FormState, fd: FormData): Promise<FormState> {
+  await requireAdmin();
+  try {
+    const day = date(fd, "date", "Date");
+    const currency = required(fd, "currency", "Currency").toUpperCase();
+    if (!/^[A-Z]{3}$/.test(currency) || currency === "EGP") throw new UserError("Choose a foreign currency.");
+    const rate = decimal(fd, "rate", "Exchange rate");
+    await assertOpen(db, day);
+    if (await db.fxRevaluation.findUnique({ where: { date_currency: { date: day, currency } } })) throw new UserError(`${currency} is already valued on ${formatDate(day)}. Remove that one first.`);
+    await db.fxRevaluation.create({ data: { date: day, currency, rate } });
+  } catch (e) {
+    return fail(e);
+  }
+  revalidatePath("/ledger", "layout");
+  return { ok: "Saved. The difference is booked as an exchange gain or loss on that day." };
+}
+
+export async function removeRevaluation(id: number): Promise<FormState> {
+  await requireAdmin();
+  try {
+    const r = await db.fxRevaluation.findUnique({ where: { id } });
+    if (r) {
+      await assertOpen(db, r.date);
+      await db.fxRevaluation.delete({ where: { id } });
+    }
+  } catch (e) {
+    return fail(e);
+  }
+  revalidatePath("/ledger", "layout");
+  return { ok: "Removed." };
+}
+
+const assetInput = (fd: FormData) => ({
+  name: required(fd, "name", "Name"),
+  category: text(fd, "category"),
+  acquiredOn: date(fd, "acquiredOn", "Date bought"),
+  cost: decimal(fd, "cost", "Cost before VAT"),
+  vat: text(fd, "vat") ? decimal(fd, "vat", "VAT", { allowZero: true }) : "0",
+  accountId: text(fd, "accountId") ? Number(text(fd, "accountId")) : null,
+  lifeMonths: Math.round(Number(decimal(fd, "lifeYears", "Useful life")) * 12),
+  salvage: text(fd, "salvage") ? decimal(fd, "salvage", "Value left at the end", { allowZero: true }) : "0",
+  notes: text(fd, "notes"),
+});
+
+export async function createAsset(_: FormState, fd: FormData): Promise<FormState> {
+  await requireAdmin();
+  let id: number;
+  try {
+    ({ id } = await addAsset(assetInput(fd)));
+  } catch (e) {
+    return fail(e);
+  }
+  revalidatePath("/ledger", "layout");
+  redirect(`/ledger/assets/${id}`);
+}
+
+export async function sellAsset(id: number, _: FormState, fd: FormData): Promise<FormState> {
+  await requireAdmin();
+  try {
+    await disposeAsset(id, {
+      date: date(fd, "date", "Date"),
+      proceeds: text(fd, "proceeds") ? decimal(fd, "proceeds", "Amount received", { allowZero: true }) : "0",
+      accountId: text(fd, "accountId") ? Number(text(fd, "accountId")) : null,
+    });
+  } catch (e) {
+    return fail(e);
+  }
+  revalidatePath("/ledger", "layout");
+  return { ok: "Saved." };
+}
+
+export async function removeAsset(id: number): Promise<FormState> {
+  await requireAdmin();
+  try {
+    await deleteAsset(id);
+  } catch (e) {
+    return fail(e);
+  }
+  revalidatePath("/ledger", "layout");
+  redirect("/ledger/assets");
 }

@@ -4,7 +4,7 @@ import { Badge, RowLink, Table } from "@/components/ui";
 import { toInputDate, today } from "@/lib/dates";
 import { money } from "@/lib/format";
 import { AGE_BUCKETS, daysLate } from "@/lib/ledger";
-import type { Account } from "@/lib/services/accounts";
+import { statementFor, type Account, type Period } from "@/lib/services/accounts";
 import { METHODS } from "@/lib/services/payments";
 import { db } from "@/lib/db";
 import { methodLabel } from "@/lib/services/accounts";
@@ -76,15 +76,40 @@ export async function OpenBills({ account }: { account: Account }) {
   );
 }
 
-/** Every bill and payment in date order, with the balance after each, like a printed statement. */
-export async function Statement({ account, onDelete }: { account: Account; onDelete?: Map<string, () => Promise<void>> }) {
+/**
+ * Every bill and payment in date order, with the balance after each, like a printed statement. With a
+ * period, it starts from the balance brought forward and ends with the balance at the period's end.
+ */
+export async function Statement({ account, onDelete, period }: { account: Account; onDelete?: Map<string, (state: FormState, fd: FormData) => Promise<FormState>>; period?: Period }) {
   const t = await getT();
+  const cut = period && (period.from || period.to) ? statementFor(account.statement, period, (l) => ({ in: l.charge, out: l.payment })) : null;
+  const rows = cut ? cut.rows : account.statement;
   return (
     <Table
       head={<tr><th>{t("Date")}</th><th>{t("Document")}</th><th className="num">{t("Billed")}</th><th className="num">{t("Paid")}</th><th className="num">{t("Balance")}</th><th /></tr>}
       empty={t("Nothing yet.")}
+      footer={
+        cut && (
+          <tr className="font-medium">
+            <td colSpan={2}>{period?.to ? t("Balance at {date}", { date: t.date(period.to) }) : t("Balance now")}</td>
+            <td className="num">{money(cut.in)}</td>
+            <td className="num">{money(cut.out)}</td>
+            <td className={`num ${cut.closing.lt(0) ? "text-brand-700" : ""}`}>{money(cut.closing)}</td>
+            <td />
+          </tr>
+        )
+      }
     >
-      {account.statement.map((l, i) => {
+      {[
+        cut && period?.from && (
+          <tr key="opening" className="bg-slate-50">
+            <td>{t.date(period.from)}</td>
+            <td colSpan={3}>{t("Brought forward")}</td>
+            <td className={`num font-medium ${cut.opening.lt(0) ? "text-brand-700" : ""}`}>{money(cut.opening)}</td>
+            <td />
+          </tr>
+        ),
+        ...rows.map((l, i) => {
         const del = onDelete?.get(l.label);
         return (
           <tr key={i}>
@@ -98,14 +123,15 @@ export async function Statement({ account, onDelete }: { account: Account; onDel
             <td className={`num font-medium ${l.balance.lt(0) ? "text-brand-700" : ""}`}>{money(l.balance)}</td>
             <td className="text-end">
               {del && (
-                <form action={del}>
+                <ActionForm action={del} className="">
                   <button className="text-xs text-slate-400 hover:text-red-600">{t("Delete")}</button>
-                </form>
+                </ActionForm>
               )}
             </td>
           </tr>
         );
-      })}
+      }),
+      ].filter(Boolean)}
     </Table>
   );
 }
@@ -134,8 +160,12 @@ export async function ReceivePaymentForm({ action, bills, accounts }: { action: 
   return (
     <ActionForm action={action} resetOnSuccess>
       <div className="grid grid-cols-2 gap-3">
-        <Field label={t("Amount (EGP)")} name="amount" inputMode="decimal" required />
+        <Field label={t("Amount (EGP)")} name="amount" inputMode="decimal" hint={t("The money received")} />
         <Field label={t("Date")} name="date" type="date" defaultValue={toInputDate(today())} required />
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <Field label={t("Tax deducted (EGP)")} name="wht" inputMode="decimal" hint={t("Withholding tax the customer kept back and pays for you")} />
+        <Field label={t("Written off (EGP)")} name="writeOff" inputMode="decimal" hint={t("A small difference or a debt that won't be paid. Say why in the notes.")} />
       </div>
       <Select label={t("Paid by")} name="method" options={methodOptions(t)} />
       <AccountSelect label={t("Into account")} accounts={accounts} />
@@ -178,6 +208,7 @@ export async function PaySupplierForm({
       </div>
       <Select label={t("Paid by")} name="method" options={methodOptions(t)} />
       <AccountSelect label={t("From account")} accounts={accounts} />
+      <Field label={t("Tax kept back (EGP)")} name="wht" inputMode="decimal" hint={t("Withholding tax you deduct from a local supplier and pay to the tax authority. EGP payments only.")} />
       <Field label={t("Reference")} name="reference" hint={t("Swift or transfer number")} />
       <Select label={t("For shipment")} name="shipmentId" placeholder={t("Oldest unpaid first")} options={shipments.map((s) => ({ value: s.id, label: s.label }))} />
       <TextArea label={t("Notes")} name="notes" />

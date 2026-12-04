@@ -81,10 +81,12 @@ export type WithholdingRow = { customerId: number; name: string; taxId: string |
  * gave back, per customer. VIOCHEM counts it against its own income tax.
  */
 export async function withholdingReport(from: Date, to: Date): Promise<{ rows: WithholdingRow[]; total: { net: Decimal; wht: Decimal } }> {
+  // Invoices posted before withholding moved to payments carry their own tax; since then the payment says what was deducted.
   const where = { status: "POSTED" as const, whtRate: { gt: 0 }, date: { gte: from, lte: to } };
-  const [invoices, notes] = await Promise.all([
-    db.invoice.findMany({ where, include: { customer: true, lines: true }, orderBy: [{ date: "asc" }, { id: "asc" }] }),
-    db.creditNote.findMany({ where, include: { customer: true, lines: true }, orderBy: [{ date: "asc" }, { id: "asc" }] }),
+  const [invoices, notes, payments] = await Promise.all([
+    db.invoice.findMany({ where: { ...where, whtAtPosting: true }, include: { customer: true, lines: true }, orderBy: [{ date: "asc" }, { id: "asc" }] }),
+    db.creditNote.findMany({ where: { ...where, invoice: { whtAtPosting: true } }, include: { customer: true, lines: true }, orderBy: [{ date: "asc" }, { id: "asc" }] }),
+    db.customerPayment.findMany({ where: { wht: { gt: 0 }, date: { gte: from, lte: to } }, include: { customer: true, invoice: true }, orderBy: [{ date: "asc" }, { id: "asc" }] }),
   ]);
   const rows = new Map<number, WithholdingRow>();
   const add = (doc: (typeof invoices)[number] | (typeof notes)[number], sign: 1 | -1) => {
@@ -97,6 +99,16 @@ export async function withholdingReport(from: Date, to: Date): Promise<{ rows: W
   };
   for (const inv of invoices) add(inv, 1);
   for (const cn of notes) add(cn, -1);
+  for (const p of payments) {
+    const wht = dec(p.wht);
+    const rate = p.invoice ? dec(p.invoice.whtRate) : new Decimal(0);
+    const row = rows.get(p.customerId) ?? { customerId: p.customerId, name: p.customer.name, taxId: p.customer.taxId, documents: [], net: new Decimal(0), wht: new Decimal(0) };
+    row.documents.push(p.number);
+    // The amount the tax was worked out on, when the payment names an invoice and its rate.
+    if (rate.gt(0)) row.net = row.net.plus(wht.times(100).div(rate).toDecimalPlaces(2));
+    row.wht = row.wht.plus(wht);
+    rows.set(p.customerId, row);
+  }
   const list = [...rows.values()].sort((a, b) => b.wht.comparedTo(a.wht) || a.name.localeCompare(b.name));
   return { rows: list, total: { net: list.reduce((s, r) => s.plus(r.net), new Decimal(0)), wht: list.reduce((s, r) => s.plus(r.wht), new Decimal(0)) } };
 }
@@ -113,6 +125,42 @@ export async function stockSummary() {
     byItem.set(lot.itemId, row);
   }
   return [...byItem.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+type QtyValue = { qty: Decimal; value: Decimal };
+export type StockMovementRow = { itemId: number; code: string; name: string; unit: string; opening: QtyValue; received: QtyValue; sold: QtyValue; returned: QtyValue; adjusted: QtyValue; closing: QtyValue };
+
+/**
+ * Stock movement for a period (حركة المخزون), per product: what was in stock at the start, what came
+ * in, went out on invoices, came back on credit notes and was corrected by counts, and what was left
+ * at the end. Quantities and their cost in EGP, from the batches' movements.
+ */
+export async function stockMovements(from: Date, to: Date): Promise<{ rows: StockMovementRow[]; total: Omit<StockMovementRow, "itemId" | "code" | "name" | "unit"> }> {
+  const moves = await db.stockMove.findMany({ where: { date: { lte: to } }, include: { lot: { include: { item: true } } } });
+  const zero = () => ({ qty: new Decimal(0), value: new Decimal(0) });
+  const blank = () => ({ opening: zero(), received: zero(), sold: zero(), returned: zero(), adjusted: zero(), closing: zero() });
+  const rows = new Map<number, StockMovementRow>();
+  const total = blank();
+  const add = (b: QtyValue, qty: Decimal, value: Decimal) => {
+    b.qty = b.qty.plus(qty);
+    b.value = b.value.plus(value);
+  };
+  for (const m of moves) {
+    const it = m.lot.item;
+    let row = rows.get(it.id);
+    if (!row) rows.set(it.id, (row = { itemId: it.id, code: it.code, name: it.name, unit: it.unit, ...blank() }));
+    const qty = dec(m.qty);
+    const value = qty.times(dec(m.unitCostEgp)).toDecimalPlaces(2);
+    const bucket = m.date < from ? "opening" : m.kind === "SALE" ? "sold" : m.kind === "RETURN" ? "returned" : m.kind === "ADJUSTMENT" ? "adjusted" : "received";
+    // Out is shown as a positive quantity going out.
+    const sign = bucket === "sold" ? -1 : 1;
+    add(row[bucket], qty.times(sign), value.times(sign));
+    add(total[bucket], qty.times(sign), value.times(sign));
+    add(row.closing, qty, value);
+    add(total.closing, qty, value);
+  }
+  const list = [...rows.values()].filter((r) => [r.opening, r.received, r.sold, r.returned, r.adjusted, r.closing].some((b) => !b.qty.isZero() || !b.value.isZero())).sort((a, b) => a.name.localeCompare(b.name));
+  return { rows: list, total };
 }
 
 export async function expiringLots(days: number) {

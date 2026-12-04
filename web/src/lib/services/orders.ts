@@ -3,6 +3,7 @@ import { db, type Tx } from "@/lib/db";
 import { shipmentDateProblem, today } from "@/lib/dates";
 import { qty as fmtQty } from "@/lib/format";
 import { UserError } from "./errors";
+import { assertOpen } from "./lock";
 import { nextNumber } from "./numbering";
 
 /**
@@ -165,6 +166,7 @@ export async function shipFromOrder(
     }
 
     const orderDate = input.orderDate ?? today();
+    await assertOpen(tx, orderDate);
     const shipment = await tx.shipment.create({
       data: {
         ref: await nextNumber(tx, "SHP", orderDate),

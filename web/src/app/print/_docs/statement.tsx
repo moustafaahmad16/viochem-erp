@@ -1,20 +1,21 @@
 import { customerAddress, money } from "@/lib/format";
 import { AGE_BUCKETS } from "@/lib/ledger";
-import { customerAccounts } from "@/lib/services/accounts";
+import { customerAccounts, statementFor, type Period } from "@/lib/services/accounts";
 import { formatDate, today } from "@/lib/dates";
 import type { PrintDoc } from "./registry";
 import { Sheet } from "./sheet";
 
 type Account = Awaited<ReturnType<typeof customerAccounts>>[number];
 
-/** Bilingual customer statement of account (كشف حساب), as of today. */
-export async function statementDocs(ids: number[]): Promise<PrintDoc[]> {
+/** Bilingual customer statement of account (كشف حساب), as of today, or for a period. */
+export async function statementDocs(ids: number[], period: Period = {}): Promise<PrintDoc[]> {
   const accounts = (await Promise.all(ids.map((id) => customerAccounts({ id })))).flat();
-  return accounts.map((acc) => ({ id: acc.customer.id, name: `Statement ${acc.customer.name}`, node: <StatementSheet acc={acc} /> }));
+  return accounts.map((acc) => ({ id: acc.customer.id, name: `Statement ${acc.customer.name}`, node: <StatementSheet acc={acc} period={period} /> }));
 }
 
-function StatementSheet({ acc }: { acc: Account }) {
+function StatementSheet({ acc, period }: { acc: Account; period: Period }) {
   const c = acc.customer;
+  const cut = statementFor(acc.statement, period, (l) => ({ in: l.charge, out: l.payment }));
   return (
     <Sheet>
       <header className="flex items-start justify-between border-b-2 border-brand-600 pb-5 shadow-[0_2px_0_0_var(--color-accent-500)]">
@@ -38,8 +39,14 @@ function StatementSheet({ acc }: { acc: Account }) {
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 self-start text-right">
           <dt className="text-slate-500">Date · التاريخ</dt>
           <dd>{formatDate(today())}</dd>
-          <dt className="text-slate-500">Balance due · الرصيد المستحق</dt>
-          <dd className="font-semibold">EGP {money(acc.balance)}</dd>
+          {(period.from || period.to) && (
+            <>
+              <dt className="text-slate-500">Period · الفترة</dt>
+              <dd>{[period.from && formatDate(period.from), period.to && formatDate(period.to)].filter(Boolean).join(" – ")}</dd>
+            </>
+          )}
+          <dt className="text-slate-500">{period.to ? "Balance at end · الرصيد في نهاية الفترة" : "Balance due · الرصيد المستحق"}</dt>
+          <dd className="font-semibold">EGP {money(period.to ? cut.closing : acc.balance)}</dd>
         </dl>
       </section>
 
@@ -54,7 +61,16 @@ function StatementSheet({ acc }: { acc: Account }) {
           </tr>
         </thead>
         <tbody>
-          {acc.statement.map((l, i) => (
+          {period.from && (
+            <tr className="border-b border-slate-100 [&>td]:py-2">
+              <td>{formatDate(period.from)}</td>
+              <td>Brought forward · رصيد أول المدة</td>
+              <td />
+              <td />
+              <td className="text-right font-medium tabular-nums">{money(cut.opening)}</td>
+            </tr>
+          )}
+          {cut.rows.map((l, i) => (
             <tr key={i} className="border-b border-slate-100 [&>td]:py-2">
               <td>{formatDate(l.date)}</td>
               <td>

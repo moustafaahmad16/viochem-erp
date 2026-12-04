@@ -70,3 +70,12 @@ export function invoiceTotals(lines: { qty: Decimal.Value; unitPrice: Decimal.Va
   const wht = net.times(whtRate).div(100).toDecimalPlaces(2);
   return { net, vat, total, wht, due: total.minus(wht) };
 }
+
+/**
+ * VAT paid at customs on imported goods. VIOCHEM reclaims it against the VAT on its sales, so it is
+ * not part of what the goods cost: it goes to VAT paid on purchases (1410) instead.
+ */
+export const IMPORT_VAT = "Import VAT";
+
+/** Whether a shipment cost adds to the goods' cost. Everything but import VAT does. */
+export const addsToCost = (c: { kind: string }) => c.kind !== IMPORT_VAT;

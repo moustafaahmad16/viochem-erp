@@ -57,7 +57,7 @@ describe("customer payments", () => {
     await expect(recordCustomerPayment(other.id, { ...pay, date: d("2024-03-06"), amount: "10", invoiceId: inv.id })).rejects.toThrow(/different customer/);
     const draft = await createInvoice(customer, d("2024-03-07"));
     await expect(recordCustomerPayment(customer, { ...pay, date: d("2024-03-07"), amount: "10", invoiceId: draft.id })).rejects.toThrow(/isn't posted/);
-    await expect(recordCustomerPayment(customer, { ...pay, date: d("2024-03-07"), amount: "0", invoiceId: null })).rejects.toThrow(/more than 0/);
+    await expect(recordCustomerPayment(customer, { ...pay, date: d("2024-03-07"), amount: "0", invoiceId: null })).rejects.toThrow(/Enter the amount received/);
   });
 });
 

@@ -28,7 +28,7 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/expense
   const from = safeDate(sp.from, new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)));
   const to = safeDate(sp.to, now);
   const [expenses, accounts, user, categories, t] = await Promise.all([
-    db.expense.findMany({ where: { date: { gte: from, lte: to } }, include: { account: true }, orderBy: [{ date: "desc" }, { id: "desc" }] }),
+    db.expense.findMany({ where: { date: { gte: from, lte: to } }, include: { account: true, ledgerAccount: true }, orderBy: [{ date: "desc" }, { id: "desc" }] }),
     accountOptions({ egpOnly: true }),
     currentUser(),
     expenseAccounts(),
@@ -36,7 +36,9 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/expense
   ]);
   const groupOf = new Map(categories.map((c) => [c.category.toLowerCase(), c.group]));
   const byCategory = new Map<string, Decimal>();
-  for (const e of expenses) byCategory.set(e.category, (byCategory.get(e.category) ?? new Decimal(0)).plus(e.amount.toString()));
+  // An expense is shown under its account's name today, even if the account was renamed since.
+  const categoryOf = (e: (typeof expenses)[number]) => e.ledgerAccount?.name ?? e.category;
+  for (const e of expenses) byCategory.set(categoryOf(e), (byCategory.get(categoryOf(e)) ?? new Decimal(0)).plus(e.amount.toString()));
   const total = [...byCategory.values()].reduce((s, v) => s.plus(v), new Decimal(0));
   const vat = expenses.reduce((s, e) => s.plus(e.vat.toString()), new Decimal(0));
 
@@ -72,7 +74,7 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/expense
                 <tr key={e.id}>
                   <td>{t.date(e.date)}</td>
                   <td>
-                    {t(e.category)}{e.payee && <span className="text-slate-500"> · {e.payee}</span>}
+                    {t(categoryOf(e))}{e.payee && <span className="text-slate-500"> · {e.payee}</span>}
                     <div className="text-xs text-slate-500">{[e.number, e.description, e.reference].filter(Boolean).join(" · ")}</div>
                   </td>
                   <td>{e.account?.name}</td>
@@ -80,9 +82,9 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/expense
                   <td className="num">{e.vat.toString() === "0" ? "" : money(e.vat)}</td>
                   <td className="text-end">
                     {user?.role === "ADMIN" && (
-                      <form action={deleteExpense.bind(null, e.id)}>
+                      <ActionForm action={deleteExpense.bind(null, e.id)} className="">
                         <button className="text-xs text-slate-400 hover:text-red-600">{t("Delete")}</button>
-                      </form>
+                      </ActionForm>
                     )}
                   </td>
                 </tr>
@@ -98,8 +100,10 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/expense
               <Field label={t("Amount before VAT (EGP)")} name="amount" inputMode="decimal" required />
               <Field label={t("VAT (EGP)")} name="vat" inputMode="decimal" hint={t("If the bill shows VAT")} />
             </div>
+            <Field label={t("Tax kept back (EGP)")} name="wht" inputMode="decimal" hint={t("Withholding tax you deduct from the payee and pay to the tax authority. What you pay is the amount plus VAT less this.")} />
             <Field label={t("Date")} name="date" type="date" defaultValue={toInputDate(now)} required />
             <AccountSelect label="Paid from" accounts={accounts} />
+            <p className="text-xs text-slate-500">{t("Equipment, furniture or a vehicle that lasts for years is not an expense: add it under Fixed assets so its cost is spread over its life. Repairs and upkeep are expenses.")}</p>
             <Field label={t("Paid to")} name="payee" />
             <Field label={t("Details")} name="description" />
             <Field label={t("Reference")} name="reference" hint={t("Bill or receipt number")} />

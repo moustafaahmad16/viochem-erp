@@ -1,10 +1,11 @@
 import Decimal from "decimal.js";
 import type { MoneyAccount } from "@prisma/client";
-import { landedUnitCosts } from "@/lib/costing";
+import { addsToCost, landedUnitCosts } from "@/lib/costing";
 import { db, type Tx } from "@/lib/db";
 import { today } from "@/lib/dates";
 import { activeAccount, amountInAccount } from "./banking";
 import { UserError } from "./errors";
+import { assertOpen } from "./lock";
 
 /**
  * The costs on top of an import shipment's goods: freight, duty, clearance and the rest.
@@ -54,10 +55,10 @@ async function landed(tx: Tx, shipmentId: number) {
   const units = landedUnitCosts(
     shipment.lines.map((l) => ({ id: l.id, qty: dec(l.qty), unitPrice: dec(l.unitPrice) })),
     dec(shipment.fxRate),
-    shipment.charges.map((c) => dec(c.amountEgp)),
+    shipment.charges.filter(addsToCost).map((c) => dec(c.amountEgp)),
     shipment.allocation,
   );
-  const charges = shipment.charges.reduce((s, c) => s.plus(dec(c.amountEgp)), ZERO);
+  const charges = shipment.charges.filter(addsToCost).reduce((s, c) => s.plus(dec(c.amountEgp)), ZERO);
   return { shipment, units, charges };
 }
 
@@ -67,6 +68,7 @@ async function landed(tx: Tx, shipmentId: number) {
  * change went to stock and how much to cost of sales. Sales already made keep the cost they had.
  */
 export async function changeCosts<T>(tx: Tx, shipmentId: number, date: Date, memo: string, change: () => Promise<T>): Promise<T> {
+  await assertOpen(tx, date);
   const before = await landed(tx, shipmentId);
   const result = await change();
   if (before.shipment.status !== "RECEIVED") return result;
@@ -116,6 +118,7 @@ export async function addCharge(shipmentId: number, c: NewCharge) {
     if (!c.estimated) await payingAccount(tx, c.accountId, currency, amount, rate);
     // An estimate is owed from the day the goods arrive, or from today if they already have.
     const estimatedOn = shipment.arrivalDate && shipment.arrivalDate > date ? shipment.arrivalDate : date;
+    await assertOpen(tx, c.estimated ? estimatedOn : date);
     return changeCosts(tx, shipmentId, date, c.estimated ? `Estimate · ${label}` : label, () =>
       tx.shipmentCharge.create({
         data: {

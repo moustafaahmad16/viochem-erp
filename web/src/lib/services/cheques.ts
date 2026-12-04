@@ -4,6 +4,7 @@ import { addDays, today } from "@/lib/dates";
 import { db, type Tx } from "@/lib/db";
 import { activeAccount } from "./banking";
 import { UserError } from "./errors";
+import { assertOpen } from "./lock";
 import { nextNumber } from "./numbering";
 
 /**
@@ -34,9 +35,10 @@ export async function receiveCheque(c: Common & { customerId: number; invoiceId:
     if (!inv || inv.customerId !== c.customerId) throw new UserError("That invoice is for a different customer.");
     if (inv.status !== "POSTED") throw new UserError(`${inv.number} isn't posted, so it can't be paid.`);
   }
-  return db.$transaction(async (tx) =>
-    tx.cheque.create({ data: { ...c, chequeNo: c.chequeNo.trim(), direction: "RECEIVED", number: await nextNumber(tx, "CHQ", c.date) } }),
-  );
+  return db.$transaction(async (tx) => {
+    await assertOpen(tx, c.date);
+    return tx.cheque.create({ data: { ...c, chequeNo: c.chequeNo.trim(), direction: "RECEIVED", number: await nextNumber(tx, "CHQ", c.date) } });
+  });
 }
 
 /** A cheque written to a supplier, in EGP, drawn on one of our EGP bank accounts. */
@@ -51,6 +53,7 @@ export async function issueCheque(c: Common & { supplierId: number; shipmentId: 
   }
   if (!c.accountId) throw new UserError("Choose the bank account the cheque is drawn on.");
   return db.$transaction(async (tx) => {
+    await assertOpen(tx, c.date);
     const account = (await activeAccount(tx, c.accountId, { egpOnly: true }))!;
     const bank = c.bank ?? account.name;
     return tx.cheque.create({ data: { ...c, bank, chequeNo: c.chequeNo.trim(), direction: "ISSUED", number: await nextNumber(tx, "CHQ", c.date) } });
@@ -88,6 +91,7 @@ export async function clearCheque(id: number, date: Date) {
     if (c.direction === "ISSUED" && c.status !== "PENDING") throw new UserError("Only a cheque not yet cashed can be marked as cashed.");
     if (!c.accountId) throw new UserError("Choose the bank account the cheque is drawn on.");
     notBefore(date, c.date);
+    await assertOpen(tx, date);
     if (c.depositedOn && date < c.depositedOn) throw new UserError("A cheque can't clear before it was deposited.");
     return tx.cheque.update({ where: { id }, data: { status: "CLEARED", clearedOn: date } });
   });
@@ -99,6 +103,7 @@ export async function bounceCheque(id: number, date: Date) {
     const c = await find(tx, id);
     if (!OPEN.includes(c.status)) throw new UserError("Only a cheque that hasn't cleared can bounce.");
     notBefore(date, c.date);
+    await assertOpen(tx, date);
     return tx.cheque.update({ where: { id }, data: { status: "BOUNCED", bouncedOn: date } });
   });
 }
@@ -107,6 +112,7 @@ export async function bounceCheque(id: number, date: Date) {
 export async function reopenCheque(id: number) {
   return db.$transaction(async (tx) => {
     const c = await find(tx, id);
+    await assertOpen(tx, c.clearedOn, c.bouncedOn);
     return tx.cheque.update({
       where: { id },
       data: { status: "PENDING", depositedOn: null, clearedOn: null, bouncedOn: null, ...(c.direction === "RECEIVED" ? { accountId: null } : {}) },
@@ -118,6 +124,7 @@ export async function deleteCheque(id: number) {
   return db.$transaction(async (tx) => {
     const c = await find(tx, id);
     if (c.status !== "PENDING") throw new UserError("Only a pending cheque can be deleted. Reopen it first.");
+    await assertOpen(tx, c.date);
     return tx.cheque.delete({ where: { id } });
   });
 }
