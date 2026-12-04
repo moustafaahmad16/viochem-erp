@@ -124,7 +124,10 @@ export async function recordExpense(e: {
   return db.$transaction(async (tx) => {
     await assertOpen(tx, e.date);
     await activeAccount(tx, e.accountId, { egpOnly: true });
-    return tx.expense.create({ data: { ...e, wht: wht.toString(), number: await nextNumber(tx, "EXP", e.date) } });
+    // The category is an expense account's name; the expense keeps the account itself, so a later rename doesn't move it.
+    const accounts = await tx.ledgerAccount.findMany({ where: { section: { in: ["SELLING", "ADMIN", "FINANCE"] } }, orderBy: { code: "asc" } });
+    const ledgerAccountId = accounts.find((a) => a.name.trim().toLowerCase() === e.category.trim().toLowerCase())?.id ?? null;
+    return tx.expense.create({ data: { ...e, ledgerAccountId, wht: wht.toString(), number: await nextNumber(tx, "EXP", e.date) } });
   });
 }
 

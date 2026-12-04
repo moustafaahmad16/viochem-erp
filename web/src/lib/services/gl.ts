@@ -26,6 +26,7 @@ export const CODES = {
   unassigned: "1190",
   customers: "1210",
   chequesIn: "1220",
+  delivered: "1240",
   stock: "1310",
   transit: "1320",
   vatIn: "1410",
@@ -35,6 +36,7 @@ export const CODES = {
   suppliers: "2110",
   chequesOut: "2120",
   importCostsOwed: "2130",
+  customerAdvances: "2150",
   vatOut: "2210",
   whtPayable: "2220",
   retained: "3200",
@@ -146,7 +148,7 @@ type Pending = { date: Date; rank: number; seq: number; build: () => GlEntry | n
 
 /** Build the whole ledger: the chart, every journal entry in date order, and anything that needs fixing. */
 export async function generalLedger() {
-  const [chart, moneyAccounts, customers, suppliers, shipments, moves, invoices, customerPayments, supplierPayments, expenses, transfers, manual, creditNotes, cheques, revaluations, assets] = await Promise.all([
+  const [chart, moneyAccounts, customers, suppliers, shipments, moves, invoices, customerPayments, supplierPayments, expenses, transfers, manual, creditNotes, cheques, revaluations, assets, deliveryNotes] = await Promise.all([
     db.ledgerAccount.findMany({ orderBy: { code: "asc" } }),
     db.moneyAccount.findMany({ orderBy: { id: "asc" } }),
     db.customer.findMany({ where: { NOT: { openingBalance: 0 } } }),
@@ -163,6 +165,7 @@ export async function generalLedger() {
     db.cheque.findMany({ include: { customer: true, supplier: true } }),
     db.fxRevaluation.findMany({ orderBy: [{ date: "asc" }, { id: "asc" }] }),
     db.fixedAsset.findMany({ orderBy: { id: "asc" } }),
+    db.deliveryNote.findMany({ where: { status: { not: "CANCELLED" } }, include: { lines: true, quote: true, customer: true, invoice: true } }),
   ]);
 
   const accounts: GlAccount[] = [
@@ -171,6 +174,7 @@ export async function generalLedger() {
   ].sort((a, b) => a.code.localeCompare(b.code));
 
   const expenseCode = new Map(chart.filter((a) => EXPENSE_SECTIONS.includes(a.section)).map((a) => [a.name.trim().toLowerCase(), a.code]));
+  const codeById = new Map(chart.map((a) => [a.id, a.code]));
   const warnings: string[] = [];
   const fx = new Positions();
   const money = new Map(moneyAccounts.map((m) => [m.id, m]));
@@ -185,6 +189,22 @@ export async function generalLedger() {
   /** A line on what is owed to a supplier in their currency. */
   const supplierLine = (supplierId: number, currency: string, amount: Decimal, rate: Decimal, memo?: string): GlLine =>
     line(CODES.suppliers, currency === "EGP" ? amount : fx.move(`supplier:${supplierId}:${currency}`, amount, rate), memo);
+
+  /**
+   * Lines on what a customer owes. What a customer has paid beyond what they owe is not a negative
+   * receivable but money held for them: it sits in customer advances (2150) until a later invoice uses it.
+   */
+  const owed = new Map<number, Decimal>();
+  const customerLines = (customerId: number, amount: Decimal, memo?: string): GlLine[] => {
+    const before = owed.get(customerId) ?? ZERO;
+    const after = before.plus(amount);
+    owed.set(customerId, after);
+    const receivableChange = Decimal.max(after, 0).minus(Decimal.max(before, 0));
+    const advanceChange = Decimal.max(after.neg(), 0).minus(Decimal.max(before.neg(), 0));
+    return [line(CODES.customers, receivableChange, memo), line(CODES.customerAdvances, advanceChange.neg(), advanceChange.gt(0) ? "Paid in advance" : "Advance used")].filter(
+      (l) => !l.debit.isZero() || !l.credit.isZero(),
+    );
+  };
 
   const pending: Pending[] = [];
   const add = (date: Date, rank: number, seq: number, build: () => GlEntry | null) => pending.push({ date, rank, seq, build });
@@ -206,7 +226,7 @@ export async function generalLedger() {
   for (const c of customers) {
     const date = c.openingBalanceDate ?? dayOf(c.createdAt);
     const amount = dec(c.openingBalance);
-    add(date, 0, c.id, () => ({ date, ref: "Opening balance", href: `/customers/${c.id}`, memo: c.name, lines: [line(CODES.customers, amount), line(CODES.opening, amount.neg())] }));
+    add(date, 0, c.id, () => ({ date, ref: "Opening balance", href: `/customers/${c.id}`, memo: c.name, lines: [...customerLines(c.id, amount), line(CODES.opening, amount.neg())] }));
   }
   for (const s of suppliers) {
     const date = s.openingBalanceDate ?? dayOf(s.createdAt);
@@ -331,7 +351,7 @@ export async function generalLedger() {
         ref: inv.number,
         href: `/invoices/${inv.id}`,
         memo: inv.customer.name,
-        lines: [line(CODES.customers, receivable(inv)), line(CODES.whtByCustomers, wht), line(inv.kind === "NON_TAXED" ? CODES.salesNonTaxed : CODES.sales, t.net.neg()), line(CODES.vatOut, t.vat.neg()), line(CODES.cogs, cost), line(CODES.stock, cost.neg())].filter(
+        lines: [...customerLines(inv.customerId, receivable(inv)), line(CODES.whtByCustomers, wht), line(inv.kind === "NON_TAXED" ? CODES.salesNonTaxed : CODES.sales, t.net.neg()), line(CODES.vatOut, t.vat.neg()), line(CODES.cogs, cost), line(CODES.stock, cost.neg())].filter(
           (l) => !l.debit.isZero() || !l.credit.isZero(),
         ),
       };
@@ -349,11 +369,35 @@ export async function generalLedger() {
         ref: cn.number,
         href: `/credit-notes/${cn.id}`,
         memo: `${cn.customer.name} · ${cn.invoice.number}`,
-        lines: [line(CODES.returns, t.net), line(CODES.vatOut, t.vat), line(CODES.customers, creditReceivable(cn).neg()), line(CODES.whtByCustomers, wht.neg()), line(CODES.stock, cost), line(CODES.cogs, cost.neg())].filter(
+        lines: [line(CODES.returns, t.net), line(CODES.vatOut, t.vat), ...customerLines(cn.customerId, creditReceivable(cn).neg()), line(CODES.whtByCustomers, wht.neg()), line(CODES.stock, cost), line(CODES.cogs, cost.neg())].filter(
           (l) => !l.debit.isZero() || !l.credit.isZero(),
         ),
       };
     });
+  }
+
+  // Goods delivered before they are invoiced: the sale counts from the day they went out. Posting the
+  // invoice takes this back on its own date and books the sale as invoiced, with its VAT and exact cost.
+  for (const n of deliveryNotes) {
+    const invoiced = n.invoice && n.invoice.status !== "DRAFT" ? n.invoice : null;
+    if (invoiced && invoiced.date <= n.date) continue;
+    const value = n.lines.reduce((s, l) => s.plus(dec(l.qty).times(dec(l.unitPrice))), ZERO).toDecimalPlaces(2);
+    const cost = n.lines.reduce((s, l) => s.plus(dec(l.qty).times(dec(l.unitCost ?? 0))), ZERO).toDecimalPlaces(2);
+    if (n.lines.some((l) => l.unitCost === null)) warnings.push(`Delivery note ${n.number} has products with no cost, so the goods it took out are booked at no cost until it is invoiced.`);
+    const sales = n.quote.kind === "NON_TAXED" ? CODES.salesNonTaxed : CODES.sales;
+    const lines = [line(CODES.delivered, value), line(sales, value.neg()), line(CODES.cogs, cost), line(CODES.stock, cost.neg())].filter((l) => !l.debit.isZero() || !l.credit.isZero());
+    const href = `/delivery-notes/${n.id}`;
+    add(n.date, 4, 2e9 + n.id, () => ({ date: n.date, ref: n.number, href, memo: `${n.customer.name} · Delivered, not yet invoiced`, lines }));
+    if (invoiced) {
+      const d = invoiced.date;
+      add(d, 3, n.id, () => ({
+        date: d,
+        ref: n.number,
+        href,
+        memo: `${n.customer.name} · Invoiced as ${invoiced.number}`,
+        lines: lines.map((l) => ({ ...l, debit: l.credit, credit: l.debit })),
+      }));
+    }
   }
 
   // Money in and out.
@@ -368,7 +412,7 @@ export async function generalLedger() {
         moneyLine(p.accountId, dec(p.amount), new Decimal(1)),
         line(CODES.whtByCustomers, dec(p.wht), "Tax deducted by the customer"),
         line(CODES.writtenOff, dec(p.writeOff), "Written off"),
-        line(CODES.customers, customerSettled(p).neg()),
+        ...customerLines(p.customerId, customerSettled(p).neg()),
       ].filter((l) => !l.debit.isZero() || !l.credit.isZero()),
     }));
   }
@@ -395,7 +439,7 @@ export async function generalLedger() {
       href: "/expenses",
       memo: [e.category, e.payee, e.description].filter(Boolean).join(" · "),
       lines: [
-        line(expenseCode.get(e.category.trim().toLowerCase()) ?? CODES.otherExpense, dec(e.amount)),
+        line((e.ledgerAccountId && codeById.get(e.ledgerAccountId)) || expenseCode.get(e.category.trim().toLowerCase()) || CODES.otherExpense, dec(e.amount)),
         line(CODES.vatIn, dec(e.vat)),
         moneyLine(e.accountId, dec(e.amount).plus(dec(e.vat)).minus(dec(e.wht)).neg(), new Decimal(1)),
         line(CODES.whtPayable, dec(e.wht).neg(), "Tax kept back"),
@@ -430,14 +474,14 @@ export async function generalLedger() {
     const seq = c.createdAt.getTime();
     if (c.direction === "RECEIVED") {
       const memo = `From ${c.customer?.name ?? ""} · Cheque ${c.chequeNo}`;
-      add(c.date, 5, seq, () => ({ date: c.date, ref: c.number, href, memo, lines: [line(CODES.chequesIn, amount), line(CODES.customers, amount.neg())] }));
+      add(c.date, 5, seq, () => ({ date: c.date, ref: c.number, href, memo, lines: [line(CODES.chequesIn, amount), ...customerLines(c.customerId ?? 0, amount.neg())] }));
       if (c.status === "CLEARED" && c.clearedOn) {
         const d = c.clearedOn;
         add(d, 5, seq, () => ({ date: d, ref: c.number, href, memo: `${memo} · Cleared`, lines: [moneyLine(c.accountId, amount, one), line(CODES.chequesIn, amount.neg())] }));
       }
       if (c.status === "BOUNCED" && c.bouncedOn) {
         const d = c.bouncedOn;
-        add(d, 5, seq, () => ({ date: d, ref: c.number, href, memo: `${memo} · Bounced`, lines: [line(CODES.customers, amount), line(CODES.chequesIn, amount.neg())] }));
+        add(d, 5, seq, () => ({ date: d, ref: c.number, href, memo: `${memo} · Bounced`, lines: [...customerLines(c.customerId ?? 0, amount), line(CODES.chequesIn, amount.neg())] }));
       }
     } else if (c.supplierId) {
       const supplierId = c.supplierId;

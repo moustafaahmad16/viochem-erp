@@ -28,7 +28,7 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/expense
   const from = safeDate(sp.from, new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)));
   const to = safeDate(sp.to, now);
   const [expenses, accounts, user, categories, t] = await Promise.all([
-    db.expense.findMany({ where: { date: { gte: from, lte: to } }, include: { account: true }, orderBy: [{ date: "desc" }, { id: "desc" }] }),
+    db.expense.findMany({ where: { date: { gte: from, lte: to } }, include: { account: true, ledgerAccount: true }, orderBy: [{ date: "desc" }, { id: "desc" }] }),
     accountOptions({ egpOnly: true }),
     currentUser(),
     expenseAccounts(),
@@ -36,7 +36,9 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/expense
   ]);
   const groupOf = new Map(categories.map((c) => [c.category.toLowerCase(), c.group]));
   const byCategory = new Map<string, Decimal>();
-  for (const e of expenses) byCategory.set(e.category, (byCategory.get(e.category) ?? new Decimal(0)).plus(e.amount.toString()));
+  // An expense is shown under its account's name today, even if the account was renamed since.
+  const categoryOf = (e: (typeof expenses)[number]) => e.ledgerAccount?.name ?? e.category;
+  for (const e of expenses) byCategory.set(categoryOf(e), (byCategory.get(categoryOf(e)) ?? new Decimal(0)).plus(e.amount.toString()));
   const total = [...byCategory.values()].reduce((s, v) => s.plus(v), new Decimal(0));
   const vat = expenses.reduce((s, e) => s.plus(e.vat.toString()), new Decimal(0));
 
@@ -72,7 +74,7 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/expense
                 <tr key={e.id}>
                   <td>{t.date(e.date)}</td>
                   <td>
-                    {t(e.category)}{e.payee && <span className="text-slate-500"> · {e.payee}</span>}
+                    {t(categoryOf(e))}{e.payee && <span className="text-slate-500"> · {e.payee}</span>}
                     <div className="text-xs text-slate-500">{[e.number, e.description, e.reference].filter(Boolean).join(" · ")}</div>
                   </td>
                   <td>{e.account?.name}</td>

@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { currentUser } from "@/lib/auth";
 import { money } from "@/lib/format";
 import { getT } from "@/i18n/server";
+import { DateFilter, optionalDate } from "../../ledger/parts";
 import { supplierAccounts } from "@/lib/services/accounts";
 import { updateSupplier } from "../actions";
 import { PendingCheques } from "../../cheques/pending";
@@ -16,7 +17,9 @@ import { accountOptions, Balance, OpenBills, PaySupplierForm, Statement } from "
 export default async function SupplierPage({ params, searchParams }: PageProps<"/suppliers/[id]">) {
   const t = await getT();
   const id = Number((await params).id);
-  const tab = String((await searchParams).tab ?? "");
+  const sp = await searchParams;
+  const tab = String(sp.tab ?? "");
+  const period = { from: optionalDate(sp.from), to: optionalDate(sp.to) };
   const [[acc], user, accounts, openOrders] = await Promise.all([
     supplierAccounts({ id }),
     currentUser(),
@@ -56,9 +59,14 @@ export default async function SupplierPage({ params, searchParams }: PageProps<"
             </Card>
           ))}
           <SupplierHistory supplierId={s.id} tab={tab} t={t} />
-          {acc.accounts.map((a) => (
+          {acc.accounts.map((a, i) => (
             <Card key={a.currency} title={t("Statement ({currency})", { currency: a.currency })} padded={false}>
-              <Statement account={a} onDelete={deletes} />
+              {i === 0 && (
+                <div className="border-b border-slate-100 px-4 py-3">
+                  <DateFilter from={period.from} to={period.to} />
+                </div>
+              )}
+              <Statement account={a} onDelete={deletes} period={period} />
             </Card>
           ))}
         </div>

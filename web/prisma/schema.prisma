@@ -444,21 +444,24 @@ model MoneyAccount {
 
 // Running costs of the business: rent, salaries, transport. Import costs belong on the shipment instead.
 model Expense {
-  id          Int           @id @default(autoincrement())
-  number      String        @unique
-  date        DateTime      @db.Date
-  category    String
-  description String?
-  payee       String?
+  id              Int            @id @default(autoincrement())
+  number          String         @unique
+  date            DateTime       @db.Date
+  category        String
+  description     String?
+  payee           String?
   // Before VAT, in EGP.
-  amount      Decimal       @db.Decimal(14, 2)
-  vat         Decimal       @default(0) @db.Decimal(14, 2)
+  amount          Decimal        @db.Decimal(14, 2)
+  vat             Decimal        @default(0) @db.Decimal(14, 2)
   // Withholding tax kept back from the payee, to pay to the tax authority. What was paid is amount + vat - wht.
-  wht         Decimal       @default(0) @db.Decimal(14, 2)
-  accountId   Int?
-  account     MoneyAccount? @relation(fields: [accountId], references: [id])
-  reference   String?
-  createdAt   DateTime      @default(now())
+  wht             Decimal        @default(0) @db.Decimal(14, 2)
+  accountId       Int?
+  account         MoneyAccount?  @relation(fields: [accountId], references: [id])
+  // The expense account in the chart, so renaming an account keeps its expenses on it.
+  ledgerAccountId Int?
+  ledgerAccount   LedgerAccount? @relation(fields: [ledgerAccountId], references: [id])
+  reference       String?
+  createdAt       DateTime       @default(now())
 
   @@index([date])
 }
@@ -536,6 +539,7 @@ model LedgerAccount {
   active    Boolean       @default(true)
   createdAt DateTime      @default(now())
   lines     JournalLine[]
+  expenses  Expense[]
 }
 
 /**
@@ -646,6 +650,9 @@ model DeliveryNoteLine {
   qty       Decimal      @db.Decimal(14, 3)
   // The quotation's price, not printed on the note; the invoice made from it uses it.
   unitPrice Decimal      @db.Decimal(14, 4)
+  // What the goods cost on average when the note was made. Until the invoice is posted, the books
+  // take them out of stock at this cost, so a period ending in between shows the sale.
+  unitCost  Decimal?     @db.Decimal(14, 4)
 }
 
 enum CreditNoteStatus {

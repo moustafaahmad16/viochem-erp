@@ -14,6 +14,15 @@ export function dateParam(v: unknown, fallback: Date) {
   }
 }
 
+/** A date from the address bar, or undefined when it is missing or not a date. */
+export function optionalDate(v: unknown): Date | undefined {
+  try {
+    return parseInputDate(typeof v === "string" ? v : "") ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** Accountants' style: negatives in brackets, zero as a dash. */
 export function Amount({ v, strong = false, className = "" }: { v: Decimal; strong?: boolean; className?: string }) {
   return (

@@ -127,6 +127,42 @@ export async function stockSummary() {
   return [...byItem.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
+type QtyValue = { qty: Decimal; value: Decimal };
+export type StockMovementRow = { itemId: number; code: string; name: string; unit: string; opening: QtyValue; received: QtyValue; sold: QtyValue; returned: QtyValue; adjusted: QtyValue; closing: QtyValue };
+
+/**
+ * Stock movement for a period (حركة المخزون), per product: what was in stock at the start, what came
+ * in, went out on invoices, came back on credit notes and was corrected by counts, and what was left
+ * at the end. Quantities and their cost in EGP, from the batches' movements.
+ */
+export async function stockMovements(from: Date, to: Date): Promise<{ rows: StockMovementRow[]; total: Omit<StockMovementRow, "itemId" | "code" | "name" | "unit"> }> {
+  const moves = await db.stockMove.findMany({ where: { date: { lte: to } }, include: { lot: { include: { item: true } } } });
+  const zero = () => ({ qty: new Decimal(0), value: new Decimal(0) });
+  const blank = () => ({ opening: zero(), received: zero(), sold: zero(), returned: zero(), adjusted: zero(), closing: zero() });
+  const rows = new Map<number, StockMovementRow>();
+  const total = blank();
+  const add = (b: QtyValue, qty: Decimal, value: Decimal) => {
+    b.qty = b.qty.plus(qty);
+    b.value = b.value.plus(value);
+  };
+  for (const m of moves) {
+    const it = m.lot.item;
+    let row = rows.get(it.id);
+    if (!row) rows.set(it.id, (row = { itemId: it.id, code: it.code, name: it.name, unit: it.unit, ...blank() }));
+    const qty = dec(m.qty);
+    const value = qty.times(dec(m.unitCostEgp)).toDecimalPlaces(2);
+    const bucket = m.date < from ? "opening" : m.kind === "SALE" ? "sold" : m.kind === "RETURN" ? "returned" : m.kind === "ADJUSTMENT" ? "adjusted" : "received";
+    // Out is shown as a positive quantity going out.
+    const sign = bucket === "sold" ? -1 : 1;
+    add(row[bucket], qty.times(sign), value.times(sign));
+    add(total[bucket], qty.times(sign), value.times(sign));
+    add(row.closing, qty, value);
+    add(total.closing, qty, value);
+  }
+  const list = [...rows.values()].filter((r) => [r.opening, r.received, r.sold, r.returned, r.adjusted, r.closing].some((b) => !b.qty.isZero() || !b.value.isZero())).sort((a, b) => a.name.localeCompare(b.name));
+  return { rows: list, total };
+}
+
 export async function expiringLots(days: number) {
   return db.lot.findMany({
     where: { qtyOnHand: { gt: 0 }, expiryDate: { not: null, lte: addDays(today(), days) } },

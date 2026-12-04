@@ -4,7 +4,7 @@ import { Badge, RowLink, Table } from "@/components/ui";
 import { toInputDate, today } from "@/lib/dates";
 import { money } from "@/lib/format";
 import { AGE_BUCKETS, daysLate } from "@/lib/ledger";
-import type { Account } from "@/lib/services/accounts";
+import { statementFor, type Account, type Period } from "@/lib/services/accounts";
 import { METHODS } from "@/lib/services/payments";
 import { db } from "@/lib/db";
 import { methodLabel } from "@/lib/services/accounts";
@@ -76,15 +76,40 @@ export async function OpenBills({ account }: { account: Account }) {
   );
 }
 
-/** Every bill and payment in date order, with the balance after each, like a printed statement. */
-export async function Statement({ account, onDelete }: { account: Account; onDelete?: Map<string, (state: FormState, fd: FormData) => Promise<FormState>> }) {
+/**
+ * Every bill and payment in date order, with the balance after each, like a printed statement. With a
+ * period, it starts from the balance brought forward and ends with the balance at the period's end.
+ */
+export async function Statement({ account, onDelete, period }: { account: Account; onDelete?: Map<string, (state: FormState, fd: FormData) => Promise<FormState>>; period?: Period }) {
   const t = await getT();
+  const cut = period && (period.from || period.to) ? statementFor(account.statement, period, (l) => ({ in: l.charge, out: l.payment })) : null;
+  const rows = cut ? cut.rows : account.statement;
   return (
     <Table
       head={<tr><th>{t("Date")}</th><th>{t("Document")}</th><th className="num">{t("Billed")}</th><th className="num">{t("Paid")}</th><th className="num">{t("Balance")}</th><th /></tr>}
       empty={t("Nothing yet.")}
+      footer={
+        cut && (
+          <tr className="font-medium">
+            <td colSpan={2}>{period?.to ? t("Balance at {date}", { date: t.date(period.to) }) : t("Balance now")}</td>
+            <td className="num">{money(cut.in)}</td>
+            <td className="num">{money(cut.out)}</td>
+            <td className={`num ${cut.closing.lt(0) ? "text-brand-700" : ""}`}>{money(cut.closing)}</td>
+            <td />
+          </tr>
+        )
+      }
     >
-      {account.statement.map((l, i) => {
+      {[
+        cut && period?.from && (
+          <tr key="opening" className="bg-slate-50">
+            <td>{t.date(period.from)}</td>
+            <td colSpan={3}>{t("Brought forward")}</td>
+            <td className={`num font-medium ${cut.opening.lt(0) ? "text-brand-700" : ""}`}>{money(cut.opening)}</td>
+            <td />
+          </tr>
+        ),
+        ...rows.map((l, i) => {
         const del = onDelete?.get(l.label);
         return (
           <tr key={i}>
@@ -105,7 +130,8 @@ export async function Statement({ account, onDelete }: { account: Account; onDel
             </td>
           </tr>
         );
-      })}
+      }),
+      ].filter(Boolean)}
     </Table>
   );
 }

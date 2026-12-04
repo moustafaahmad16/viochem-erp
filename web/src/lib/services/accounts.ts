@@ -219,6 +219,26 @@ export async function supplierAccounts(where: { id?: number } = {}) {
   });
 }
 
+export type Period = { from?: Date; to?: Date };
+
+/**
+ * A statement cut to a period: the balance brought forward from before it, its lines, what was
+ * charged and paid in it, and the balance at its end. Lines must be in date order with a running balance.
+ */
+export function statementFor<L extends { date: Date; balance: Decimal }>(lines: L[], { from, to }: Period, amounts: (l: L) => { in: Decimal; out: Decimal }) {
+  const zero = new Decimal(0);
+  const before = from ? lines.filter((l) => l.date < from) : [];
+  const upTo = to ? lines.filter((l) => l.date <= to) : lines;
+  const rows = upTo.filter((l) => !from || l.date >= from);
+  return {
+    opening: before.length ? before[before.length - 1].balance : zero,
+    rows,
+    in: rows.reduce((s, l) => s.plus(amounts(l).in), zero),
+    out: rows.reduce((s, l) => s.plus(amounts(l).out), zero),
+    closing: upTo.length ? upTo[upTo.length - 1].balance : zero,
+  };
+}
+
 /** Totals per currency, for the summary at the top of a list. */
 export function totalsByCurrency(accounts: Account[]) {
   const totals = new Map<string, { balance: Decimal; overdue: Decimal }>();

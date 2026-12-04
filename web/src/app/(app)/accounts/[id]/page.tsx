@@ -1,3 +1,4 @@
+import Decimal from "decimal.js";
 import { notFound } from "next/navigation";
 import { ActionForm, Field, Select, Submit, TextArea } from "@/components/forms";
 import { Card, PageHeader, RowLink, Stat, Table } from "@/components/ui";
@@ -8,11 +9,14 @@ import { db } from "@/lib/db";
 import { money } from "@/lib/format";
 import { accountLedgers } from "@/lib/services/banking";
 import { transfer, updateAccount } from "../actions";
-import { memoText } from "../../ledger/parts";
+import { DateFilter, memoText, optionalDate } from "../../ledger/parts";
+import { statementFor } from "@/lib/services/accounts";
 import { AccountFields } from "../fields";
 
-export default async function AccountPage({ params }: PageProps<"/accounts/[id]">) {
+export default async function AccountPage({ params, searchParams }: PageProps<"/accounts/[id]">) {
   const id = Number((await params).id);
+  const sp = await searchParams;
+  const period = { from: optionalDate(sp.from), to: optionalDate(sp.to) };
   const [[l], user, others, t] = await Promise.all([
     accountLedgers({ id }),
     currentUser(),
@@ -26,6 +30,9 @@ export default async function AccountPage({ params }: PageProps<"/accounts/[id]"
   const thisMonth = l.ledger.filter((m) => m.date >= monthStart);
   const inflow = thisMonth.filter((m) => m.amount.gt(0) && m.label !== "Opening balance").reduce((s, m) => s + m.amount.toNumber(), 0);
   const outflow = thisMonth.filter((m) => m.amount.lt(0)).reduce((s, m) => s - m.amount.toNumber(), 0);
+  // The bank statement for a period: the balance brought forward, the movements, the balance at the end.
+  const cut = statementFor(l.ledger, period, (m) => ({ in: Decimal.max(m.amount, 0), out: Decimal.max(m.amount.neg(), 0) }));
+  const filtered = !!(period.from || period.to);
 
   return (
     <>
@@ -37,8 +44,32 @@ export default async function AccountPage({ params }: PageProps<"/accounts/[id]"
       </div>
       <div className="grid gap-6 lg:grid-cols-3">
         <Card title={t("Movements")} padded={false} className="lg:col-span-2">
-          <Table head={<tr><th>{t("Date")}</th><th>{t("What")}</th><th className="num">{t("In")}</th><th className="num">{t("Out")}</th><th className="num">{t("Balance")}</th></tr>} empty={t("Nothing has gone in or out yet.")}>
-            {[...l.ledger].reverse().map((m, i) => (
+          <div className="border-b border-slate-100 px-4 py-3">
+            <DateFilter from={period.from} to={period.to} />
+          </div>
+          <Table
+            head={<tr><th>{t("Date")}</th><th>{t("What")}</th><th className="num">{t("In")}</th><th className="num">{t("Out")}</th><th className="num">{t("Balance")}</th></tr>}
+            empty={t("Nothing has gone in or out yet.")}
+            footer={
+              filtered && (
+                <>
+                  <tr>
+                    <td colSpan={2}>{period.to ? t("Balance at {date}", { date: t.date(period.to) }) : t("Balance now")}</td>
+                    <td className="num">{money(cut.in)}</td>
+                    <td className="num">{money(cut.out)}</td>
+                    <td className="num">{money(cut.closing)}</td>
+                  </tr>
+                  {period.from && (
+                    <tr>
+                      <td colSpan={4}>{t("Brought forward to {date}", { date: t.date(period.from) })}</td>
+                      <td className="num">{money(cut.opening)}</td>
+                    </tr>
+                  )}
+                </>
+              )
+            }
+          >
+            {[...(filtered ? cut.rows : l.ledger)].reverse().map((m, i) => (
               <tr key={i}>
                 <td>{t.date(m.date)}</td>
                 <td>
