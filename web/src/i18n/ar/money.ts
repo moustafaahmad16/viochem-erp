@@ -198,10 +198,12 @@ export const money: Record<string, string> = {
   Manual: "يدوي",
   "by {name}": "بواسطة {name}",
   "Delete this journal entry?": "حذف قيد اليومية هذا؟",
-  "For what no document records, like capital, loans, depreciation or paying VAT to the tax authority.":
-    "لما لا يسجله أي مستند، مثل رأس المال والقروض والإهلاك وسداد ضريبة القيمة المضافة لمصلحة الضرائب.",
+  "For what no document records, like capital, loans or paying VAT to the tax authority.":
+    "لما لا يسجله أي مستند، مثل رأس المال والقروض وسداد ضريبة القيمة المضافة لمصلحة الضرائب.",
   "What it is for": "البيان",
-  "Depreciation for September": "إهلاك شهر سبتمبر",
+  "Paying September VAT": "سداد ضريبة القيمة المضافة عن شهر سبتمبر",
+  "Depreciation posts by itself from Fixed assets. Routine maintenance goes in Expenses; an improvement that adds to an asset's value goes in Fixed assets.":
+    "الإهلاك يُسجَّل تلقائيًا من الأصول الثابتة. الصيانة العادية تُسجَّل في المصروفات، والتحسين الذي يزيد قيمة الأصل يُسجَّل في الأصول الثابتة.",
   "Customers, suppliers, stock and goods in transit aren't listed: invoices, shipments and payments keep them. Bank lines are in EGP.":
     "العملاء والموردون والمخزون والبضاعة بالطريق غير مدرجة، فالفواتير والشحنات والمدفوعات هي التي تحدّثها. سطور البنوك بالجنيه المصري.",
   "Save entry": "حفظ القيد",

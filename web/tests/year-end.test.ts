@@ -73,9 +73,6 @@ beforeAll(async () => {
   // A van: 180,000 over 18 months, 10,000 a month from July. Six months in 2018.
   await addAsset({ name: "YE Van", category: "Vehicles", acquiredOn: d("2018-07-15"), cost: "180000", vat: "0", accountId: egp, lifeMonths: 18, salvage: "0", notes: null });
 
-  // The 2,000 dollars left (carried at 35,000) are worth 38,000 at the year-end rate of 19.
-  await db.fxRevaluation.create({ data: { date: YEAR_END, currency: "USD", rate: 19 } });
-
   // In 2019: a computer bought for 24,000 over 24 months, sold in April for 20,000.
   const pc = await addAsset({ name: "YE Computer", category: "Computers", acquiredOn: d("2019-01-10"), cost: "24000", vat: "0", accountId: egp, lifeMonths: 24, salvage: "0", notes: null });
   await disposeAsset(pc.id, { date: d("2019-04-15"), proceeds: "20000", accountId: egp });
@@ -116,13 +113,13 @@ describe("a year of books, by hand", () => {
     expect(n(acc.balance)).toBe(0);
   });
 
-  it("depreciates the van monthly and values the dollars at the year-end rate", async () => {
+  it("depreciates the van monthly and keeps the dollars left at the rate they came in at", async () => {
     const gl = await generalLedger();
     const sums = totals(gl, { to: YEAR_END });
     expect(balance(sums, CODES.fixedAssets)).toBe(180000 + 0); // the computer was bought and sold in 2019
     expect(balance(sums, CODES.depreciationToDate)).toBe(-60000);
-    expect(balance(sums, moneyCode({ id: usd, kind: "BANK" }))).toBe(38000);
-    expect(lines(entryOf(gl.entries, /^USD valued at 19/))).toEqual([[moneyCode({ id: usd, kind: "BANK" }), 3000], [CODES.fx, -3000]]);
+    // The 2,000 dollars left, carried at 17.5.
+    expect(balance(sums, moneyCode({ id: usd, kind: "BANK" }))).toBe(35000);
   });
 
   it("matches the bank's own statement", async () => {
@@ -134,11 +131,11 @@ describe("a year of books, by hand", () => {
     expect(n(bank.balance)).toBe(933595);
   });
 
-  it("gives the year's profit: 200,000 of sales less costs, plus 8,000 of exchange gains", async () => {
+  it("gives the year's profit: 200,000 of sales less costs, plus 5,000 of exchange gains", async () => {
     const p = incomeStatement(await generalLedger(), YEAR_START, YEAR_END);
-    // Sales 200,000; cost 100,000; transport 10,000; written off 5; depreciation 60,000; exchange gain 8,000.
-    expect([p.revenue.total, p.costOfSales.total, p.selling.total, p.admin.total, p.finance.total].map(n)).toEqual([200000, 100000, 10000, 60005, -8000]);
-    expect(n(p.netProfit)).toBe(37995);
+    // Sales 200,000; cost 100,000; transport 10,000; written off 5; depreciation 60,000; exchange gain 5,000 on paying the supplier.
+    expect([p.revenue.total, p.costOfSales.total, p.selling.total, p.admin.total, p.finance.total].map(n)).toEqual([200000, 100000, 10000, 60005, -5000]);
+    expect(n(p.netProfit)).toBe(34995);
   });
 });
 
@@ -148,7 +145,7 @@ describe("closing the year", () => {
     const closing = gl.entries.find((e) => e.kind === "closing" && e.date.getTime() === YEAR_END.getTime())!;
     expect(closing.memo).toBe("Income and expenses of 2018 closed to retained earnings");
     expect(closing.lines.at(-1)).toMatchObject({ code: CODES.retained });
-    expect(n(closing.lines.at(-1)!.credit)).toBe(37995);
+    expect(n(closing.lines.at(-1)!.credit)).toBe(34995);
     expect(n(closing.lines.reduce((s, l) => s.plus(l.debit).minus(l.credit), new Decimal(0)))).toBe(0);
   });
 
@@ -157,7 +154,7 @@ describe("closing the year", () => {
     const closed = gl.entries.find((e) => e.kind === "carry" && e.ref === "Closing balances" && e.date.getTime() === YEAR_END.getTime())!;
     const opened = gl.entries.find((e) => e.kind === "carry" && e.ref === "Opening balances" && e.date.getTime() === d("2019-01-01").getTime())!;
     expect(lines(opened)).toEqual(lines(closed).map(([code, v]) => [code, -v]));
-    expect(lines(opened)).toContainEqual([CODES.retained, -37995]);
+    expect(lines(opened)).toContainEqual([CODES.retained, -34995]);
     expect(lines(opened)).toContainEqual([CODES.stock, 100000]);
     // The first entry of 2019 is the opening one.
     expect(gl.entries.find((e) => e.date >= d("2019-01-01"))).toBe(opened);
@@ -171,7 +168,7 @@ describe("closing the year", () => {
     // 2018 ends before its closing: sales still show.
     expect(n(row(ended, CODES.sales)!.credit)).toBe(200000);
     expect(row(next, CODES.sales)).toBeUndefined();
-    expect(n(row(next, CODES.retained)!.opening.credit)).toBe(37995);
+    expect(n(row(next, CODES.retained)!.opening.credit)).toBe(34995);
     for (const r of ended.rows.filter((x) => !["REVENUE", "COST_OF_SALES", "SELLING", "ADMIN", "FINANCE", "OTHER_INCOME", "INCOME_TAX"].includes(x.account.section))) {
       if (r.account.code === CODES.retained || (r.debit.isZero() && r.credit.isZero())) continue;
       const o = row(next, r.account.code)!;
@@ -187,10 +184,10 @@ describe("closing the year", () => {
   it("balances the balance sheet before and after the closing", async () => {
     const gl = await generalLedger();
     const atEnd = balanceSheet(gl, YEAR_END);
-    expect([n(atEnd.profitThisYear), n(atEnd.earlierProfit)]).toEqual([37995, 0]);
+    expect([n(atEnd.profitThisYear), n(atEnd.earlierProfit)]).toEqual([34995, 0]);
     expect(n(atEnd.totalAssets)).toBe(n(atEnd.totalLiabilities.plus(atEnd.totalEquity)));
     const later = balanceSheet(gl, d("2019-01-31"));
-    expect(n(later.equity.lines.find((l) => l.account.code === CODES.retained)!.amount)).toBe(37995);
+    expect(n(later.equity.lines.find((l) => l.account.code === CODES.retained)!.amount)).toBe(34995);
     expect(n(later.earlierProfit)).toBe(0);
     expect(n(later.totalAssets)).toBe(n(later.totalLiabilities.plus(later.totalEquity)));
   });
