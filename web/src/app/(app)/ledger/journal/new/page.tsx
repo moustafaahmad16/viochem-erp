@@ -18,14 +18,17 @@ export default async function NewJournalPage() {
   const accounts = options.map((o) => ({ ...o, label: o.value.startsWith("L") ? codedName(t, o.label) : o.label, group: t(o.group) }));
   return (
     <>
-      <PageHeader title={t("New journal entry")} subtitle={t("For what no document records, like capital, loans, depreciation or paying VAT to the tax authority.")} back={{ href: "/ledger/journal", label: t("Journal") }} />
+      <PageHeader title={t("New journal entry")} subtitle={t("For what no document records, like capital, loans or paying VAT to the tax authority.")} back={{ href: "/ledger/journal", label: t("Journal") }} />
       <Card>
         <ActionForm action={addJournal}>
           <div className="grid gap-3 sm:grid-cols-4">
             <Field label={t("Date")} name="date" type="date" defaultValue={toInputDate(today())} required />
-            <Field label={t("What it is for")} name="memo" required className="sm:col-span-3" placeholder={t("e.g. {value}", { value: t("Depreciation for September") })} />
+            <Field label={t("What it is for")} name="memo" required className="sm:col-span-3" placeholder={t("e.g. {value}", { value: t("Paying September VAT") })} />
           </div>
           <JournalLines accounts={accounts} />
+          <p className="text-xs text-slate-500">
+            {t("Depreciation posts by itself from Fixed assets. Routine maintenance goes in Expenses; an improvement that adds to an asset's value goes in Fixed assets.")}
+          </p>
           <p className="text-xs text-slate-500">
             {t("Customers, suppliers, stock and goods in transit aren't listed: invoices, shipments and payments keep them. Bank lines are in EGP.")}
           </p>

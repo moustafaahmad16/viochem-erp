@@ -12,7 +12,7 @@ import { chargePaid } from "./shipment-costs";
  * The general ledger. Every invoice, shipment, payment, expense and stock movement is turned into a
  * double-entry journal each time the books are read, so they always agree with the documents and
  * nobody has to post anything by hand. Manual journal entries add what no document records:
- * capital, loans, depreciation, paying VAT to the tax authority.
+ * capital, loans, paying VAT to the tax authority.
  *
  * Amounts are in EGP. Money held or owed in another currency is valued at the rate it came in at,
  * and the difference when it goes out at another rate is booked as an exchange difference.
