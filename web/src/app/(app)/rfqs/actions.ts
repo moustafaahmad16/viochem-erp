@@ -112,7 +112,7 @@ export async function chooseQuote(id: number, quoteId: number) {
 
 
 
-/** Order the suggested offers, or the ones chosen by hand, one purchase order per supplier. */
+/** Confirm the reviewed orders: the suggested offers, or the ones chosen by hand, one purchase order per supplier. */
 export async function orderSuggested(id: number): Promise<FormState> {
   await requireUser();
   try {
@@ -122,7 +122,7 @@ export async function orderSuggested(id: number): Promise<FormState> {
   }
   refresh(id);
   revalidatePath("/purchase-orders");
-  return { ok: "Purchase orders made." };
+  redirect(path(id));
 }
 
 export async function cancelRfq(id: number): Promise<FormState> {

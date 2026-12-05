@@ -611,3 +611,70 @@ export async function analyseRfq(id: number) {
     missingRates: rates.filter((r) => !r.rate).map((r) => r.currency),
   };
 }
+
+export type PlannedLine = { lineId: number; itemId: number; code: string; name: string; unit: string; qty: Decimal; unitPrice: Decimal; amount: Decimal; landed: Decimal | null; chosen: boolean; flags: Flag[] };
+export type PlannedOrder = {
+  supplierId: number;
+  supplierName: string;
+  currency: string;
+  incoterms: string[];
+  leadTimeDays: number | null;
+  paymentTermsDays: number | null;
+  lines: PlannedLine[];
+  /** Quantity by unit, so kilograms and litres are never added together. */
+  quantities: { unit: string; qty: Decimal }[];
+  /** In the supplier's currency. */
+  amount: Decimal;
+  /** Landed in Egypt, in EGP; null when a rate is missing. */
+  landed: Decimal | null;
+};
+
+/** Add quantities up by unit, kg first, with grams counted as kilograms. */
+export function totalQuantities(lines: { unit: string; qty: Decimal }[]) {
+  const by = new Map<string, Decimal>();
+  for (const l of lines) {
+    const [unit, qty] = l.unit === "g" ? ["kg", l.qty.div(1000)] : [l.unit, l.qty];
+    by.set(unit, (by.get(unit) ?? ZERO).plus(qty));
+  }
+  const order = ["kg", "L", "pcs"];
+  const rank = (u: string) => (order.includes(u) ? order.indexOf(u) : order.length);
+  return [...by].map(([unit, qty]) => ({ unit, qty })).sort((a, b) => rank(a.unit) - rank(b.unit) || a.unit.localeCompare(b.unit));
+}
+
+/**
+ * The purchase orders that ordering would make: the offer chosen on each product, or the
+ * suggestion where none is chosen, grouped one order per supplier and currency.
+ */
+export function orderPlan(analysis: { lines: LineAnalysis[] }) {
+  const groups = new Map<string, PlannedOrder>();
+  for (const line of analysis.lines) {
+    const pick = line.chosen ?? line.best;
+    if (!pick) continue;
+    const key = `${pick.supplierId}-${pick.currency}`;
+    let g = groups.get(key);
+    if (!g) {
+      g = { supplierId: pick.supplierId, supplierName: pick.supplierName, currency: pick.currency, incoterms: [], leadTimeDays: null, paymentTermsDays: null, lines: [], quantities: [], amount: ZERO, landed: ZERO };
+      groups.set(key, g);
+    }
+    const qty = pick.awardQty ?? pick.buyQty;
+    const amount = pick.unitPrice.times(qty);
+    const landed = pick.landedUnit ? pick.landedUnit.times(qty) : null;
+    g.lines.push({ lineId: line.lineId, itemId: line.itemId, code: line.code, name: line.name, unit: line.unit, qty, unitPrice: pick.unitPrice, amount, landed, chosen: line.chosen !== null, flags: pick.flags });
+    g.amount = g.amount.plus(amount);
+    g.landed = g.landed && landed ? g.landed.plus(landed) : null;
+    if (pick.incoterm && !g.incoterms.includes(pick.incoterm)) g.incoterms.push(pick.incoterm);
+    if (pick.leadTimeDays != null) g.leadTimeDays = Math.max(g.leadTimeDays ?? 0, pick.leadTimeDays);
+    if (pick.paymentTermsDays != null) g.paymentTermsDays = g.paymentTermsDays == null ? pick.paymentTermsDays : Math.min(g.paymentTermsDays, pick.paymentTermsDays);
+  }
+  const orders = [...groups.values()];
+  for (const o of orders) o.quantities = totalQuantities(o.lines);
+  const landedValues = orders.map((o) => o.landed);
+  return {
+    orders,
+    quantities: totalQuantities(orders.flatMap((o) => o.lines)),
+    /** Landed total in EGP; null when any order's is unknown. */
+    landed: landedValues.every((v) => v !== null) ? landedValues.reduce((s, v) => s.plus(v!), ZERO) : null,
+    /** Order amounts by currency. */
+    amounts: [...orders.reduce((m, o) => m.set(o.currency, (m.get(o.currency) ?? ZERO).plus(o.amount)), new Map<string, Decimal>())].map(([currency, amount]) => ({ currency, amount })),
+  };
+}

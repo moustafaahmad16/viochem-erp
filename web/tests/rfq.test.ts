@@ -1,10 +1,11 @@
+import Decimal from "decimal.js";
 import ExcelJS from "exceljs";
 import { beforeAll, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import { parseInputDate } from "@/lib/dates";
 import { buildSheet, readReply } from "@/lib/rfq/sheet";
 import { receiveShipment } from "@/lib/services/inventory";
-import { addRfqLine, analyseRfq, createRfq, dayMonthSwapped, inviteSupplier, loadReply, orderSuggested, saveLines, saveQuote, setRate } from "@/lib/services/rfq";
+import { addRfqLine, analyseRfq, createRfq, dayMonthSwapped, inviteSupplier, loadReply, orderPlan, orderSuggested, saveLines, totalQuantities, saveQuote, setRate } from "@/lib/services/rfq";
 
 // Dates in 2037 keep these document numbers apart from the other test files.
 const d = (s: string) => parseInputDate(s)!;
@@ -231,6 +232,22 @@ describe("products", () => {
 });
 
 describe("ordering", () => {
+  it("adds up quantities by unit, with grams as kilograms", () => {
+    const q = totalQuantities([{ unit: "L", qty: new Decimal(20) }, { unit: "kg", qty: new Decimal(100) }, { unit: "g", qty: new Decimal(500) }]);
+    expect(q.map((x) => [x.unit, n(x.qty)])).toEqual([["kg", 100.5], ["L", 20]]);
+  });
+
+  it("shows for review the same orders that confirming makes, with each supplier's totals", async () => {
+    const plan = orderPlan(await analyseRfq(rfqId));
+    expect(plan.orders.map((o) => [o.supplierId, o.currency, o.lines.map((l) => [l.itemId, n(l.qty), n(l.unitPrice), n(l.amount)])])).toEqual([
+      [s1, "USD", [[itemA, 100, 10, 1000], [itemB, 80, 5, 400]]],
+    ]);
+    expect(plan.orders[0].quantities.map((x) => [x.unit, n(x.qty)])).toEqual([["kg", 180]]);
+    expect(n(plan.orders[0].amount)).toBe(1400);
+    expect(plan.amounts.map((x) => [x.currency, n(x.amount)])).toEqual([["USD", 1400]]);
+    expect(plan.landed?.gt(1400 * 50)).toBe(true); // the supplier's freight on top
+  });
+
   it("chooses the suggestions and makes one purchase order per supplier", async () => {
     const orders = await orderSuggested(rfqId);
     expect(orders).toHaveLength(1);

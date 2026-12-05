@@ -178,4 +178,23 @@ export const rfq: Record<string, string> = {
   "That file couldn't be read, or it's empty. Close it in Excel, then choose it again.": "تعذّرت قراءة الملف أو أنه فارغ. أغلقه في Excel ثم اختره من جديد.",
   "The upload didn't go through. If the file is open in Excel, close it and choose it again. Check that VIOCHEM is still open on the main computer, then try again.": "لم يكتمل الرفع. إذا كان الملف مفتوحًا في Excel فأغلقه واختره من جديد. وتأكد أن VIOCHEM ما زال مفتوحًا على الجهاز الرئيسي ثم حاول مرة أخرى.",
   "That file took too long to read. Open it in Excel, copy the table into a new sheet from VIOCHEM, and upload that.": "استغرقت قراءة الملف وقتًا طويلًا. افتحه في Excel وانسخ الجدول إلى ملف جديد من VIOCHEM ثم ارفعه.",
+
+  // Review step before making purchase orders.
+  "Choose suppliers": "اختيار الموردين",
+  "Review and confirm": "المراجعة والتأكيد",
+  "Next: review orders": "التالي: مراجعة الأوامر",
+  "Review purchase orders": "مراجعة أوامر الشراء",
+  "Back to choosing suppliers": "الرجوع لاختيار الموردين",
+  "Total weight": "إجمالي الوزن",
+  "Total price": "إجمالي السعر",
+  "about EGP {amount} landed in Egypt": "حوالي {amount} جنيه واصل إلى مصر",
+  "1 supplier": "مورد واحد",
+  "1 product": "منتج واحد",
+  "{days} days credit": "سداد بعد {days} يومًا",
+  "Amount ({currency})": "المبلغ ({currency})",
+  "Landed (EGP)": "واصل (جنيه)",
+  "Ordering their minimum": "الطلب بالحد الأدنى للمورد",
+  "Not ordered, no offer to compare yet: {products}": "لن تُطلب، لا يوجد عرض للمقارنة بعد: {products}",
+  "Confirm 1 purchase order": "تأكيد أمر شراء واحد",
+  "Confirm {n} purchase orders": "تأكيد {n} أوامر شراء",
 };
