@@ -8,13 +8,14 @@
 // phones that remembered the old one forget it.
 const dgram = require("node:dgram");
 const os = require("node:os");
-const packet = require("dns-packet");
 
 const NAME = "viochem.local";
 const GROUP = "224.0.0.251";
 const PORT = 5353;
 // Short, so a phone that cached the name checks again soon after this computer moves.
 const TTL = 60;
+// The "authoritative answer" flag of a DNS reply.
+const AUTHORITATIVE = 1 << 10;
 
 /** This computer's IPv4 addresses on its networks, with each network's mask. */
 function lanAddresses(ifaces = os.networkInterfaces()) {
@@ -59,13 +60,15 @@ function reply(query, from, addresses) {
   const address = addressFor(from.address, addresses);
   if (!address) return null;
   if (from.port !== PORT) {
-    return { address, unicast: true, response: { id: query.id, type: "response", flags: packet.AUTHORITATIVE_ANSWER, questions, answers: [record(address, true)] } };
+    return { address, unicast: true, response: { id: query.id, type: "response", flags: AUTHORITATIVE, questions, answers: [record(address, true)] } };
   }
-  return { address, unicast: false, response: { type: "response", flags: packet.AUTHORITATIVE_ANSWER, answers: [record(address)] } };
+  return { address, unicast: false, response: { type: "response", flags: AUTHORITATIVE, answers: [record(address)] } };
 }
 
 /** Starts answering. Returns a function that stops it. */
 function start({ log = console } = {}) {
+  // Loaded here, so the answer logic above can be tested without the app's own packages installed.
+  const packet = require("dns-packet");
   const socket = dgram.createSocket({ type: "udp4", reuseAddr: true });
   const joined = new Set();
   let current = "";
@@ -85,7 +88,7 @@ function start({ log = console } = {}) {
   }
 
   function announce(addresses) {
-    for (const a of addresses) send({ type: "response", flags: packet.AUTHORITATIVE_ANSWER, answers: [record(a.address)] }, a.address);
+    for (const a of addresses) send({ type: "response", flags: AUTHORITATIVE, answers: [record(a.address)] }, a.address);
   }
 
   /** Listens on every network this computer is on now, and announces when the addresses change. */
