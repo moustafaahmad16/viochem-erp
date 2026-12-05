@@ -7,10 +7,11 @@ import { money, pct, qty } from "@/lib/format";
 import { analyseRfq, DELAY_PENALTY_PER_DAY, LATE_PENALTY, MONEY_COST_PER_YEAR, type Flag, type Option } from "@/lib/services/rfq";
 import { getT } from "@/i18n/server";
 import type { T } from "@/i18n/core";
-import { cancelRfq, chooseQuote, deleteRfq, orderSuggested, removeSupplier, reopenRfq, saveLines, setRate, updateRfq, uploadReply } from "../actions";
+import { cancelRfq, chooseQuote, deleteRfq, removeSupplier, reopenRfq, saveLines, setRate, updateRfq, uploadReply } from "../actions";
 import { ProductRows } from "../product-rows";
 import { ReplyUpload } from "../reply-upload";
 import { RfqStatusBadge } from "../status";
+import { OrderSteps } from "../steps";
 
 export async function generateMetadata({ params }: PageProps<"/rfqs/[id]">) {
   const t = await getT();
@@ -117,7 +118,7 @@ export default async function RfqPage({ params }: PageProps<"/rfqs/[id]">) {
       </div>
 
       {hasQuotes && (
-        <Card title={t("Best offer for each product")} className="mt-6" padded={false}>
+        <Card title={t("Best offer for each product")} actions={isOpen && toOrder.length > 0 && <OrderSteps step={1} />} className="mt-6" padded={false}>
           {a.missingRates.length > 0 && (
             <div className="border-b border-amber-200 bg-amber-50 px-5 py-3 text-sm text-amber-900">{t("Enter the exchange rate for {currencies} below to compare those offers.", { currencies: a.missingRates.join(", ") })}</div>
           )}
@@ -198,9 +199,7 @@ export default async function RfqPage({ params }: PageProps<"/rfqs/[id]">) {
           </Table>
           <div className="flex flex-wrap items-center gap-4 border-t border-slate-100 px-5 py-4">
             {isOpen && toOrder.length > 0 && (
-              <ActionForm action={orderSuggested.bind(null, id)}>
-                <Submit confirm={t("Make purchase orders for these offers? One order per supplier.")}>{t("Make purchase orders")}</Submit>
-              </ActionForm>
+              <ButtonLink href={`/rfqs/${id}/review`}>{t("Next: review orders")}</ButtonLink>
             )}
             {orders.map((o) => (
               <RowLink key={o.id} href={`/purchase-orders/${o.id}`}>{o.number} · {o.supplier.name}</RowLink>
