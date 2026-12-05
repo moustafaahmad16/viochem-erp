@@ -1,7 +1,7 @@
 import Decimal from "decimal.js";
 import { describe, expect, it } from "vitest";
 import { invoiceTotals, landedUnitCosts, pickLots } from "@/lib/costing";
-import { isValidCas, isValidHsCode, normalizeCas } from "@/lib/chemistry";
+import { firstInvalid, isValidCas, isValidHsCode, normalizeCas, normalizeCasList, splitList } from "@/lib/chemistry";
 import { formatDate, monthRange, monthsSince, parseInputDate, shipmentDateProblem } from "@/lib/dates";
 
 describe("landed cost", () => {
@@ -103,6 +103,17 @@ describe("month filters", () => {
 });
 
 describe("CAS numbers", () => {
+  it("tidies a list of CAS numbers and finds the wrong one", () => {
+    expect(normalizeCasList("121 - 33 - 5 / CAS No. 25265-71-8")).toBe("121-33-5, 25265-71-8");
+    expect(normalizeCasList("121-33-5\n25265718;121-33-5")).toBe("121-33-5, 25265-71-8");
+    expect(normalizeCasList("121-33-5، 25265-71-8")).toBe("121-33-5, 25265-71-8"); // Arabic comma
+    expect(normalizeCasList(" , ")).toBe("");
+    expect(splitList("121-33-5, 25265-71-8")).toEqual(["121-33-5", "25265-71-8"]);
+    expect(splitList(null)).toEqual([]);
+    expect(firstInvalid("121-33-5, 25265-71-9", isValidCas)).toBe("25265-71-9");
+    expect(firstInvalid("121-33-5, 25265-71-8", isValidCas)).toBeNull();
+  });
+
   it("checks the check digit", () => {
     expect(isValidCas("78-70-6")).toBe(true); // linalool
     expect(isValidCas("121-33-5")).toBe(true); // vanillin

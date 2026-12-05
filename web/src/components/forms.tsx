@@ -3,7 +3,7 @@
 import { createContext, startTransition, useActionState, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useFormStatus } from "react-dom";
 import { useT } from "@/i18n/client";
-import { normalizeCas } from "@/lib/chemistry";
+import { normalizeCasList } from "@/lib/chemistry";
 import { buttonClass } from "./ui";
 import { SearchSelect, type SearchSelectProps } from "./search-select";
 
@@ -108,7 +108,7 @@ export function CasField({ onBlur, ...props }: FieldProps & React.InputHTMLAttri
       autoComplete="off"
       spellCheck={false}
       onBlur={(e) => {
-        const tidy = normalizeCas(e.currentTarget.value);
+        const tidy = normalizeCasList(e.currentTarget.value);
         if (tidy !== e.currentTarget.value) e.currentTarget.value = tidy;
         onBlur?.(e);
       }}

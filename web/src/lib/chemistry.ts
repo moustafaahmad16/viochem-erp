@@ -32,3 +32,28 @@ export function isValidHsCode(hs: string): boolean {
   const s = hs.trim();
   return /^\d[\d.\s]*\d$/.test(s) && /^\d{4,12}$/.test(s.replace(/[.\s]/g, ""));
 }
+
+/**
+ * A product can carry several CAS numbers or HS codes, for example when its concentrations are
+ * registered under different ones. They are kept in the one field as "121-33-5, 25265-71-8": the
+ * first is the main one. Sheets and websites separate them with commas, semicolons, slashes, pipes
+ * or new lines (Arabic commas too), so all of those split the list.
+ */
+const LIST_SEPARATORS = /[,;/|\n\r،؛]+/;
+
+function joinList(raw: string, tidy: (s: string) => string): string {
+  const parts = raw.split(LIST_SEPARATORS).map(tidy).filter(Boolean);
+  return [...new Set(parts)].join(", ");
+}
+
+/** Tidies each CAS number in a list and drops repeats: "121 33 5 / CAS 25265-71-8" → "121-33-5, 25265-71-8". */
+export const normalizeCasList = (raw: string): string => joinList(raw, normalizeCas);
+
+/** Tidies each HS code in a list: "2912.41 ; 3302.10" → "2912.41, 3302.10". */
+export const normalizeHsList = (raw: string): string => joinList(raw, (s) => s.trim());
+
+/** The numbers in a stored list, main one first. */
+export const splitList = (stored: string | null | undefined): string[] => (stored ? stored.split(", ").filter(Boolean) : []);
+
+/** The first number in the list that fails the check, or null when they all pass. */
+export const firstInvalid = (list: string, valid: (s: string) => boolean): string | null => splitList(list).find((s) => !valid(s)) ?? null;

@@ -36,6 +36,20 @@ describe("customer requests", () => {
     await expect(addRequestLines(r.id, [{ itemId: inStock, productName: null, casNumber: null, unit: null, qty: "0" }])).rejects.toThrow(/more than 0/);
   });
 
+  it("links a typed-in CAS number to a product that carries it among several, preferring its main one", async () => {
+    const blend = (await db.item.create({ data: { code: "REQ-HCA-10", name: "Request Hexyl Cinnamal 10%", casNumber: "34590-94-8, 101-86-0" } })).id;
+    const pure = (await db.item.create({ data: { code: "REQ-HCA", name: "Request Hexyl Cinnamal", casNumber: "101-86-0" } })).id;
+    const r = await createRequest(customer, d("2032-01-06"), [
+      { itemId: null, productName: null, casNumber: "101-86-0", unit: null, qty: "1" },
+      { itemId: null, productName: null, casNumber: "34590948", unit: null, qty: "1" },
+      { itemId: null, productName: null, casNumber: "01-86-0", unit: null, qty: "1" },
+    ]);
+    const lines = await db.customerRequestLine.findMany({ where: { requestId: r.id }, orderBy: { id: "asc" } });
+    expect(lines.map((l) => l.itemId)).toEqual([pure, blend, null]);
+    await cancelRequest(r.id);
+    await db.item.updateMany({ where: { id: { in: [blend, pure] } }, data: { active: false } });
+  });
+
   it("splits each line into what is free in stock and what is missing, sharing stock across lines", async () => {
     const plan = await planRequest([
       { id: 1, itemId: inStock, qty: "30" },

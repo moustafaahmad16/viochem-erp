@@ -1,5 +1,5 @@
 import Decimal from "decimal.js";
-import { isValidCas, isValidHsCode, normalizeCas } from "@/lib/chemistry";
+import { firstInvalid, isValidCas, isValidHsCode, normalizeCasList, normalizeHsList } from "@/lib/chemistry";
 
 /**
  * What each Excel import expects. Every sheet has one header row with these column titles,
@@ -21,8 +21,8 @@ export const KINDS: Record<KindName, { label: string; description: string; colum
     columns: [
       { key: "code", title: "Code", required: true, example: "LIN-001" },
       { key: "name", title: "Name", required: true, example: "Linalool" },
-      { key: "casNumber", title: "CAS number", example: "78-70-6" },
-      { key: "hsCode", title: "HS code", example: "2905.22.00" },
+      { key: "casNumber", title: "CAS number", example: "78-70-6", note: "Several? Separate them with commas or slashes. The first is the main one." },
+      { key: "hsCode", title: "HS code", example: "2905.22.00", note: "Several? Separate them with commas or slashes. The first is the main one." },
       { key: "unit", title: "Unit", example: "kg", note: "kg, L, g or pcs. Empty means kg." },
       { key: "hazardClass", title: "Hazard class", example: "Flammable liquid, Class 3" },
       { key: "etaItemCode", title: "EGS code", aliases: ["ETA item code"], example: "EG-100324932-LIN001", note: "As registered on the ETA portal, for e-invoices" },
@@ -182,11 +182,15 @@ function customerType(v: Cell): { etaType?: string } {
 
 const PARSERS = {
   products: (r: Record<string, Cell>): ProductRow => {
+    // A cell can hold several, like "121-33-5 / 25265-71-8"; each is checked and the first is the main one.
     const typed = text(r.casNumber);
-    const cas = typed && (normalizeCas(typed) || null);
-    if (cas && !isValidCas(cas)) throw new Error(`CAS number ${cas} isn't valid`);
-    const hs = text(r.hsCode);
-    if (hs && !isValidHsCode(hs)) throw new Error(`HS code ${hs} isn't valid`);
+    const cas = typed && (normalizeCasList(typed) || null);
+    const badCas = cas && firstInvalid(cas, isValidCas);
+    if (badCas) throw new Error(`CAS number ${badCas} isn't valid`);
+    const typedHs = text(r.hsCode);
+    const hs = typedHs && (normalizeHsList(typedHs) || null);
+    const badHs = hs && firstInvalid(hs, isValidHsCode);
+    if (badHs) throw new Error(`HS code ${badHs} isn't valid`);
     const unit = text(r.unit) ?? "kg";
     const known = UNITS.find((u) => u.toLowerCase() === unit.toLowerCase());
     if (!known) throw new Error(`Unit "${unit}" should be one of ${UNITS.join(", ")}`);

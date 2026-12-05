@@ -8,8 +8,8 @@ export function ItemFields({ item, t }: { item?: Item; t: T }) {
       <Field label={t("Code")} name="code" defaultValue={item?.code} required placeholder={t("Your own short code, e.g. {value}", { value: "LIN-001" })} />
       <Field label={t("Name")} name="name" defaultValue={item?.name} required placeholder={t("The product name, e.g. {value}", { value: "Linalool" })} />
       <div className="grid gap-4 sm:col-span-2 sm:grid-cols-3">
-        <CasField label={t("CAS number")} name="casNumber" defaultValue={item?.casNumber ?? ""} placeholder={t("e.g. {value}", { value: "78-70-6" })} dir="ltr" hint={t("Checked automatically")} />
-        <Field label={t("HS code")} name="hsCode" defaultValue={item?.hsCode ?? ""} placeholder={t("e.g. {value}", { value: "2905.22.00" })} dir="ltr" hint={t("The customs tariff code.")} />
+        <CasField label={t("CAS number")} name="casNumber" defaultValue={item?.casNumber ?? ""} placeholder={t("e.g. {value}", { value: "78-70-6" })} dir="ltr" hint={t("Several? Separate them with commas. The first is the main one.")} />
+        <Field label={t("HS code")} name="hsCode" defaultValue={item?.hsCode ?? ""} placeholder={t("e.g. {value}", { value: "2905.22.00" })} dir="ltr" hint={t("Several? Separate them with commas. The first is the main one.")} />
         <Field label={t("EGS code")} name="etaItemCode" defaultValue={item?.etaItemCode ?? ""} placeholder={t("e.g. {value}", { value: "EG-100324932-LIN001" })} dir="ltr" hint={t("As registered on the ETA portal. Needed to send e-invoices.")} />
       </div>
       <Select label={t("Unit")} name="unit" defaultValue={item?.unit ?? "kg"} options={["kg", "L", "g", "pcs"].map((u) => ({ value: u, label: t(u) }))} />

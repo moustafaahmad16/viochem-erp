@@ -45,6 +45,24 @@ describe("parseSheet", () => {
     expect(errors).toEqual([{ row: 3, message: "HS code 12 isn't valid" }]);
   });
 
+  it("reads several CAS numbers and HS codes in one cell, the first being the main one", () => {
+    const { records, errors } = parseSheet("products", [
+      ["Code", "Name", "CAS number", "HS code"],
+      ["VAN-10", "Vanillin 10% in DPG", "121-33-5 / 25265-71-8", "2912.41; 3302.10"],
+      ["VAN-99", "Vanillin", "CAS 121-33-5,\n121-33-5", "2912.41"],
+      ["BAD", "Bad", "121-33-5, 25265-71-9", ""],
+      ["BAD-HS", "Bad HS", "", "2912.41 | 12"],
+    ]);
+    expect(records.map((r) => [r.code, r.casNumber, r.hsCode])).toEqual([
+      ["VAN-10", "121-33-5, 25265-71-8", "2912.41, 3302.10"],
+      ["VAN-99", "121-33-5", "2912.41"],
+    ]);
+    expect(errors).toEqual([
+      { row: 4, message: "CAS number 25265-71-9 isn't valid" },
+      { row: 5, message: "HS code 12 isn't valid" },
+    ]);
+  });
+
   it("returns clean records", () => {
     const { records, errors } = parseSheet("products", [["code", "name"], ["lin-001", "Linalool"]]);
     expect(errors).toEqual([]);

@@ -5,18 +5,22 @@ import { redirect } from "next/navigation";
 import type { FormState } from "@/components/forms";
 import { decimal, fail, required, text } from "@/lib/actions";
 import { requireUser } from "@/lib/auth";
-import { isValidCas, isValidHsCode, normalizeCas } from "@/lib/chemistry";
+import { firstInvalid, isValidCas, isValidHsCode, normalizeCasList, normalizeHsList } from "@/lib/chemistry";
 import { db } from "@/lib/db";
 import { UserError } from "@/lib/services/errors";
 import { productHistory } from "@/lib/services/product";
 import { toMoveRows } from "@/components/movements-table";
 
 function itemData(fd: FormData) {
+  // Several are allowed, separated by commas; the first is the main one.
   const typed = text(fd, "casNumber");
-  const casNumber = typed && (normalizeCas(typed) || null);
-  if (casNumber && !isValidCas(casNumber)) throw new UserError(`CAS number ${casNumber} isn't valid. Check the digits.`);
-  const hsCode = text(fd, "hsCode");
-  if (hsCode && !isValidHsCode(hsCode)) throw new UserError(`HS code ${hsCode} isn't valid. It should be 4 to 12 digits, like 2905.22.00.`);
+  const casNumber = typed && (normalizeCasList(typed) || null);
+  const badCas = casNumber && firstInvalid(casNumber, isValidCas);
+  if (badCas) throw new UserError(`CAS number ${badCas} isn't valid. Check the digits.`);
+  const typedHs = text(fd, "hsCode");
+  const hsCode = typedHs && (normalizeHsList(typedHs) || null);
+  const badHs = hsCode && firstInvalid(hsCode, isValidHsCode);
+  if (badHs) throw new UserError(`HS code ${badHs} isn't valid. It should be 4 to 12 digits, like 2905.22.00.`);
   return {
     code: required(fd, "code", "Code").toUpperCase(),
     name: required(fd, "name", "Name"),
