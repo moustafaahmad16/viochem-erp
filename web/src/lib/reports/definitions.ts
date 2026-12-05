@@ -8,6 +8,7 @@ import { lowStock } from "@/lib/services/alerts";
 import { accountLedgers } from "@/lib/services/banking";
 import { generalLedger } from "@/lib/services/gl";
 import { productHistory } from "@/lib/services/product";
+import { vatReturn, type VatKind, type VatRow } from "@/lib/services/vat";
 import { months, profitAndLoss } from "@/lib/services/profit";
 import {
   CUSTOMER_SORTS,
@@ -317,6 +318,43 @@ const expiry: Build = async (q, t) => {
   };
 };
 
+export const VAT_KIND_LABEL: Record<VatKind, string> = { invoice: "Invoice", credit: "Credit note", import: "Import VAT", expense: "Expense", asset: "Fixed asset", other: "Journal entry" };
+
+/** The month's VAT return, "month" as "2026-12"; this month when not given. */
+const vat: Build = async (q, t) => {
+  const now = today();
+  const m = /^(\d{4})-(\d{2})$/.exec(q.get("month") ?? "");
+  const y = m ? Number(m[1]) : now.getUTCFullYear();
+  const i = m ? Number(m[2]) - 1 : now.getUTCMonth();
+  const from = new Date(Date.UTC(y, i, 1));
+  const to = new Date(Date.UTC(y, i + 1, 0));
+  const r = vatReturn(await generalLedger(), from, to);
+  const columns = [{ title: t("Date") }, { title: t("Document") }, { title: t("Type") }, { title: t("Details") }, { title: t("Amount before VAT"), kind: "money" as const }, { title: t("VAT"), kind: "money" as const }];
+  const rows = (list: VatRow[]) => list.map((row) => [row.date, row.ref, t(VAT_KIND_LABEL[row.kind]), row.memo, row.base, row.vat]);
+  const owed = (v: Decimal) => (v.gte(0) ? t("To pay") : t("In credit"));
+  return {
+    title: t("Monthly VAT"),
+    subtitle: `${t.date(from)} ${t("to")} ${t.date(to)} · EGP`,
+    file: `vat-${y}-${String(i + 1).padStart(2, "0")}`,
+    sections: [
+      {
+        title: t("Summary"),
+        columns: [{ title: "" }, { title: "EGP", kind: "money" }, { title: "" }],
+        rows: [
+          [t("VAT on sales"), r.outputVat, ""],
+          [t("VAT paid on purchases"), r.inputVat, ""],
+          [t("This month's VAT"), r.net.abs(), owed(r.net)],
+          [t("From earlier months"), r.opening.abs(), owed(r.opening)],
+          ...r.other.map((o) => [`${o.ref} · ${o.memo}`, o.vat, ""]),
+          [t("At the end of the month"), r.closing.abs(), owed(r.closing)],
+        ],
+      },
+      { title: t("VAT on sales"), columns, rows: rows(r.sales), total: [t("Total"), "", "", "", r.salesBase, r.outputVat] },
+      { title: t("VAT paid on purchases"), columns, rows: rows(r.purchases), total: [t("Total"), "", "", "", null, r.inputVat] },
+    ],
+  };
+};
+
 const TYPE_LABEL: Record<string, string> = { OPENING: "Opening stock", RECEIPT: "Purchase", SALE: "Sale", ADJUSTMENT: "Stock count", RETURN: "Return" };
 
 const productMoves: Build = async (q, t) => {
@@ -356,6 +394,7 @@ export const REPORTS: Record<string, Build> = {
   profit,
   expiry,
   "product-moves": productMoves,
+  vat,
 };
 
 export async function buildReport(name: string, q: URLSearchParams, t: T): Promise<Report | null> {

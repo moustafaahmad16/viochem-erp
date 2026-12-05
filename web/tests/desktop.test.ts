@@ -1,6 +1,7 @@
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { createRequire } from "node:module";
 import { afterAll, describe, expect, it } from "vitest";
 import { PrismaClient } from "@prisma/client";
 import { isSqlite, sameName } from "@/lib/db";
@@ -24,6 +25,25 @@ describe("the Windows app", () => {
       .filter((d) => pointedAt.has(d.split(": ")[1]));
     expect(pointedAt.has("Invoice")).toBe(true);
     expect(drops).toEqual([]);
+  });
+
+  it("answers viochem.local with this computer's address on the asker's network", () => {
+    const lanName = createRequire(import.meta.url)("../desktop/lan-name.js");
+    const ours = [
+      { address: "172.20.16.1", netmask: "255.255.240.0" }, // a virtual adapter (WSL)
+      { address: "192.168.1.7", netmask: "255.255.255.0" }, // the office Wi-Fi
+    ];
+    const ask = (name: string, port = 5353, from = "192.168.1.50") => lanName.reply({ id: 7, type: "query", questions: [{ name, type: "A", class: "IN" }] }, { address: from, port }, ours);
+    expect(ask("VIOCHEM.local").response.answers[0].data).toBe("192.168.1.7");
+    expect(ask("viochem.local").unicast).toBe(false);
+    // A simple resolver (asking from another port) gets a direct reply that repeats its question.
+    const direct = ask("viochem.local", 51000);
+    expect(direct.unicast).toBe(true);
+    expect(direct.response.id).toBe(7);
+    expect(direct.response.questions[0].name).toBe("viochem.local");
+    expect(ask("viochem.local", 5353, "172.20.20.3").response.answers[0].data).toBe("172.20.16.1");
+    expect(ask("printer.local")).toBeNull();
+    expect(ask("viochem.local", 5353, "10.0.0.9")).toBeNull();
   });
 
   it("matches names regardless of case", () => {

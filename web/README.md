@@ -67,8 +67,11 @@ an Electron window, with the data in a SQLite file instead of PostgreSQL.
   yet, so Windows asks once: choose More info, then Run anyway. The first start asks for the first admin.
 - **Data**: `%APPDATA%\VIOCHEM\viochem.db`, with everything and all its history. Nothing is ever archived away.
 - **Other devices**: any computer or phone on the same Wi-Fi opens `http://viochem.local:3000`
-  (or the number address shown under Settings → Sharing and backups) and signs in with its own user.
-  The installer allows this through the Windows firewall. It works while the app is open on the main computer.
+  (http, not https) and signs in with its own user. The app answers for that name itself on whatever
+  network the computer is on, so it follows the computer from router to router with no restart. Some
+  Android phones and guest Wi-Fi networks don't look up `.local` names: there, scan the QR code or use
+  the number address under Settings → Sharing and backups. The installer allows this through the
+  Windows firewall. It works while the app is open on the main computer.
 - **Backups**: a full copy once a day and before every update, to `Documents\VIOCHEM Backups`
   or a folder chosen in the app; the newest 30 are kept. File → Restore from backup puts one back,
   saving the current data first.
