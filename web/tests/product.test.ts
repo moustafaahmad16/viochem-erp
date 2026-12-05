@@ -47,6 +47,8 @@ describe("product movements", () => {
       ["RETURN", 10, 0, 25, 60, 12.5, 750],
     ]);
     expect(rows[1].party?.name).toBe("Product Customer");
+    // Opening stock came from no supplier on record.
+    expect(rows.every((r) => r.suppliers.length === 0)).toBe(true);
   });
 });
 

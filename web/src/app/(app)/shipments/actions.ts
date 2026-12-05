@@ -161,7 +161,7 @@ export async function splitLine(id: number, lineId: number, _: FormState, fd: Fo
     return fail(e);
   }
   revalidatePath(`/shipments/${id}`);
-  return { ok: "Batch added. Fill in its batch number and certificate." };
+  return { ok: "Batch added. Fill in its batch number." };
 }
 
 export async function deleteCertificate(id: number, documentId: number) {
@@ -237,9 +237,7 @@ export async function receiveShipment(id: number, _: FormState, fd: FormData): P
     const missing = await batchesMissing(id);
     if (missing.length) {
       throw new UserError(
-        `Every batch needs its batch number and test certificate before receiving. Still missing:\n${missing
-          .map((m) => `${m.product} (${m.qty.toString()} ${m.unit}): ${m.batchNo && m.certificate ? "batch number and certificate" : m.batchNo ? "batch number" : "certificate"}`)
-          .join("\n")}`,
+        `Every batch needs its batch number before receiving. Still missing:\n${missing.map((m) => `${m.product} (${m.qty.toString()} ${m.unit})`).join("\n")}`,
       );
     }
     await receive(id, date(fd, "arrivalDate", "Arrival date"), rate(fd));

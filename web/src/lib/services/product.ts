@@ -15,7 +15,10 @@ export type HistoryRow = {
   type: MoveType;
   /** Shipment, invoice or credit note number, with a link to it. */
   doc?: { label: string; href: string };
+  /** The customer, for a sale or a return. */
   party?: { name: string; href: string };
+  /** Who the stock came from: the supplier of each batch the row moved. Opening stock has none. */
+  suppliers: { name: string; href: string }[];
   note?: string | null;
   qtyIn: Decimal;
   qtyOut: Decimal;
@@ -44,18 +47,20 @@ export async function productHistory(itemId: number): Promise<HistoryRow[]> {
   });
 
   // One row per document line, so a sale taken from two lots reads as one sale.
-  type Group = { key: string; first: (typeof moves)[number]; qty: Decimal; cost: Decimal };
+  type Group = { key: string; first: (typeof moves)[number]; qty: Decimal; cost: Decimal; suppliers: Map<number, string> };
   const groups: Group[] = [];
   const byKey = new Map<string, Group>();
   for (const m of moves) {
     const key = m.invoiceLineId ? `s${m.invoiceLineId}` : m.creditLineId ? `r${m.creditLineId}` : `m${m.id}`;
     let g = byKey.get(key);
     if (!g) {
-      g = { key, first: m, qty: ZERO, cost: ZERO };
+      g = { key, first: m, qty: ZERO, cost: ZERO, suppliers: new Map() };
       byKey.set(key, g);
       groups.push(g);
     }
     g.qty = g.qty.plus(dec(m.qty));
+    const supplier = m.lot.shipmentLine?.shipment.supplier;
+    if (supplier) g.suppliers.set(supplier.id, supplier.name);
     g.cost = g.cost.plus(dec(m.qty).times(dec(m.unitCostEgp)));
   }
 
@@ -90,10 +95,10 @@ export async function productHistory(itemId: number): Promise<HistoryRow[]> {
       balance,
       avgCost: avg,
       value: balance.times(avg),
+      suppliers: [...g.suppliers].map(([id, name]) => ({ name, href: `/suppliers/${id}` })),
     };
     if (type === "RECEIPT" && shipment) {
       row.doc = { label: shipment.ref, href: `/shipments/${shipment.id}` };
-      row.party = { name: shipment.supplier.name, href: `/suppliers/${shipment.supplierId}` };
     } else if (invoice) {
       row.doc = { label: invoice.number, href: `/invoices/${invoice.id}` };
       row.party = { name: invoice.customer.name, href: `/customers/${invoice.customerId}` };

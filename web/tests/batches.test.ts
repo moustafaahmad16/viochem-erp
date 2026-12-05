@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { parseInputDate } from "@/lib/dates";
 import { addBatchLine, allBatches, batchesMissing, batchName, expiresSoon, isExpired, saveBatch, splitBatch } from "@/lib/services/batches";
 import { shipmentDocuments } from "@/lib/services/documents";
+import { productHistory } from "@/lib/services/product";
 import { createInvoice, createShipment, postInvoice, receiveShipment } from "@/lib/services/inventory";
 
 // Dates in 2039 keep these document numbers apart from the other test files.
@@ -20,18 +21,18 @@ beforeAll(async () => {
 });
 
 describe("batches on a shipment", () => {
-  it("takes one product in two batches, each with its own certificate, and won't receive until all are there", async () => {
+  it("takes one product in two batches, each with its own certificate, and won't receive until each has a batch number", async () => {
     const first = await addBatchLine(shipmentId, { itemId: item, qty: "600", unitPrice: "10", supplierBatchNo: "L-2301", manufactureDate: d("2025-01-10"), expiryDate: d("2039-06-30"), certificate: pdf("coa-2301.pdf") });
     // The second batch is split off the first: the shipment's total stays 600 kg.
     const second = await splitBatch(shipmentId, first.id, "200");
     expect([num((await db.shipmentLine.findUniqueOrThrow({ where: { id: first.id } })).qty), num(second.qty), num(second.unitPrice)]).toEqual([400, 200, 10]);
     await expect(splitBatch(shipmentId, first.id, "400")).rejects.toThrow("The new batch's quantity must be more than 0 and less than 400.");
 
-    expect(await batchesMissing(shipmentId)).toEqual([expect.objectContaining({ id: second.id, batchNo: true, certificate: true })]);
+    expect(await batchesMissing(shipmentId)).toEqual([expect.objectContaining({ id: second.id })]);
+    // The certificate is optional: a batch number alone is enough to receive.
     await saveBatch(shipmentId, second.id, { supplierBatchNo: " L-2302 ", manufactureDate: d("2025-02-01"), expiryDate: d("2041-01-31") });
-    expect(await batchesMissing(shipmentId)).toEqual([expect.objectContaining({ id: second.id, batchNo: false, certificate: true })]);
-    await saveBatch(shipmentId, second.id, { supplierBatchNo: "L-2302", manufactureDate: d("2025-02-01"), expiryDate: d("2041-01-31"), certificate: pdf("coa-2302.pdf") });
     expect(await batchesMissing(shipmentId)).toEqual([]);
+    await saveBatch(shipmentId, second.id, { supplierBatchNo: "L-2302", manufactureDate: d("2025-02-01"), expiryDate: d("2041-01-31"), certificate: pdf("coa-2302.pdf") });
 
     // A new certificate replaces the old one, and certificates stay out of the shipment's own documents.
     await saveBatch(shipmentId, second.id, { supplierBatchNo: "L-2302", manufactureDate: d("2025-02-01"), expiryDate: d("2041-01-31"), certificate: pdf("coa-2302-v2.pdf") });
@@ -49,6 +50,11 @@ describe("batches on a shipment", () => {
       ["L-2301", 400, "2025-01-10", "coa-2301.pdf"],
     ]);
     // After receiving, the batch details are fixed; only a certificate can still be added.
+    // Every movement shows the supplier the batch came from.
+    expect((await productHistory(item)).map((r) => [r.type, r.suppliers.map((x) => x.name)])).toEqual([
+      ["RECEIPT", ["Batch Supplier"]],
+      ["RECEIPT", ["Batch Supplier"]],
+    ]);
     const line = batches[0].shipmentLineId!;
     await expect(saveBatch(shipmentId, line, { supplierBatchNo: "Y", manufactureDate: null, expiryDate: null })).rejects.toThrow(/can't change/);
   });

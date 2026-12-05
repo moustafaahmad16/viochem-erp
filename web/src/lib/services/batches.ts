@@ -130,16 +130,17 @@ export async function removeCertificate(shipmentId: number, documentId: number) 
   await db.shipmentDocument.deleteMany({ where: { id: documentId, shipmentId, shipmentLineId: { not: null } } });
 }
 
-/** What still stops a shipment being received: batches without a batch number or a certificate. */
+/**
+ * What still stops a shipment being received: batches without a batch number. A test certificate
+ * is optional; it can be uploaded before or after receiving, or not at all.
+ */
 export async function batchesMissing(shipmentId: number) {
   const lines = await db.shipmentLine.findMany({
-    where: { shipmentId },
-    include: { item: true, _count: { select: { certificates: true } } },
+    where: { shipmentId, OR: [{ supplierBatchNo: null }, { supplierBatchNo: "" }] },
+    include: { item: true },
     orderBy: { id: "asc" },
   });
-  return lines
-    .map((l) => ({ id: l.id, product: l.item.name, qty: l.qty, unit: l.item.unit, batchNo: !l.supplierBatchNo, certificate: l._count.certificates === 0 }))
-    .filter((l) => l.batchNo || l.certificate);
+  return lines.map((l) => ({ id: l.id, product: l.item.name, qty: l.qty, unit: l.item.unit }));
 }
 
 /** Every stock batch, newest first, with its certificate when it came on a shipment. */
