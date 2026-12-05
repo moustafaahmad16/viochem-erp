@@ -60,13 +60,21 @@ export function backupDir() {
 /** The port this server listens on. */
 export const port = () => Number(process.env.PORT ?? 3000);
 
-/** Addresses other computers and phones on the same network open the app at. */
+/** The name other devices on the same Wi-Fi open the app at (the Windows app answers for it). */
+export const networkName = () => `http://viochem.local:${port()}`;
+
+// Adapters that aren't the office network: virtual machines, WSL and VPNs.
+const VIRTUAL = /vethernet|virtualbox|vmware|hyper-v|wsl|docker|loopback|bluetooth|tailscale|zerotier|vpn/i;
+
+/** Addresses other computers and phones on the same network open the app at, the Wi-Fi or cable's first. */
 export function networkAddresses(): string[] {
-  const urls = ["http://viochem.local:" + port()];
-  for (const list of Object.values(networkInterfaces())) {
+  const found: { url: string; rank: number }[] = [];
+  for (const [name, list] of Object.entries(networkInterfaces())) {
     for (const a of list ?? []) {
-      if (a.family === "IPv4" && !a.internal && !a.address.startsWith("169.254.")) urls.push(`http://${a.address}:${port()}`);
+      if (a.family !== "IPv4" || a.internal || a.address.startsWith("169.254.")) continue;
+      const lan = /^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(a.address);
+      found.push({ url: `http://${a.address}:${port()}`, rank: VIRTUAL.test(name) ? 2 : lan ? 0 : 1 });
     }
   }
-  return urls;
+  return found.sort((a, b) => a.rank - b.rank).map((f) => f.url);
 }

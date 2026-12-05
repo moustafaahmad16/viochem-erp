@@ -1,4 +1,5 @@
 import { revalidatePath } from "next/cache";
+import QRCode from "qrcode";
 import { notFound } from "next/navigation";
 import { ActionForm, Field, Submit, type FormState } from "@/components/forms";
 import { Card, PageHeader, Table } from "@/components/ui";
@@ -6,7 +7,7 @@ import { fail, text } from "@/lib/actions";
 import { getT } from "@/i18n/server";
 import { requireAdmin } from "@/lib/auth";
 import { backupNow, listBackups } from "@/lib/desktop/backup";
-import { backupDir, isDesktop, networkAddresses, readConfig, writeConfig } from "@/lib/desktop/config";
+import { backupDir, isDesktop, networkAddresses, networkName, readConfig, writeConfig } from "@/lib/desktop/config";
 import { cloudFolders, copyOffsite, offsiteStatus } from "@/lib/desktop/offsite";
 import { UserError } from "@/lib/services/errors";
 
@@ -82,19 +83,37 @@ export default async function DesktopSettingsPage() {
   const time = (d: Date) => `${t.date(d)} ${d.toTimeString().slice(0, 5)}`;
   const offsite = offsiteStatus();
   const clouds = cloudFolders();
+  const addresses = networkAddresses();
+  // The address, not the name, so the code opens it on any phone and any router.
+  const qr = addresses[0] ? await QRCode.toString(addresses[0], { type: "svg", margin: 1, errorCorrectionLevel: "M" }) : null;
   return (
     <>
       <PageHeader title={t("Sharing and backups")} subtitle={t("VIOCHEM runs on this computer and keeps its data here")} />
       <div className="grid gap-6 lg:grid-cols-3">
         <Card title={t("Open it on other devices")}>
           <p className="text-sm text-slate-600">{t("Any computer or phone on the same Wi-Fi as this computer can open VIOCHEM in its browser, at:")}</p>
-          <ul className="mt-3 space-y-1 text-sm font-medium" dir="ltr">
-            {networkAddresses().map((url) => (
-              <li key={url}>
-                <a href={url} className="text-brand-700 underline">{url}</a>
-              </li>
-            ))}
-          </ul>
+          <p className="mt-3 text-sm font-medium" dir="ltr">
+            <a href={networkName()} className="text-brand-700 underline">{networkName()}</a>
+          </p>
+          <p className="mt-1 text-xs text-slate-500">{t("Type http://, not https://. The name works on any router, but some Android phones and guest Wi-Fi networks don't look it up: then scan the code or use the address below.")}</p>
+          {qr && (
+            <div className="mt-4 flex flex-col items-center gap-2">
+              <div className="w-44" dangerouslySetInnerHTML={{ __html: qr }} />
+              <p className="text-xs text-slate-500">{t("Scan with the phone's camera to open VIOCHEM on this Wi-Fi.")}</p>
+            </div>
+          )}
+          {addresses.length > 0 && (
+            <>
+              <p className="mt-4 text-xs text-slate-500">{t("This computer's address on this Wi-Fi (it changes with the router):")}</p>
+              <ul className="mt-1 space-y-1 text-sm font-medium" dir="ltr">
+                {addresses.map((url) => (
+                  <li key={url}>
+                    <a href={url} className="text-brand-700 underline">{url}</a>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
           <p className="mt-3 text-xs text-slate-500">{t("This computer must be on, with VIOCHEM open. Everyone signs in with their own user and sees the same data.")}</p>
         </Card>
         <Card title={t("Backups")} className="lg:col-span-2" actions={<ActionForm action={backup} className=""><Submit variant="secondary">{t("Back up now")}</Submit></ActionForm>}>

@@ -10,6 +10,10 @@ export const desktop: Record<string, string> = {
   "VIOCHEM runs on this computer and keeps its data here": "يعمل VIOCHEM على هذا الجهاز ويحفظ بياناته عليه",
   "Open it on other devices": "افتحه من أجهزة أخرى",
   "Any computer or phone on the same Wi-Fi as this computer can open VIOCHEM in its browser, at:": "أي كمبيوتر أو موبايل على نفس شبكة الواي فاي مع هذا الجهاز يمكنه فتح VIOCHEM من المتصفح على العنوان:",
+  "Type http://, not https://. The name works on any router, but some Android phones and guest Wi-Fi networks don't look it up: then scan the code or use the address below.":
+    "اكتب http:// وليس https://. الاسم يعمل مع أي راوتر، لكن بعض موبايلات أندرويد وشبكات الواي فاي للضيوف لا تتعرف عليه: عندها امسح الكود أو استخدم العنوان بالأسفل.",
+  "Scan with the phone's camera to open VIOCHEM on this Wi-Fi.": "امسح الكود بكاميرا الموبايل لفتح VIOCHEM على هذه الشبكة.",
+  "This computer's address on this Wi-Fi (it changes with the router):": "عنوان هذا الجهاز على هذه الشبكة (يتغير مع الراوتر):",
   "This computer must be on, with VIOCHEM open. Everyone signs in with their own user and sees the same data.":
     "يجب أن يكون هذا الجهاز يعمل وبرنامج VIOCHEM مفتوحًا. كل شخص يدخل بمستخدمه ويرى نفس البيانات.",
   Backups: "النسخ الاحتياطية",

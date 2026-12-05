@@ -5,7 +5,7 @@ const { app, BrowserWindow, Menu, dialog, shell, utilityProcess } = require("ele
 const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
-const { Bonjour } = require("bonjour-service");
+const lanName = require("./lan-name");
 const pdf = require("./pdf");
 const signer = require("./signer");
 
@@ -19,7 +19,7 @@ const logFile = path.join(dataDir, "server.log");
 
 let win = null;
 let server = null;
-let bonjour = null;
+let stopLanName = null;
 let quitting = false;
 
 /** Secrets made on first start and kept in the data folder: the session key and the signer's password. */
@@ -121,8 +121,7 @@ async function waitForServer(timeoutMs = 90_000) {
 /** Answers for viochem.local on the network, so devices find this computer whatever address the Wi-Fi gave it. */
 function announce() {
   try {
-    bonjour = new Bonjour();
-    bonjour.publish({ name: "VIOCHEM", type: "http", port: PORT, host: "viochem.local" });
+    stopLanName = lanName.start();
   } catch (e) {
     console.error("Couldn't announce viochem.local", e);
   }
@@ -336,7 +335,7 @@ if (!app.requestSingleInstanceLock()) {
     quitting = true;
     signer.stop();
     pdf.stop();
-    bonjour?.unpublishAll(() => bonjour?.destroy());
+    stopLanName?.();
     server?.kill();
   });
 }
