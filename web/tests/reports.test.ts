@@ -131,7 +131,7 @@ describe("exports", () => {
 
   it("exports one product's movements", async () => {
     const report = (await buildReport("product-moves", new URLSearchParams({ id: String(slow) }), translator("en")))!;
-    expect(report.sections[0].rows.map((r) => [r[1], n(r[4] as never), n(r[5] as never)])).toEqual([
+    expect(report.sections[0].rows.map((r) => [r[1], n(r[5] as never), n(r[6] as never)])).toEqual([
       ["Opening stock", 1000, null],
       ["Sale", null, 30],
     ]);

@@ -6,7 +6,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import { readConfig } from "@/lib/desktop/config";
 import { addRep, checkInbox, inboxStatus, newRepLink, setInbox, setRepActive } from "@/lib/desktop/inbox";
-import worker, { resetForTests } from "../inbox/viochem-inbox.js";
+import worker, { fold as inboxFold, resetForTests, score as inboxScore } from "../inbox/viochem-inbox.js";
+import { fold, prepare, score } from "@/lib/search";
 
 /** Cloudflare's D1 database, as far as the inbox uses it, on top of SQLite. */
 function d1() {
@@ -69,10 +70,15 @@ describe("requests from reps outside the office", () => {
     await checkInbox(inbox);
     const page = await (await inbox(`${URL_}/r/${rep.code}`)).text();
     expect(page).toContain("Sending as Karim");
-    expect(page).toContain('<option value="Inbox Linalool">');
-    expect(page).toContain('<option value="Inbox Known Customer">');
+    // Every choice is a search list (no datalist, which works badly on an iPhone), fed from our names.
+    expect(page).not.toContain("<datalist");
+    const lists = JSON.parse(/<script type="application\/json" id="lists">([^<]*)<\/script>/.exec(page)![1]);
+    expect(lists.items).toContainEqual(expect.objectContaining({ label: "Inbox Linalool", keywords: "INB-LIN 78-70-6", unit: "kg" }));
+    expect(lists.customers).toContainEqual({ label: "Inbox Known Customer" });
+    expect(lists.units.map((u: { label: string }) => u.label)).toEqual(["kg", "g", "L", "mL", "pcs"]);
+    expect(page).toMatch(/<button type="button" class="pick-btn" id="customer"/);
     // Names in the lists are whatever other test files called their products and customers.
-    expect(page.replace(/<option value="[^"]*">/g, "")).not.toMatch(/price|cost|EGP/i);
+    expect(page.replace(/<script type="application\/json" id="lists">[^<]*<\/script>/, "")).not.toMatch(/price|cost|EGP/i);
     expect((await inbox(`${URL_}/r/${"x".repeat(24)}`)).status).toBe(404);
     expect(await (await inbox(`${URL_}/r/${rep.code}?lang=ar`)).text()).toContain('dir="rtl"');
   });
@@ -139,5 +145,15 @@ describe("requests from reps outside the office", () => {
     expect(fresh.code).not.toBe(rep.code);
     expect((await inbox(`${URL_}/r/${rep.code}`)).status).toBe(404);
     expect((await inbox(`${URL_}/r/${fresh.code}`)).status).toBe(200);
+  });
+});
+
+describe("the rep form's search", () => {
+  it("matches the same way as the app's search windows", () => {
+    for (const text of ["أحمد إبراهيم", "مكتبة ٧٨-٧٠-٦", "Crème Brûlée", "مُستشفى الهدى"]) expect(inboxFold(text)).toBe(fold(text));
+    const options = [{ label: "Linalool", keywords: "LIN-001 78-70-6" }, { label: "Benzyl acetate", keywords: "BEN-001 140-11-4" }, { label: "شركة أحمد للعطور" }];
+    for (const q of ["lin", "78706", "acetate ben", "احمد", "nothing", ""]) {
+      expect(options.map((o) => inboxScore(o, q))).toEqual(options.map((o) => score(prepare(o), q) ?? -1));
+    }
   });
 });

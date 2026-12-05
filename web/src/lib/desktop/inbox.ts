@@ -169,9 +169,14 @@ export async function saveInboxRequest(r: InboxRequest) {
 async function catalog(inbox: InboxConfig) {
   const [customers, items] = await Promise.all([
     db.customer.findMany({ select: { id: true, name: true }, orderBy: { name: "asc" } }),
-    db.item.findMany({ where: { active: true }, select: { id: true, name: true, unit: true }, orderBy: { name: "asc" } }),
+    db.item.findMany({ where: { active: true }, select: { id: true, name: true, unit: true, code: true, casNumber: true }, orderBy: { name: "asc" } }),
   ]);
-  return { reps: inbox.reps.filter((r) => r.active).map(({ id, name, code }) => ({ id, name, code })), customers, items };
+  return {
+    reps: inbox.reps.filter((r) => r.active).map(({ id, name, code }) => ({ id, name, code })),
+    customers,
+    // The code and CAS number let a rep search by them; still no prices or stock.
+    items: items.map(({ casNumber, ...i }) => ({ ...i, cas: casNumber ?? "" })),
+  };
 }
 
 type Fetch = typeof fetch;

@@ -18,6 +18,12 @@ import { addCharge, addLine, receiveShipment, removeCharge, removeDocument, remo
 import { StatusBadge } from "../status";
 import { DocumentUpload } from "./documents";
 
+/** How each kind of cost looks in "Add a cost": green once its actual invoice is paid, yellow while only estimated, white when not added. */
+const COST_STATE = {
+  paid: { title: "Paid, final invoice", chip: "border-emerald-400 bg-emerald-50 text-emerald-900", dot: "bg-emerald-500", legend: "border-emerald-400 bg-emerald-100" },
+  estimate: { title: "Estimate only", chip: "border-amber-400 bg-amber-50 text-amber-900", dot: "bg-amber-400", legend: "border-amber-400 bg-amber-100" },
+  none: { title: "Not added yet", chip: "border-slate-300 bg-white text-slate-700", dot: "", legend: "border-slate-300 bg-white" },
+} as const;
 const CHARGE_KINDS = ["Freight", "Customs duty", IMPORT_VAT, "Customs clearance", "Insurance", "Port fees", "Inland transport", "Bank charges", "Other"];
 const STEPS = [
   { key: "ORDERED", label: "Ordered" },
@@ -60,6 +66,13 @@ export default async function ShipmentPage({ params, searchParams }: PageProps<"
   const importVat = s.charges.filter((c) => !addsToCost(c)).reduce((sum, c) => sum.plus(d(c.amountEgp)), new Decimal(0));
   const estimates = s.charges.filter((c) => c.estimated);
   const estimated = estimates.reduce((sum, c) => sum.plus(d(c.amountEgp)), new Decimal(0));
+  // Each kind of cost at a glance: paid in full (an actual invoice), only estimated so far, or nothing yet.
+  const costState = (kind: string): "paid" | "estimate" | "none" => {
+    const of = s.charges.filter((c) => c.kind === kind);
+    return of.some((c) => !c.estimated) ? "paid" : of.length ? "estimate" : "none";
+  };
+  // Start on the first kind still to fill in, so the chosen chip doesn't hide one already paid.
+  const firstKind = CHARGE_KINDS.find((k) => costState(k) === "none") ?? CHARGE_KINDS[0];
   // Charges can be paid in EGP, the shipment's currency, or the usual foreign currencies.
   const currencies = [...new Set(["EGP", s.currency, "USD", "EUR"])];
   // Paying the supplier at a different rate from the one the goods were costed at: a gain or loss, not product cost.
@@ -142,7 +155,7 @@ export default async function ShipmentPage({ params, searchParams }: PageProps<"
               <div className="font-semibold text-slate-800">{t("Goods arrived at the warehouse?")}</div>
               {missing.length > 0 ? (
                 <p className="mt-1 text-sm text-amber-800">
-                  {t("Every batch needs its batch number and test certificate first. {n} still missing.", { n: missing.length })}{" "}
+                  {t("Every batch needs its batch number first. {n} still missing.", { n: missing.length })}{" "}
                   <Link href={href("products")} className="font-medium text-brand-700 hover:underline">{t("Fill them in")}</Link>
                 </p>
               ) : (
@@ -254,13 +267,30 @@ export default async function ShipmentPage({ params, searchParams }: PageProps<"
                 <fieldset>
                   <legend className="mb-1.5 text-sm text-slate-700">{t("What was it for?")}</legend>
                   <div className="flex flex-wrap gap-2">
-                    {CHARGE_KINDS.map((k, i) => (
-                      <label key={k} className="cursor-pointer rounded-full border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-700 hover:border-brand-400 has-[:checked]:border-brand-600 has-[:checked]:bg-brand-600 has-[:checked]:text-white has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand-300">
-                        <input type="radio" name="kind" value={k} defaultChecked={i === 0} className="sr-only" />
-                        {t(k)}
-                      </label>
-                    ))}
+                    {CHARGE_KINDS.map((k) => {
+                      const state = costState(k);
+                      return (
+                        <label
+                          key={k}
+                          title={t(COST_STATE[state].title)}
+                          className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm hover:border-brand-400 has-[:checked]:border-brand-600 has-[:checked]:bg-brand-600 has-[:checked]:text-white has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand-300 ${COST_STATE[state].chip}`}
+                        >
+                          <input type="radio" name="kind" value={k} defaultChecked={k === firstKind} className="sr-only" />
+                          {state !== "none" && <span aria-hidden className={`size-2 rounded-full ${COST_STATE[state].dot}`} />}
+                          {t(k)}
+                          <span className="sr-only"> · {t(COST_STATE[state].title)}</span>
+                        </label>
+                      );
+                    })}
                   </div>
+                  <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">
+                    {(["paid", "estimate", "none"] as const).map((st) => (
+                      <span key={st} className="inline-flex items-center gap-1.5">
+                        <span aria-hidden className={`size-2.5 rounded-full border ${COST_STATE[st].legend}`} />
+                        {t(COST_STATE[st].title)}
+                      </span>
+                    ))}
+                  </p>
                 </fieldset>
                 <fieldset>
                   <legend className="mb-1.5 text-sm text-slate-700">{t("Is the invoice here?")}</legend>
@@ -326,14 +356,14 @@ export default async function ShipmentPage({ params, searchParams }: PageProps<"
       {tab === "products" && (
         <Card
           title={t("Products and batches")}
-          actions={!received && s.lines.length > 0 && <span className={`text-xs ${missing.length ? "text-amber-700" : "text-emerald-700"}`}>{missing.length ? t("{n} batches still need their batch number or certificate", { n: missing.length }) : t("Every batch has its certificate")}</span>}
+          actions={!received && s.lines.length > 0 && <span className={`text-xs ${missing.length ? "text-amber-700" : "text-emerald-700"}`}>{missing.length ? t("{n} batches still need their batch number", { n: missing.length }) : t("Every batch has its batch number")}</span>}
           padded={false}
         >
           {s.lines.length === 0 && <p className="px-5 py-6 text-center text-sm text-slate-500">{t("No products yet. Add the products from the supplier's invoice below.")}</p>}
           <ul className="divide-y divide-slate-100">
             {s.lines.map((l) => {
               const cert = l.certificates[0];
-              const needs = !l.supplierBatchNo || !cert;
+              const needs = !l.supplierBatchNo;
               return (
                 <li key={l.id} className="px-5 py-4">
                   <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
@@ -359,7 +389,7 @@ export default async function ShipmentPage({ params, searchParams }: PageProps<"
                     {cert ? (
                       <a href={`/shipments/${s.id}/documents/${cert.id}`} target="_blank" rel="noreferrer" className="text-brand-700 hover:underline">✓ {t("Test certificate")}: {cert.fileName} <span className="text-slate-500">({fileSize(cert.size)})</span></a>
                     ) : (
-                      <Badge color="amber">{t("No certificate")}</Badge>
+                      <Badge color="gray">{t("No certificate (optional)")}</Badge>
                     )}
                     {!l.supplierBatchNo && <Badge color="amber">{t("No batch number")}</Badge>}
                   </div>
@@ -374,7 +404,7 @@ export default async function ShipmentPage({ params, searchParams }: PageProps<"
                             <Field label={t("Expiry date")} name="expiryDate" type="date" defaultValue={toInputDate(l.expiryDate)} className="sm:col-span-4" />
                           </>
                         )}
-                        <Field label={t("Test certificate")} name="certificate" type="file" accept=".pdf,image/*" className="sm:col-span-8" hint={cert ? t("Choosing a file replaces the one uploaded.") : t("The supplier's certificate of analysis for this batch. PDF or photo, up to 15 MB.")} />
+                        <Field label={t("Test certificate (optional)")} name="certificate" type="file" accept=".pdf,image/*" className="sm:col-span-8" hint={cert ? t("Choosing a file replaces the one uploaded.") : t("The supplier's certificate of analysis for this batch. PDF or photo, up to 15 MB.")} />
                         <div className="flex items-end sm:col-span-4">
                           <Submit variant="secondary">{t("Save batch")}</Submit>
                         </div>
@@ -402,7 +432,7 @@ export default async function ShipmentPage({ params, searchParams }: PageProps<"
                 <Field label={t("Batch no.")} name="supplierBatchNo" placeholder={t("From the certificate")} className="sm:col-span-2" />
                 <Field label={t("Manufactured")} name="manufactureDate" type="date" className="sm:col-span-2" />
                 <Field label={t("Expiry date")} name="expiryDate" type="date" className="sm:col-span-2" />
-                <Field label={t("Test certificate")} name="certificate" type="file" accept=".pdf,image/*" className="sm:col-span-4" hint={t("You can also add it later, but it's needed before receiving.")} />
+                <Field label={t("Test certificate (optional)")} name="certificate" type="file" accept=".pdf,image/*" className="sm:col-span-4" hint={t("Optional. You can also add it later, even after receiving.")} />
                 <div className="flex items-end sm:col-span-2">
                   <Submit variant="secondary">{t("Add product")}</Submit>
                 </div>

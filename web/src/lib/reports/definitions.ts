@@ -330,10 +330,10 @@ const productMoves: Build = async (q, t) => {
     sections: [
       {
         columns: [
-          { title: t("Date") }, { title: t("Type") }, { title: t("Document") }, { title: t("Customer or supplier") }, { title: t("In"), kind: "qty" }, { title: t("Out"), kind: "qty" },
+          { title: t("Date") }, { title: t("Type") }, { title: t("Document") }, { title: t("Customer") }, { title: t("Supplier") }, { title: t("In"), kind: "qty" }, { title: t("Out"), kind: "qty" },
           { title: t("Price (EGP)"), kind: "money" }, { title: t("Balance ({unit})", { unit: t(item.unit) }), kind: "qty" }, { title: t("Average cost"), kind: "money" }, { title: t("Stock value"), kind: "money" },
         ],
-        rows: rows.map((r) => [r.date, t(TYPE_LABEL[r.type] ?? r.type), r.doc?.label ?? "", r.party?.name ?? r.note ?? "", r.qtyIn.isZero() ? null : r.qtyIn, r.qtyOut.isZero() ? null : r.qtyOut, r.price, r.balance, r.avgCost, r.value]),
+        rows: rows.map((r) => [r.date, t(TYPE_LABEL[r.type] ?? r.type), r.doc?.label ?? "", r.party?.name ?? r.note ?? "", r.suppliers.map((x) => x.name).join(", "), r.qtyIn.isZero() ? null : r.qtyIn, r.qtyOut.isZero() ? null : r.qtyOut, r.price, r.balance, r.avgCost, r.value]),
       },
     ],
   };

@@ -7,11 +7,11 @@
 //
 // What the app calls, with "Authorization: Bearer <INBOX_KEY>":
 //   GET  /api/ping              is the inbox set up and the key right
-//   PUT  /api/catalog           { reps: [{id, name, code}], customers: [{id, name}], items: [{id, name, unit}] }
+//   PUT  /api/catalog           { reps: [{id, name, code}], customers: [{id, name}], items: [{id, name, unit, code, cas}] }
 //   GET  /api/requests          requests waiting, oldest first
 //   POST /api/requests/collected { ids: [...] } removes requests the app has saved
 
-const VERSION = 1;
+const VERSION = 2;
 const MAX_LINES = 30;
 const MAX_TEXT = 500;
 
@@ -58,7 +58,7 @@ async function api(request, env, path) {
     const clean = {
       reps: (body.reps ?? []).map((r) => ({ id: Number(r.id), name: String(r.name), code: String(r.code) })).filter((r) => r.code.length >= 16),
       customers: (body.customers ?? []).map((c) => ({ id: Number(c.id), name: String(c.name) })),
-      items: (body.items ?? []).map((i) => ({ id: Number(i.id), name: String(i.name), unit: String(i.unit || "kg") })),
+      items: (body.items ?? []).map((i) => ({ id: Number(i.id), name: String(i.name), unit: String(i.unit || "kg"), code: String(i.code ?? ""), cas: String(i.cas ?? "") })),
     };
     await env.DB.prepare("INSERT INTO settings (key, value) VALUES ('catalog', ?1) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(JSON.stringify(clean)).run();
     return json({ ok: true });
@@ -85,11 +85,12 @@ const WORDS = {
     title: "Customer request",
     hello: "Sending as {name}",
     customer: "Customer",
-    customerHint: "Start typing to pick one of ours, or type a new customer's name.",
+    customerHint: "Pick one of ours, or type a new customer's name in the search.",
+    customerPick: "Choose a customer",
     phone: "Customer phone (for a new customer)",
     products: "Products",
     product: "Product",
-    productHint: "Pick from our list, or type the name or CAS number",
+    productPick: "Choose a product",
     qty: "Quantity",
     unit: "Unit",
     addLine: "+ Add another product",
@@ -107,16 +108,23 @@ const WORDS = {
     needProduct: "Add at least one product with a quantity.",
     badQty: "Each quantity must be a number more than 0.",
     tooMany: "Too many products in one request. Send the rest in a second one.",
+    search: "Search by name, code or CAS no.",
+    close: "Close",
+    use: "Use “{text}”",
+    newCustomer: "New customer, not in our list",
+    newProduct: "Not in our list",
+    nothing: "Nothing found. Type the full name to use it.",
   },
   ar: {
     title: "طلب عميل",
     hello: "يُرسل باسم {name}",
     customer: "العميل",
-    customerHint: "ابدأ الكتابة لاختيار عميل من القائمة، أو اكتب اسم عميل جديد.",
+    customerHint: "اختر عميلًا من القائمة، أو اكتب اسم عميل جديد في البحث.",
+    customerPick: "اختر العميل",
     phone: "تليفون العميل (لعميل جديد)",
     products: "المنتجات",
     product: "المنتج",
-    productHint: "اختر من قائمتنا، أو اكتب الاسم أو رقم CAS",
+    productPick: "اختر المنتج",
     qty: "الكمية",
     unit: "الوحدة",
     addLine: "+ إضافة منتج آخر",
@@ -134,6 +142,12 @@ const WORDS = {
     needProduct: "أضف منتجًا واحدًا على الأقل بكميته.",
     badQty: "كل كمية يجب أن تكون رقمًا أكبر من صفر.",
     tooMany: "عدد المنتجات كبير في طلب واحد. أرسل الباقي في طلب ثانٍ.",
+    search: "ابحث بالاسم أو الكود أو رقم CAS",
+    close: "إغلاق",
+    use: "استخدم «{text}»",
+    newCustomer: "عميل جديد، ليس في قائمتنا",
+    newProduct: "ليس في قائمتنا",
+    nothing: "لا توجد نتائج. اكتب الاسم كاملًا لاستخدامه.",
   },
 };
 
@@ -186,6 +200,34 @@ function page(lang, body) {
   .error { background: #fef2f2; color: #991b1b; border-radius: 8px; padding: 10px 12px; margin-bottom: 14px; }
   .ok { background: #ecfdf5; color: #065f46; border-radius: 12px; padding: 16px; font-weight: 600; }
   .num { direction: ltr; text-align: start; }
+  /* The choices: a box like a select box that opens a search list. */
+  .pick-btn { -webkit-appearance: none; appearance: none; width: 100%; min-height: 46px; display: flex; align-items: center; gap: 8px; font: inherit; color: inherit; text-align: start; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: #fff; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .pick-btn:focus { outline: 2px solid var(--brand); outline-offset: -1px; }
+  .pick-btn svg { flex: none; color: var(--muted); }
+  .pick-val { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pick-val.empty { color: #94a3b8; }
+  .field-error { color: #b91c1c; font-size: 14px; margin: 4px 0 0; }
+  body.locked { position: fixed; left: 0; right: 0; overflow: hidden; }
+  .sheet { position: fixed; inset: 0; z-index: 50; background: rgba(15, 23, 42, .45); display: flex; justify-content: center; align-items: flex-start; }
+  .sheet[hidden] { display: none; }
+  .sheet-box { background: #fff; width: 100%; height: 100%; display: flex; flex-direction: column; }
+  .sheet-head { display: flex; gap: 8px; align-items: center; padding: 10px 12px; border-bottom: 1px solid #e2e8f0; padding-top: max(10px, env(safe-area-inset-top)); }
+  .sheet-head input { -webkit-appearance: none; appearance: none; flex: 1; min-width: 0; font-size: 16px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: #f8fafc; }
+  .sheet-head button { -webkit-appearance: none; appearance: none; flex: none; background: none; border: 0; color: var(--brand); font: inherit; font-weight: 600; padding: 10px 4px; cursor: pointer; }
+  #sheet-list { list-style: none; margin: 0; padding: 4px 0; flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding-bottom: env(safe-area-inset-bottom); }
+  #sheet-list li { position: relative; padding: 12px 16px; padding-inline-end: 40px; min-height: 48px; border-bottom: 1px solid #f1f5f9; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  #sheet-list li.on { background: #f0fdfa; }
+  #sheet-list li[aria-selected="true"] .opt-label { font-weight: 700; color: var(--brand); }
+  #sheet-list li.free .opt-label { color: var(--brand); font-weight: 600; }
+  #sheet-list li.none { color: var(--muted); text-align: center; cursor: default; border: 0; }
+  .opt-label { display: block; }
+  .opt-detail { display: block; font-size: 13px; color: var(--muted); margin-top: 2px; }
+  .tick { position: absolute; inset-inline-end: 16px; top: 50%; transform: translateY(-50%); color: var(--brand); font-weight: 700; }
+  /* On a bigger screen the list is a window near the top instead of the whole screen. */
+  @media (min-width: 640px) {
+    .sheet { padding: 8vh 16px 16px; }
+    .sheet-box { max-width: 520px; height: auto; max-height: 70vh; border-radius: 12px; overflow: hidden; box-shadow: 0 20px 40px rgba(15, 23, 42, .25); }
+  }
 </style>
 </head>
 <body>${body}</body>
@@ -199,16 +241,279 @@ function header(lang, code) {
   return `<header><b>VIOCHEM</b><a href="/r/${esc(code)}?lang=${w.otherLang}">${w.other}</a></header>`;
 }
 
+// ---- Search lists -------------------------------------------------------------------------------
+//
+// Every choice on the form (customer, product, unit) opens a list with a search box over it, the
+// same way the app's own search windows work. A phone's built-in suggestion list (datalist) is
+// hard to use on an iPhone, so the page draws its own. These functions run in the rep's browser
+// too: the page includes their source, so the matching is the same as in the app (src/lib/search.ts).
+
+/** Folds case, accents, Arabic letter forms and Arabic digits, so "احمد" finds "أحمد" and "٧٨" finds 78. */
+export function fold(text) {
+  return String(text ?? "")
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[̀-ͯ]/g, "") // Latin accents
+    .replace(/[ً-ٰٟـ]/g, "") // Arabic vowel marks and the stretching tatweel
+    .replace(/[أإآٱ]/g, "ا")
+    .replace(/ى/g, "ي")
+    .replace(/ة/g, "ه")
+    .replace(/ؤ/g, "و")
+    .replace(/ئ/g, "ي")
+    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * How well an option fits what was typed: -1 when it doesn't, otherwise lower is better. Every word
+ * typed must be found; a name that starts with the text comes first, then a word that does.
+ */
+export function score(option, query) {
+  const compact = (s) => s.replace(/[^\p{L}\p{N}]/gu, "");
+  const q = fold(query);
+  if (!q) return 0;
+  const label = fold(option.label);
+  const text = fold([option.label, option.keywords].filter(Boolean).join(" "));
+  const all = compact(text);
+  for (const word of q.split(" ")) {
+    if (text.includes(word)) continue;
+    const c = compact(word);
+    if (c && all.includes(c)) continue;
+    return -1;
+  }
+  if (label.startsWith(q)) return 0;
+  if (label.includes(` ${q}`) || label.includes(`(${q}`)) return 1;
+  if (label.includes(q)) return 2;
+  return 3;
+}
+
+/** The lists the form offers, as JSON the page's script reads. "<" is escaped so no name can end the script tag. */
+function lists(cat) {
+  return JSON.stringify({
+    customers: cat.customers.map((c) => ({ label: c.name })),
+    items: cat.items.map((i) => ({ label: i.name, detail: [i.code, i.cas ? `CAS ${i.cas}` : "", i.unit].filter(Boolean).join(" · "), keywords: [i.code, i.cas].filter(Boolean).join(" "), unit: i.unit })),
+    units: UNITS.map((u) => ({ label: u })),
+  }).replace(/</g, "\\u003c");
+}
+
+const CHEVRON = `<svg aria-hidden="true" viewBox="0 0 20 20" width="18" height="18" fill="currentColor"><path d="M5.2 7.7a.75.75 0 0 1 1.06.04L10 11.7l3.74-3.96a.75.75 0 1 1 1.1 1.02l-4.3 4.55a.75.75 0 0 1-1.1 0l-4.3-4.55a.75.75 0 0 1 .06-1.06Z"/></svg>`;
+
+/** A choice that opens the search list. The value is sent with the form under `name`, like a select box. */
+function picker({ id, name, value, list, placeholder, free }) {
+  return `<div class="pick" data-list="${list}"${free ? ' data-free="1"' : ""}>
+    <input type="hidden" name="${name}" value="${esc(value)}">
+    <button type="button" class="pick-btn" id="${id}" aria-haspopup="dialog"><span class="pick-val${value ? "" : " empty"}" data-ph="${esc(placeholder)}">${esc(value || placeholder)}</span>${CHEVRON}</button>
+  </div>`;
+}
+
 function lineHtml(w, i, line = {}) {
   return `<div class="line">
   <label for="product_${i}">${esc(w.product)}</label>
-  <input id="product_${i}" name="product" list="items" value="${esc(line.name)}" placeholder="${esc(w.productHint)}" autocomplete="off">
+  ${picker({ id: `product_${i}`, name: "product", value: line.name, list: "items", placeholder: w.productPick, free: true })}
   <div class="row">
-    <div><label>${esc(w.qty)}</label><input class="num" name="qty" inputmode="decimal" value="${esc(line.qty)}" autocomplete="off"></div>
-    <div><label>${esc(w.unit)}</label><select name="unit">${UNITS.map((u) => `<option${u === (line.unit || "kg") ? " selected" : ""}>${u}</option>`).join("")}</select></div>
+    <div><label for="qty_${i}">${esc(w.qty)}</label><input id="qty_${i}" class="num" name="qty" inputmode="decimal" value="${esc(line.qty)}" autocomplete="off"></div>
+    <div><label for="unit_${i}">${esc(w.unit)}</label>${picker({ id: `unit_${i}`, name: "unit", value: line.unit || "kg", list: "units", placeholder: "kg" })}</div>
   </div>
-  <button type="button" class="rm" onclick="removeLine(this)">${esc(w.remove)}</button>
+  <button type="button" class="rm" data-remove>${esc(w.remove)}</button>
 </div>`;
+}
+
+/** The page's own script: the search list, adding and removing products, and checking before sending. */
+function script(w, lineCount) {
+  const words = { search: w.search, close: w.close, use: w.use, newCustomer: w.newCustomer, newProduct: w.newProduct, nothing: w.nothing, needCustomer: w.needCustomer, sending: w.sending };
+  return `<script>
+(function () {
+  "use strict";
+  var fold = ${fold.toString()};
+  var score = ${score.toString()};
+  var W = ${JSON.stringify(words).replace(/</g, "\\u003c")};
+  var LISTS = JSON.parse(document.getElementById("lists").textContent);
+  var SHOWN = 100;
+  var n = ${lineCount};
+
+  var sheet = document.getElementById("sheet");
+  var box = sheet.querySelector(".sheet-box");
+  var q = document.getElementById("sheet-q");
+  var ul = document.getElementById("sheet-list");
+  var current = null; // the .pick being chosen for
+  var rows = [];
+  var active = 0;
+  var scrollY = 0;
+
+  function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+
+  // On an iPhone the keyboard covers the bottom of the screen without resizing the page: fit the
+  // list into what is still visible, so the last names can be reached and tapped.
+  function fit() {
+    var vv = window.visualViewport;
+    if (!vv || sheet.hidden) return;
+    sheet.style.top = vv.offsetTop + "px";
+    sheet.style.height = vv.height + "px";
+  }
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener("resize", fit);
+    window.visualViewport.addEventListener("scroll", fit);
+  }
+
+  function render() {
+    var list = LISTS[current.getAttribute("data-list")];
+    var text = q.value.trim();
+    var found = [];
+    for (var i = 0; i < list.length; i++) {
+      var s = score(list[i], text);
+      if (s >= 0) found.push({ o: list[i], i: i, s: s });
+    }
+    found.sort(function (a, b) { return a.s - b.s || a.i - b.i; });
+    rows = found.slice(0, SHOWN).map(function (f) { return { label: f.o.label, detail: f.o.detail, unit: f.o.unit }; });
+    // A new customer or a product we don't have can be typed in: offer what was typed, after the matches.
+    if (current.hasAttribute("data-free") && text && !list.some(function (o) { return fold(o.label) === fold(text); })) {
+      rows.push({ label: text, free: true });
+    }
+    var chosen = current.querySelector("input").value;
+    if (!rows.length) {
+      ul.innerHTML = '<li class="none">' + esc(W.nothing) + "</li>";
+      return;
+    }
+    if (active >= rows.length) active = rows.length - 1;
+    ul.innerHTML = rows.map(function (r, i) {
+      var label = r.free ? W.use.replace("{text}", r.label) : r.label;
+      var note = r.free ? (current.getAttribute("data-list") === "customers" ? W.newCustomer : W.newProduct) : r.detail;
+      return '<li role="option" id="opt-' + i + '" data-i="' + i + '" class="' + (i === active ? "on " : "") + (r.free ? "free" : "") + '" aria-selected="' + (r.label === chosen) + '">' +
+        '<span class="opt-label">' + esc(label) + "</span>" + (note ? '<span class="opt-detail">' + esc(note) + "</span>" : "") +
+        (r.label === chosen && !r.free ? '<span class="tick" aria-hidden="true">✓</span>' : "") + "</li>";
+    }).join("");
+    q.setAttribute("aria-activedescendant", "opt-" + active);
+  }
+
+  function open(pick) {
+    current = pick;
+    active = 0;
+    q.value = "";
+    q.placeholder = W.search;
+    var list = LISTS[pick.getAttribute("data-list")];
+    var chosen = pick.querySelector("input").value;
+    for (var i = 0; i < list.length; i++) if (list[i].label === chosen) { active = i; break; }
+    // Keep the page from scrolling behind the list (iOS ignores overflow: hidden on the body alone).
+    scrollY = window.scrollY;
+    document.body.style.top = -scrollY + "px";
+    document.body.classList.add("locked");
+    sheet.hidden = false;
+    fit();
+    render();
+    // Focus in the same tap, or iOS won't open the keyboard.
+    q.focus();
+    var on = ul.querySelector(".on");
+    if (on) on.scrollIntoView({ block: "center" });
+  }
+
+  function close(focusBack) {
+    if (sheet.hidden) return;
+    sheet.hidden = true;
+    document.body.classList.remove("locked");
+    document.body.style.top = "";
+    window.scrollTo(0, scrollY);
+    if (focusBack && current) current.querySelector(".pick-btn").focus({ preventScroll: true });
+  }
+
+  function set(pick, value) {
+    pick.querySelector("input").value = value;
+    var v = pick.querySelector(".pick-val");
+    v.textContent = value || v.getAttribute("data-ph");
+    v.classList.toggle("empty", !value);
+    var err = pick.parentNode.querySelector(".field-error");
+    if (err && value) err.remove();
+  }
+
+  function choose(i) {
+    var r = rows[i];
+    if (!r) return;
+    set(current, r.label);
+    // Picking one of our products sets its unit too.
+    if (r.unit) {
+      var line = current.closest(".line");
+      var unit = line && line.querySelector('.pick[data-list="units"]');
+      if (unit) set(unit, r.unit);
+    }
+    var next = current;
+    close(false);
+    // Move on, like Tab: a product goes on to its quantity.
+    var line2 = next.closest(".line");
+    var qty = line2 && next.getAttribute("data-list") === "items" && line2.querySelector("input[name=qty]");
+    if (qty && !qty.value) qty.focus();
+    else next.querySelector(".pick-btn").focus({ preventScroll: true });
+  }
+
+  q.addEventListener("input", function () { active = 0; render(); ul.scrollTop = 0; });
+  q.addEventListener("keydown", function (e) {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      active = Math.max(0, Math.min(rows.length - 1, active + (e.key === "ArrowDown" ? 1 : -1)));
+      render();
+      var on = ul.querySelector(".on");
+      if (on) on.scrollIntoView({ block: "nearest" });
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      choose(active);
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      close(true);
+    }
+  });
+  ul.addEventListener("click", function (e) {
+    var li = e.target.closest("li[data-i]");
+    if (li) choose(Number(li.getAttribute("data-i")));
+  });
+  document.getElementById("sheet-close").addEventListener("click", function () { close(true); });
+  sheet.addEventListener("click", function (e) { if (e.target === sheet) close(true); });
+
+  document.addEventListener("click", function (e) {
+    var btn = e.target.closest(".pick-btn");
+    if (btn) { open(btn.closest(".pick")); return; }
+    var rm = e.target.closest("[data-remove]");
+    if (rm) removeLine(rm);
+  });
+  // Typing on a picker that has focus (a computer keyboard) opens it with that letter.
+  document.addEventListener("keydown", function (e) {
+    var btn = e.target.closest && e.target.closest(".pick-btn");
+    if (!btn || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === "ArrowDown" || (e.key.length === 1 && e.key !== " ")) {
+      e.preventDefault();
+      open(btn.closest(".pick"));
+      if (e.key.length === 1) { q.value = e.key; render(); }
+    }
+  });
+
+  document.getElementById("add").addEventListener("click", function () {
+    var html = document.getElementById("blank").innerHTML.replace(/_N\\b/g, "_" + n++);
+    document.getElementById("lines").insertAdjacentHTML("beforeend", html);
+    var btns = document.querySelectorAll('#lines .pick[data-list="items"] .pick-btn');
+    open(btns[btns.length - 1].closest(".pick"));
+  });
+
+  function removeLine(btn) {
+    var all = document.querySelectorAll("#lines .line");
+    var line = btn.closest(".line");
+    if (all.length > 1) { line.remove(); return; }
+    line.querySelectorAll("input[name=qty]").forEach(function (i) { i.value = ""; });
+    line.querySelectorAll('.pick[data-list="items"]').forEach(function (p) { set(p, ""); });
+  }
+
+  document.getElementById("request").addEventListener("submit", function (e) {
+    var customer = document.querySelector('.pick[data-list="customers"]');
+    if (!customer.querySelector("input").value) {
+      e.preventDefault();
+      if (!customer.parentNode.querySelector(".field-error")) customer.insertAdjacentHTML("afterend", '<p class="field-error">' + esc(W.needCustomer) + "</p>");
+      customer.querySelector(".pick-btn").focus();
+      return;
+    }
+    var b = this.querySelector(".send");
+    b.disabled = true;
+    b.textContent = W.sending;
+  });
+})();
+</script>`;
 }
 
 function form(lang, code, rep, cat, values = {}, error = null) {
@@ -220,19 +525,19 @@ function form(lang, code, rep, cat, values = {}, error = null) {
 <main>
   <div class="card"><h1>${esc(w.title)}</h1><p class="muted">${esc(w.hello.replace("{name}", rep.name))}</p></div>
   ${error ? `<div class="error">${esc(error)}</div>` : ""}
-  <form method="post" action="/r/${esc(code)}?lang=${lang}" onsubmit="var b=this.querySelector('.send');b.disabled=true;b.textContent='${esc(w.sending)}'">
+  <form id="request" method="post" action="/r/${esc(code)}?lang=${lang}">
     <input type="hidden" name="nonce" value="${esc(values.nonce || crypto.randomUUID())}">
     <div class="card">
       <label for="customer">${esc(w.customer)}</label>
-      <input id="customer" name="customer" list="customers" value="${esc(values.customer)}" autocomplete="off" required>
-      <p class="muted" style="margin-top:4px">${esc(w.customerHint)}</p>
+      ${picker({ id: "customer", name: "customer", value: values.customer, list: "customers", placeholder: w.customerPick, free: true })}
+      <p class="muted" style="margin-top:6px">${esc(w.customerHint)}</p>
       <label for="phone">${esc(w.phone)}</label>
       <input id="phone" name="phone" type="tel" class="num" value="${esc(values.phone)}" autocomplete="off">
     </div>
     <div class="card">
       <h1 style="font-size:17px">${esc(w.products)}</h1>
       <div id="lines">${lines.map((l, i) => lineHtml(w, i, l)).join("")}</div>
-      <button type="button" class="add" onclick="addLine()">${esc(w.addLine)}</button>
+      <button type="button" class="add" id="add">${esc(w.addLine)}</button>
     </div>
     <div class="card">
       <label for="notes">${esc(w.notes)}</label>
@@ -240,25 +545,19 @@ function form(lang, code, rep, cat, values = {}, error = null) {
     </div>
     <button class="send">${esc(w.send)}</button>
   </form>
-  <datalist id="customers">${cat.customers.map((c) => `<option value="${esc(c.name)}">`).join("")}</datalist>
-  <datalist id="items">${cat.items.map((i) => `<option value="${esc(i.name)}">`).join("")}</datalist>
 </main>
+<div id="sheet" class="sheet" hidden role="dialog" aria-modal="true" aria-label="${esc(w.search)}">
+  <div class="sheet-box">
+    <div class="sheet-head">
+      <input id="sheet-q" type="search" enterkeyhint="done" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="sheet-list">
+      <button type="button" id="sheet-close">${esc(w.close)}</button>
+    </div>
+    <ul id="sheet-list" role="listbox"></ul>
+  </div>
+</div>
 <template id="blank">${lineHtml(w, "N")}</template>
-<script>
-  var n = ${lines.length};
-  function addLine() {
-    var html = document.getElementById("blank").innerHTML.replace(/_N/g, "_" + n++);
-    document.getElementById("lines").insertAdjacentHTML("beforeend", html);
-    var inputs = document.querySelectorAll("#lines input[name=product]");
-    inputs[inputs.length - 1].focus();
-  }
-  function removeLine(btn) {
-    var all = document.querySelectorAll("#lines .line");
-    var line = btn.closest(".line");
-    if (all.length > 1) line.remove();
-    else line.querySelectorAll("input").forEach(function (i) { i.value = ""; });
-  }
-</script>`,
+<script type="application/json" id="lists">${lists(cat)}</script>
+${script(w, lines.length)}`,
   );
 }
 
