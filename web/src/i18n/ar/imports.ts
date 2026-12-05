@@ -272,6 +272,7 @@ export const imports: Record<string, string> = {
   "Checked automatically": "يتم التحقق منه تلقائيًا",
   "HS code": "كود HS (البند الجمركي)",
   "The customs tariff code.": "كود التعريفة الجمركية.",
+  "Several? Separate them with commas. The first is the main one.": "أكثر من رقم؟ افصل بينها بفاصلة. الأول هو الرقم الأساسي.",
   "EGS code": "كود EGS",
   "HS code {hs} isn't valid. It should be 4 to 12 digits, like 2905.22.00.": "كود HS {hs} غير صحيح. يجب أن يكون من 4 إلى 12 رقمًا، مثل 2905.22.00.",
   "Hazard class": "فئة الخطورة",

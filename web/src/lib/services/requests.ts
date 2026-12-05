@@ -2,7 +2,7 @@ import Decimal from "decimal.js";
 import type { InvoiceKind } from "@prisma/client";
 import { db, sameName } from "@/lib/db";
 import { today } from "@/lib/dates";
-import { normalizeCas } from "@/lib/chemistry";
+import { normalizeCas, splitList } from "@/lib/chemistry";
 import { UserError } from "./errors";
 import { nextNumber } from "./numbering";
 import { onOrder } from "./orders";
@@ -28,6 +28,16 @@ async function open(id: number) {
 }
 
 /**
+ * The active product carrying this CAS number, as its main one or as one of its others. When
+ * several products share it, the one whose main CAS it is wins, then the oldest.
+ */
+export async function findItemByCas(cas: string) {
+  const found = await db.item.findMany({ where: { casNumber: { contains: cas }, active: true }, orderBy: { id: "asc" } });
+  const carrying = found.filter((i) => splitList(i.casNumber).includes(cas));
+  return carrying.find((i) => splitList(i.casNumber)[0] === cas) ?? carrying[0] ?? null;
+}
+
+/**
  * A product typed in by name whose CAS number or name matches one of ours is linked to it, so it
  * is checked against stock like any other.
  */
@@ -39,7 +49,7 @@ async function resolve(line: RequestLineInput) {
   const cas = line.casNumber?.trim() ? normalizeCas(line.casNumber) : null;
   if (!name && !cas) throw new UserError("Choose a product, or type the name of one not found in our list.");
   const ours =
-    (cas ? await db.item.findFirst({ where: { casNumber: cas, active: true } }) : null) ??
+    (cas ? await findItemByCas(cas) : null) ??
     (name ? (await db.item.findMany({ where: { active: true }, select: { id: true, name: true } })).find((i) => sameName(i.name, name)) : null);
   if (ours) return { itemId: ours.id, productName: null, casNumber: null, unit: null, qty: qty.toString(), notes: line.notes ?? null };
   return { itemId: null, productName: name ?? cas, casNumber: cas, unit: line.unit?.trim() || "kg", qty: qty.toString(), notes: line.notes ?? null };
