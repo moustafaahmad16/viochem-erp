@@ -13,12 +13,12 @@ export function CreditLineForm({ action, lines }: { action: (s: FormState, fd: F
   const line = lines.find((l) => String(l.id) === lineId);
 
   return (
-    <ActionForm action={action} className="grid gap-3 sm:grid-cols-6" resetOnSuccess>
+    <ActionForm action={action} className="grid gap-3 sm:grid-cols-6" resetOnSuccess onSuccess={() => setLineId("")}>
       <Select
         label={t("Product on the invoice")}
         name="invoiceLineId"
         value={lineId}
-        onChange={(e) => setLineId(e.target.value)}
+        onChange={setLineId}
         options={lines.map((l) => ({ value: l.id, label: l.label }))}
         placeholder={t("Choose…")}
         className="sm:col-span-6"

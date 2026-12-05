@@ -1,6 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { SearchSelect } from "@/components/search-select";
+import { productOption } from "@/lib/pick";
 import { useT } from "@/i18n/client";
 
 export type PickItem = { id: number; code: string; name: string; cas: string | null; unit: string };
@@ -15,6 +17,7 @@ export function ProductRows({ items, initial }: { items: PickItem[]; initial: { 
   });
   const [next, setNext] = useState(rows.length);
   const byId = new Map(items.map((i) => [String(i.id), i]));
+  const options = useMemo(() => items.map((i) => productOption(i)), [items]);
   const set = (key: number, patch: Partial<Row>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   const input = "block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm shadow-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20";
 
@@ -35,14 +38,7 @@ export function ProductRows({ items, initial }: { items: PickItem[]; initial: { 
             return (
               <tr key={r.key}>
                 <td>
-                  <select name={`item_${i}`} value={r.itemId} onChange={(e) => set(r.key, { itemId: e.target.value })} aria-label={t("Product")} className={input}>
-                    <option value="">{t("Choose…")}</option>
-                    {items.map((it) => (
-                      <option key={it.id} value={it.id}>
-                        {it.name}{it.cas ? ` · CAS ${it.cas}` : ""} ({it.code})
-                      </option>
-                    ))}
-                  </select>
+                  <SearchSelect name={`item_${i}`} value={r.itemId} onChange={(v) => set(r.key, { itemId: v })} aria-label={t("Product")} options={options} placeholder={t("Choose…")} />
                 </td>
                 <td className="whitespace-nowrap font-mono text-xs text-slate-600">{item?.cas ?? ""}</td>
                 <td>

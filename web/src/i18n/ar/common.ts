@@ -95,4 +95,9 @@ export const common: Record<string, string> = {
   Bank: "بنك",
   Month: "الشهر",
   "All months": "كل الشهور",
+  // The search window every list opens in
+  Search: "بحث",
+  "Search…": "ابحث…",
+  "Nothing matches “{text}”.": "لا توجد نتائج لـ «{text}».",
+  "Showing the first {count}. Type to narrow the list.": "يظهر أول {count} فقط. اكتب لتضييق القائمة.",
 };

@@ -1,4 +1,5 @@
 import { Card, PageHeader, RowLink, Table } from "@/components/ui";
+import { SearchSelect } from "@/components/search-select";
 import { today } from "@/lib/dates";
 import { db } from "@/lib/db";
 import { money } from "@/lib/format";
@@ -36,11 +37,9 @@ export default async function WithholdingPage({ searchParams }: PageProps<"/repo
         <form className="flex flex-wrap items-end gap-3 text-sm">
           <label>
             <span className="mb-1 block text-slate-600">{t("Quarter")}</span>
-            <select name="quarter" defaultValue={picked.key} className="rounded-lg border border-slate-300 px-3 py-2">
-              {list.map((q) => (
-                <option key={q.key} value={q.key}>{t("Q{q} {year}", { q: q.q + 1, year: q.year })}</option>
-              ))}
-            </select>
+            <div className="w-44">
+              <SearchSelect name="quarter" defaultValue={picked.key} aria-label={t("Quarter")} options={list.map((q) => ({ value: q.key, label: t("Q{q} {year}", { q: q.q + 1, year: q.year }) }))} />
+            </div>
           </label>
           <button className="rounded-lg bg-brand-600 px-4 py-2 font-medium text-white hover:bg-brand-700">{t("Show")}</button>
           <span className="pb-2 text-slate-500">{t.date(from)} – {t.date(to)}</span>

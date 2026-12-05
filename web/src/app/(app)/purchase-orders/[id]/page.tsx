@@ -1,4 +1,5 @@
 import Decimal from "decimal.js";
+import { productOption } from "@/lib/pick";
 import { notFound } from "next/navigation";
 import { ActionForm, Field, Select, Submit, TextArea } from "@/components/forms";
 import { ButtonLink, Card, PageHeader, RowLink, Table } from "@/components/ui";
@@ -122,7 +123,7 @@ export default async function PurchaseOrderPage({ params }: PageProps<"/purchase
                   <Select
                     label={t("Product")}
                     name="itemId"
-                    options={items.map((i) => ({ value: i.id, label: `${i.name} (${i.code}) · ${t(i.unit)}` }))}
+                    options={items.map((i) => productOption(i, t(i.unit)))}
                     placeholder={t("Choose…")}
                     className="sm:col-span-6"
                     required

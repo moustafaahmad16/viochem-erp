@@ -3,8 +3,9 @@
 import Decimal from "decimal.js";
 import { useState } from "react";
 import { useT } from "@/i18n/client";
+import { SearchSelect } from "@/components/search-select";
 
-type Option = { value: string; label: string; group?: string };
+type Option = { value: string; label: string; group?: string; keywords?: string };
 type Line = { key: number; debit: string; credit: string };
 
 const parse = (v: string) => {
@@ -23,7 +24,6 @@ export function JournalLines({ accounts }: { accounts: Option[] }) {
   const debit = lines.reduce((s, l) => s.plus(parse(l.debit)), new Decimal(0));
   const credit = lines.reduce((s, l) => s.plus(parse(l.credit)), new Decimal(0));
   const diff = debit.minus(credit);
-  const groups = [...new Set(accounts.map((a) => a.group))];
   const input = "w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm";
 
   return (
@@ -42,14 +42,7 @@ export function JournalLines({ accounts }: { accounts: Option[] }) {
           {lines.map((l) => (
             <tr key={l.key}>
               <td className="py-1 pe-2">
-                <select name="account" defaultValue="" className={input} aria-label={t("Account")}>
-                  <option value="">{t("Choose")}</option>
-                  {groups.map((g) => (
-                    <optgroup key={g} label={g}>
-                      {accounts.filter((a) => a.group === g).map((a) => <option key={a.value} value={a.value}>{a.label}</option>)}
-                    </optgroup>
-                  ))}
-                </select>
+                <SearchSelect name="account" options={accounts} placeholder={t("Choose")} aria-label={t("Account")} small />
               </td>
               <td className="py-1 pe-2"><input name="debit" inputMode="decimal" value={l.debit} onChange={(e) => set(l.key, { debit: e.target.value, credit: e.target.value ? "" : l.credit })} className={`${input} text-end`} aria-label={t("Debit")} /></td>
               <td className="py-1 pe-2"><input name="credit" inputMode="decimal" value={l.credit} onChange={(e) => set(l.key, { credit: e.target.value, debit: e.target.value ? "" : l.debit })} className={`${input} text-end`} aria-label={t("Credit")} /></td>

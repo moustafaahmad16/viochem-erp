@@ -23,7 +23,7 @@ export function DocumentUpload({ action, types }: { action: (state: FormState, f
         label={t("Document type")}
         name="typeId"
         defaultValue={first}
-        onChange={(e) => setChoice(e.target.value)}
+        onChange={setChoice}
         options={[...types.map((ty) => ({ value: ty.id, label: ty.builtIn ? t(ty.name) : ty.name })), { value: "new", label: t("New type…") }]}
         className="sm:col-span-3"
       />
