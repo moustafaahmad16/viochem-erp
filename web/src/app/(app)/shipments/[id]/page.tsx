@@ -1,4 +1,5 @@
 import Decimal from "decimal.js";
+import { productOption } from "@/lib/pick";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, Field, Select, Submit, TextArea } from "@/components/forms";
@@ -395,7 +396,7 @@ export default async function ShipmentPage({ params, searchParams }: PageProps<"
               <summary className="cursor-pointer text-sm font-semibold text-brand-700">+ {t("Add a product")}</summary>
               <p className="my-3 text-xs text-slate-500">{t("Add one line per batch. If a product came in two batches, add it twice, each with its own batch number and certificate.")}</p>
               <ActionForm action={addLine.bind(null, s.id)} className="grid gap-3 sm:grid-cols-6" resetOnSuccess>
-                <Select label={t("Product")} name="itemId" options={items.map((i) => ({ value: i.id, label: `${i.name} (${i.code})` }))} className="sm:col-span-3" required placeholder={t("Choose…")} />
+                <Select label={t("Product")} name="itemId" options={items.map((i) => productOption(i))} className="sm:col-span-3" required placeholder={t("Choose…")} />
                 <Field label={t("Quantity")} name="qty" inputMode="decimal" required placeholder={t("e.g. {value}", { value: "500" })} />
                 <Field label={t("Price ({currency})", { currency: s.currency })} name="unitPrice" inputMode="decimal" required placeholder={t("Per unit, as invoiced")} className="sm:col-span-2" />
                 <Field label={t("Batch no.")} name="supplierBatchNo" placeholder={t("From the certificate")} className="sm:col-span-2" />

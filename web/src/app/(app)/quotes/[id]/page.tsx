@@ -1,4 +1,5 @@
 import Decimal from "decimal.js";
+import { productOption } from "@/lib/pick";
 import { notFound } from "next/navigation";
 import { ActionForm, Field, Select, Submit, TextArea } from "@/components/forms";
 import { Badge, ButtonLink, Card, PageHeader, RowLink, Table } from "@/components/ui";
@@ -133,7 +134,7 @@ export default async function QuotePage({ params }: PageProps<"/quotes/[id]">) {
               <div className="border-t border-slate-100 p-4">
                 <QuoteLineForm action={addLine.bind(null, q.id)} customer={q.customer.name} items={items.map((i) => {
                     const a = free.get(i.id) ?? NOTHING;
-                    return { id: i.id, label: `${i.name} (${i.code}) · ${t("{onHand} {unit} in stock · {reserved} reserved · {free} free", { onHand: qty(a.onHand), reserved: qty(a.reserved), free: qty(a.free), unit: t(i.unit) })} · ${cost(a)}`, unit: i.unit, avgCost: a.avgCost ? a.avgCost.toString() : null, hint: hints.get(i.id) };
+                    return { id: i.id, option: productOption(i, `${t("{onHand} {unit} in stock · {reserved} reserved · {free} free", { onHand: qty(a.onHand), reserved: qty(a.reserved), free: qty(a.free), unit: t(i.unit) })} · ${cost(a)}`), unit: i.unit, avgCost: a.avgCost ? a.avgCost.toString() : null, hint: hints.get(i.id) };
                   })} />
               </div>
             )}

@@ -1,13 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { ActionForm, Field, Select, Submit, type FormState } from "@/components/forms";
+import { ActionForm, Field, Select, Submit, type FormState, type PickOption } from "@/components/forms";
 import { useT } from "@/i18n/client";
 import type { PriceHint } from "@/lib/services/price-history";
 import { PricePanel } from "@/components/price-panel";
 import { MovementsButton } from "@/components/movements-button";
 
-type Option = { id: number; label: string; unit: string; avgCost: string | null; hint?: PriceHint };
+type Option = { id: number; option: PickOption; unit: string; avgCost: string | null; hint?: PriceHint };
 
 /** Add a product to an open quotation. */
 export function QuoteLineForm({ action, items, customer }: { action: (s: FormState, fd: FormData) => Promise<FormState>; items: Option[]; customer?: string }) {
@@ -17,13 +17,13 @@ export function QuoteLineForm({ action, items, customer }: { action: (s: FormSta
   const item = items.find((i) => String(i.id) === itemId);
 
   return (
-    <ActionForm action={action} className="grid gap-3 sm:grid-cols-6" resetOnSuccess>
+    <ActionForm action={action} className="grid gap-3 sm:grid-cols-6" resetOnSuccess onSuccess={() => { setItemId(""); setPrice(""); }}>
       <Select
         label={t("Product")}
         name="itemId"
         value={itemId}
-        onChange={(e) => setItemId(e.target.value)}
-        options={items.map((i) => ({ value: i.id, label: i.label }))}
+        onChange={setItemId}
+        options={items.map((i) => i.option)}
         placeholder={t("Choose…")}
         className="sm:col-span-6"
         required

@@ -95,7 +95,7 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/expense
         <div id="add" className="scroll-mt-6">
         <Card title={t("Add an expense")}>
           <ActionForm action={addExpense} resetOnSuccess>
-            <Select label={t("Category")} name="category" required placeholder={t("Choose")} options={categories.map((c) => ({ value: c.category, label: t(c.category), group: t(c.group) }))} hint={t("Your accountant can add more in the chart of accounts")} />
+            <Select label={t("Category")} name="category" required placeholder={t("Choose")} options={categories.map((c) => ({ value: c.category, label: t(c.category), group: t(c.group), keywords: `${c.category} ${c.group}` }))} hint={t("Your accountant can add more in the chart of accounts")} />
             <div className="grid grid-cols-2 gap-3">
               <Field label={t("Amount before VAT (EGP)")} name="amount" inputMode="decimal" required />
               <Field label={t("VAT (EGP)")} name="vat" inputMode="decimal" hint={t("If the bill shows VAT")} />

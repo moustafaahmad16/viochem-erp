@@ -1,4 +1,5 @@
 import { ActionForm, Field, Select, Submit } from "@/components/forms";
+import { productOption } from "@/lib/pick";
 import { ButtonLink, Card, PageHeader } from "@/components/ui";
 import { toInputDate, today } from "@/lib/dates";
 import { db } from "@/lib/db";
@@ -29,7 +30,7 @@ export default async function OpeningStockPage({ searchParams }: PageProps<"/sto
           </div>
         ) : (
           <ActionForm action={createOpeningStock} className="grid gap-4 sm:grid-cols-2">
-            <Select label={t("Product")} name="itemId" defaultValue={selected} options={items.map((i) => ({ value: i.id, label: `${i.name} (${i.code})` }))} className="sm:col-span-2" placeholder={t("Choose…")} required />
+            <Select label={t("Product")} name="itemId" defaultValue={selected} options={items.map((i) => productOption(i))} className="sm:col-span-2" placeholder={t("Choose…")} required />
             <Field label={t("Quantity")} name="qty" inputMode="decimal" required placeholder={t("e.g. {value}", { value: "500" })} />
             <Field label={t("Cost per unit (EGP)")} name="unitCostEgp" inputMode="decimal" required hint={t("What this batch really cost you, landed")} />
             <Field label={t("Batch no.")} name="supplierBatchNo" placeholder={t("From the certificate")} />

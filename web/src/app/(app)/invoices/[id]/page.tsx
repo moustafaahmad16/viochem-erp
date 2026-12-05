@@ -147,7 +147,7 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
                   customer={inv.customer.name}
                   items={items.map((i) => {
                     const a = free.get(i.id) ?? NOTHING;
-                    return { id: i.id, code: i.code, name: i.name, unit: i.unit, stock: t("{onHand} {unit} in stock · {reserved} reserved · {free} free", { onHand: qty(a.onHand), reserved: qty(a.reserved), free: qty(a.free), unit: t(i.unit) }), avgCost: a.avgCost ? a.avgCost.toString() : null, hint: hints.get(i.id) };
+                    return { id: i.id, code: i.code, name: i.name, cas: i.casNumber, unit: i.unit, stock: t("{onHand} {unit} in stock · {reserved} reserved · {free} free", { onHand: qty(a.onHand), reserved: qty(a.reserved), free: qty(a.free), unit: t(i.unit) }), avgCost: a.avgCost ? a.avgCost.toString() : null, hint: hints.get(i.id) };
                   })}
                   lots={lots.map((l) => ({
                     id: l.id,

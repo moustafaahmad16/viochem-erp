@@ -1,6 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { SearchSelect } from "@/components/search-select";
+import { productOption } from "@/lib/pick";
 import { useT } from "@/i18n/client";
 import { normalizeCas } from "@/lib/chemistry";
 import { ActionForm, Submit, type FormState } from "@/components/forms";
@@ -8,6 +10,7 @@ import { ActionForm, Submit, type FormState } from "@/components/forms";
 export type RequestItem = { id: number; code: string; name: string; cas: string | null; unit: string; free: string };
 type Row = { key: number; itemId: string; qty: string; name: string; cas: string; unit: string };
 
+const UNITS = ["kg", "L", "g", "pcs"];
 const show = (v: string) => Number(v).toLocaleString("en-US", { maximumFractionDigits: 3 });
 const blank = (key: number): Row => ({ key, itemId: "", qty: "", name: "", cas: "", unit: "kg" });
 
@@ -20,6 +23,13 @@ export function RequestRows({ items, start = 1 }: { items: RequestItem[]; start?
   const [rows, setRows] = useState<Row[]>(() => Array.from({ length: start }, (_, i) => blank(i)));
   const [next, setNext] = useState(start);
   const byId = new Map(items.map((i) => [String(i.id), i]));
+  const options = useMemo(
+    () => [
+      { value: "other", label: t("+ Not found in our list…"), always: true },
+      ...items.map((it) => productOption(it, t("{qty} {unit} free", { qty: show(it.free), unit: t(it.unit) }))),
+    ],
+    [items, t],
+  );
   const set = (key: number, patch: Partial<Row>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   const input = "block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm shadow-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20";
 
@@ -42,15 +52,7 @@ export function RequestRows({ items, start = 1 }: { items: RequestItem[]; start?
             return (
               <tr key={r.key}>
                 <td className="space-y-2">
-                  <select name={`item_${i}`} value={r.itemId} onChange={(e) => set(r.key, { itemId: e.target.value })} aria-label={t("Product")} className={input}>
-                    <option value="">{t("Choose…")}</option>
-                    <option value="other">{t("+ Not found in our list…")}</option>
-                    {items.map((it) => (
-                      <option key={it.id} value={it.id}>
-                        {it.name}{it.cas ? ` · CAS ${it.cas}` : ""} ({it.code}) · {t("{qty} {unit} free", { qty: show(it.free), unit: t(it.unit) })}
-                      </option>
-                    ))}
-                  </select>
+                  <SearchSelect name={`item_${i}`} value={r.itemId} onChange={(v) => set(r.key, { itemId: v })} aria-label={t("Product")} options={options} placeholder={t("Choose…")} />
                   {item && (
                     <p className={`text-xs ${free <= 0 ? "text-red-700" : wanted > free ? "text-amber-800" : "text-emerald-700"}`}>
                       {free <= 0
@@ -81,9 +83,9 @@ export function RequestRows({ items, start = 1 }: { items: RequestItem[]; start?
                   <div className="flex items-center gap-2">
                     <input name={`qty_${i}`} value={r.qty} onChange={(e) => set(r.key, { qty: e.target.value })} inputMode="decimal" aria-label={t("Quantity")} className={`${input} w-28 text-end`} />
                     {other ? (
-                      <select name={`unit_${i}`} value={r.unit} onChange={(e) => set(r.key, { unit: e.target.value })} aria-label={t("Unit")} className={`${input} w-20`}>
-                        {["kg", "L", "g", "pcs"].map((u) => <option key={u} value={u}>{t(u)}</option>)}
-                      </select>
+                      <div className="w-24">
+                        <SearchSelect name={`unit_${i}`} value={r.unit} onChange={(v) => set(r.key, { unit: v })} aria-label={t("Unit")} options={UNITS.map((u) => ({ value: u, label: t(u) }))} />
+                      </div>
                     ) : (
                       <span className="text-xs text-slate-500">{item ? t(item.unit) : ""}</span>
                     )}

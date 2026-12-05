@@ -15,7 +15,7 @@ export async function generateMetadata() {
 export default async function NewJournalPage() {
   await requireAdmin();
   const [options, t] = await Promise.all([journalAccountOptions(), getT()]);
-  const accounts = options.map((o) => ({ ...o, label: o.value.startsWith("L") ? codedName(t, o.label) : o.label, group: t(o.group) }));
+  const accounts = options.map((o) => ({ ...o, label: o.value.startsWith("L") ? codedName(t, o.label) : o.label, group: t(o.group), keywords: `${o.label} ${o.group}` }));
   return (
     <>
       <PageHeader title={t("New journal entry")} subtitle={t("For what no document records, like capital, loans or paying VAT to the tax authority.")} back={{ href: "/ledger/journal", label: t("Journal") }} />

@@ -5,6 +5,9 @@ import { useFormStatus } from "react-dom";
 import { useT } from "@/i18n/client";
 import { normalizeCas } from "@/lib/chemistry";
 import { buttonClass } from "./ui";
+import { SearchSelect, type SearchSelectProps } from "./search-select";
+
+export { SearchSelect, type PickOption } from "./search-select";
 
 export type FormState = { error?: string; ok?: string } | undefined;
 type Action = (state: FormState, formData: FormData) => Promise<FormState>;
@@ -149,30 +152,7 @@ export function TextArea({ label, name, hint, className = "", ...input }: FieldP
   return <Labelled label={label} hint={hint} className={className}>{(id, hintId) => <textarea id={id} name={name} rows={3} aria-describedby={hintId} className={inputClass} {...input} />}</Labelled>;
 }
 
-export function Select({ label, name, hint, className = "", options, placeholder, ...input }: FieldProps & React.SelectHTMLAttributes<HTMLSelectElement> & { options: { value: string | number; label: string; group?: string }[]; placeholder?: string }) {
-  const option = (o: { value: string | number; label: string }) => (
-    <option key={o.value} value={o.value}>
-      {o.label}
-    </option>
-  );
-  // Options that name a group are shown under it, in the order the groups first appear.
-  const groups = [...new Set(options.map((o) => o.group))];
-  return (
-    <Labelled label={label} hint={hint} className={className}>
-      {(id, hintId) => (
-        <select id={id} name={name} aria-describedby={hintId} className={inputClass} {...input}>
-          {placeholder !== undefined && <option value="">{placeholder}</option>}
-          {groups.map((g) =>
-            g ? (
-              <optgroup key={g} label={g}>
-                {options.filter((o) => o.group === g).map(option)}
-              </optgroup>
-            ) : (
-              options.filter((o) => !o.group).map(option)
-            ),
-          )}
-        </select>
-      )}
-    </Labelled>
-  );
+/** A labelled choice from a list, picked in a search window (see SearchSelect). */
+export function Select({ label, name, hint, className = "", ...props }: FieldProps & Omit<SearchSelectProps, "name" | "id" | "aria-describedby" | "className">) {
+  return <Labelled label={label} hint={hint} className={className}>{(id, hintId) => <SearchSelect id={id} name={name} aria-describedby={hintId} {...props} />}</Labelled>;
 }

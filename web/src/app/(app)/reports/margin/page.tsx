@@ -1,4 +1,5 @@
 import { ExportButtons } from "@/components/export-buttons";
+import { SearchSelect } from "@/components/search-select";
 import { Card, PageHeader, Table } from "@/components/ui";
 import { parseInputDate, toInputDate, today } from "@/lib/dates";
 import { money, pct, qty } from "@/lib/format";
@@ -49,11 +50,9 @@ export default async function MarginPage({ searchParams }: PageProps<"/reports/m
           </label>
           <label>
             <span className="mb-1 block text-slate-600">{t("Group by")}</span>
-            <select name="by" defaultValue={groupBy} className="rounded-lg border border-slate-300 px-3 py-2">
-              {GROUPS.map((g) => (
-                <option key={g.key} value={g.key}>{t(g.label)}</option>
-              ))}
-            </select>
+            <div className="w-48">
+              <SearchSelect name="by" defaultValue={groupBy} aria-label={t("Group by")} options={GROUPS.map((g) => ({ value: g.key, label: t(g.label) }))} />
+            </div>
           </label>
           <button className="rounded-lg bg-brand-600 px-4 py-2 font-medium text-white hover:bg-brand-700">{t("Show")}</button>
         </form>
