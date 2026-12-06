@@ -7,9 +7,10 @@ import { fail, text } from "@/lib/actions";
 import { getT } from "@/i18n/server";
 import { requireAdmin } from "@/lib/auth";
 import { backupNow, listBackups } from "@/lib/desktop/backup";
-import { backupDir, isDesktop, networkAddresses, networkName, readConfig, writeConfig } from "@/lib/desktop/config";
+import { backupDir, isCloud, isDesktop, networkAddresses, networkName, readConfig, writeConfig } from "@/lib/desktop/config";
 import { cloudFolders, copyOffsite, offsiteStatus } from "@/lib/desktop/offsite";
 import { UserError } from "@/lib/services/errors";
+import { CloudSettings } from "./cloud";
 
 export async function generateMetadata() {
   return { title: (await getT())("Sharing and backups") };
@@ -77,6 +78,7 @@ const size = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.ceil(bytes / 1024
 export default async function DesktopSettingsPage() {
   await requireAdmin();
   if (!isDesktop()) notFound();
+  if (isCloud()) return <CloudSettings />;
   const t = await getT();
   const config = readConfig();
   const backups = listBackups();

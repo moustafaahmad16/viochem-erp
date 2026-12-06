@@ -9,6 +9,13 @@ import path from "node:path";
  */
 export const isDesktop = () => Boolean(process.env.VIOCHEM_DATA_DIR);
 
+/**
+ * The same server run online (Railway, see cloud/README.md) instead of in the Windows app: data in a
+ * SQLite file on the server's disk, open to the internet, so it has no first-run page, the session
+ * cookie is https-only, and backups are downloaded and restored in the browser.
+ */
+export const isCloud = () => isDesktop() && Boolean(process.env.VIOCHEM_CLOUD);
+
 export type DesktopConfig = {
   /** Where daily backups go. Empty means the app's default, Documents\VIOCHEM Backups. */
   backupDir: string;

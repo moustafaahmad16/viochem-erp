@@ -52,6 +52,11 @@ The `Dockerfile` builds a production image. On start it applies database migrati
 | `SESSION_SECRET` | Random text, at least 32 characters |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | First admin user (only used when there are no users) |
 
+### Railway (the Windows app's data, online)
+
+To open VIOCHEM from anywhere without the office computer, the same server can run on Railway with
+its SQLite file on a volume. See [`cloud/README.md`](cloud/README.md).
+
 ### Vercel and Neon
 
 Import the repository in Vercel with **Root Directory** set to `web`, and add the variables above. Use Neon's connection string with connection pooling turned off. Each deploy applies migrations and creates the first admin if needed (see `vercel.json`).

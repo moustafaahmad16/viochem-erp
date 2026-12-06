@@ -6,7 +6,7 @@ import { getT } from "@/i18n/server";
 import { checkPassword, requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { backupNow } from "@/lib/desktop/backup";
-import { isDesktop } from "@/lib/desktop/config";
+import { isCloud, isDesktop } from "@/lib/desktop/config";
 import { clearAll } from "@/lib/services/clear";
 import { UserError } from "@/lib/services/errors";
 
@@ -46,7 +46,11 @@ export default async function ClearDataPage() {
           {t("Now: {items} products, {customers} customers, {suppliers} suppliers, {invoices} invoices, {shipments} shipments.", { items, customers, suppliers, invoices, shipments })}
         </p>
         <p className="mt-2 text-sm text-red-700">
-          {isDesktop() ? t("A backup is saved first, so it can be undone with Restore from backup in the File menu.") : t("This can't be undone.")}
+          {isCloud()
+            ? t("A backup is saved first, so it can be undone under Settings, Sharing and backups.")
+            : isDesktop()
+              ? t("A backup is saved first, so it can be undone with Restore from backup in the File menu.")
+              : t("This can't be undone.")}
         </p>
         <ActionForm action={clear} className="mt-4 grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end" resetOnSuccess>
           <Field label={t("Your password")} name="password" type="password" autoComplete="current-password" required dir="ltr" />

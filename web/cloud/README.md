@@ -1,0 +1,30 @@
+# VIOCHEM online (Railway)
+
+The same server as the Windows app, run on [Railway](https://railway.com) so it can be opened from
+anywhere while the office computer is off. Data is a SQLite file on a Railway volume, exactly like
+the app's `viochem.db`, so a backup from either one restores into the other.
+
+What runs it:
+
+- `railway.json` (repository root): build with `web/Dockerfile.railway`, check `/api/health`, restart always.
+- `web/Dockerfile.railway`: builds the server with the SQLite Prisma client, like `desktop/prepare.mjs`.
+- `web/cloud/start.mjs`: the start command. Uses the volume (`RAILWAY_VOLUME_MOUNT_PATH`) as the data
+  folder and refuses to start without one, puts an uploaded backup in place, keeps a session key on the
+  volume if `SESSION_SECRET` isn't set, and sets `VIOCHEM_CLOUD=1`.
+
+`VIOCHEM_CLOUD` changes only this: no first-run page (the first admin comes from `ADMIN_EMAIL` and
+`ADMIN_PASSWORD`, only while there are no users), the sign-in cookie is https-only, no Wi-Fi sharing
+or Google Drive folder, and Settings → Sharing and backups downloads and restores backups instead.
+Daily backups go to `backups/` on the volume. Turn on Railway's own volume backups too (the
+service's Backups tab). The Windows app is unchanged.
+
+## Setting it up
+
+1. Railway: New Project → Deploy from GitHub repo → `viochem-erp`. Leave Root Directory empty.
+2. Right-click the service → Attach volume, mount path `/data`.
+3. Variables: `ADMIN_EMAIL`, `ADMIN_PASSWORD` (8+ characters). `SESSION_SECRET` is optional.
+4. Settings → Networking → Generate Domain (port 3000).
+5. Sign in, then Settings → Sharing and backups → Restore from backup with the newest `.db` from the app.
+
+Not available online: the e-seal signer (it needs the USB token on the office computer) and PDF
+downloads (use Print, then Save as PDF). The online copy and the app are separate databases.
