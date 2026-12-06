@@ -105,4 +105,25 @@ export const desktop: Record<string, string> = {
   "Ask an admin to set a new one for you, under Users.": "اطلب من المسؤول تعيين كلمة مرور جديدة لك من صفحة المستخدمين.",
   "If you are the only admin: on the main computer, in the VIOCHEM app, open File, then Reset an admin's password.":
     "لو كنت المسؤول الوحيد: على الجهاز الرئيسي، افتح برنامج VIOCHEM، ثم قائمة «File»، ثم «Reset an admin's password»",
+
+  // Online (Railway)
+  "VIOCHEM runs online and keeps its data on the server": "يعمل VIOCHEM أونلاين ويحفظ بياناته على السيرفر",
+  "Open it anywhere": "افتحه من أي مكان",
+  "Any computer or phone with internet can open VIOCHEM in its browser, at:": "أي كمبيوتر أو موبايل متصل بالإنترنت يمكنه فتح VIOCHEM من المتصفح على العنوان:",
+  "Scan with the phone's camera to open VIOCHEM.": "امسح الكود بكاميرا الموبايل لفتح VIOCHEM.",
+  "Everyone signs in with their own user and sees the same data. This copy is separate from the Windows app: enter each thing in one of them only.":
+    "كل شخص يدخل بمستخدمه ويرى نفس البيانات. هذه النسخة منفصلة عن برنامج الويندوز: سجّل كل عملية في واحدة منهما فقط.",
+  "A full copy is saved on the server once a day, and before every update or restore. Download one now and then to keep a copy off the server too. Railway's own daily volume backups (in the service's Backups tab) also keep the whole disk.":
+    "تُحفظ نسخة كاملة على السيرفر مرة يوميًا، وقبل كل تحديث أو استرجاع. نزّل نسخة من وقت لآخر لتبقى لديك نسخة خارج السيرفر. كما أن النسخ اليومية من Railway (في تبويب Backups للخدمة) تحفظ القرص بالكامل.",
+  "Restore from backup": "استرجاع من نسخة احتياطية",
+  "A .db backup from the Windows app or from this page, up to 15 MB. All data here is replaced by the backup's; a copy of it as it is now is saved first.":
+    "ملف نسخة احتياطية .db من برنامج الويندوز أو من هذه الصفحة، حتى 15 ميجا. كل البيانات هنا تُستبدل ببيانات النسخة، وتُحفظ نسخة من الوضع الحالي أولًا.",
+  Restore: "استرجاع",
+  "Replace all data here with this backup?": "استبدال كل البيانات هنا بهذه النسخة؟",
+  Download: "تنزيل",
+  "Choose a backup file.": "اختر ملف النسخة الاحتياطية.",
+  "This file isn't a VIOCHEM backup. Choose a .db file from the backups folder.": "هذا الملف ليس نسخة احتياطية من VIOCHEM. اختر ملف .db من مجلد النسخ الاحتياطية.",
+  "Restoring. VIOCHEM restarts with the backup's data: wait a minute, then sign in again with a user from the backup.":
+    "جارٍ الاسترجاع. سيُعاد تشغيل VIOCHEM ببيانات النسخة: انتظر دقيقة، ثم سجّل الدخول بمستخدم من النسخة.",
+  "A backup is saved first, so it can be undone under Settings, Sharing and backups.": "تُحفظ نسخة احتياطية أولًا، ويمكن التراجع من الإعدادات، المشاركة والنسخ الاحتياطي.",
 };

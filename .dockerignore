@@ -1,0 +1,14 @@
+# For the Railway image (web/Dockerfile.railway), built from the repository root.
+.git
+.github
+**/node_modules
+**/__pycache__
+viochem
+tests
+web/.next
+web/.env*
+web/desktop
+web/tests
+web/preview
+web/*.db
+web/prisma/*.db

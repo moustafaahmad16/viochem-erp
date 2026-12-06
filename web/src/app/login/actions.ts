@@ -5,7 +5,7 @@ import type { FormState } from "@/components/forms";
 import { fail, required } from "@/lib/actions";
 import { hashPassword, signIn, signOut } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { isDesktop } from "@/lib/desktop/config";
+import { isCloud, isDesktop } from "@/lib/desktop/config";
 import { UserError } from "@/lib/services/errors";
 
 export async function login(_: FormState, fd: FormData): Promise<FormState> {
@@ -14,10 +14,10 @@ export async function login(_: FormState, fd: FormData): Promise<FormState> {
   redirect("/");
 }
 
-/** The Windows app's first start: whoever installs it becomes the first admin. Only while there are no users. */
+/** The Windows app's first start: whoever installs it becomes the first admin. Only while there are no users. Never online, where anyone could reach it first. */
 export async function setup(_: FormState, fd: FormData): Promise<FormState> {
   try {
-    if (!isDesktop() || (await db.user.count())) throw new UserError("Sign in instead. This computer already has users.");
+    if (!isDesktop() || isCloud() || (await db.user.count())) throw new UserError("Sign in instead. This computer already has users.");
     const email = required(fd, "email", "Email").toLowerCase();
     const password = required(fd, "password", "Password");
     if (password.length < 8) throw new UserError("Password must be at least 8 characters.");

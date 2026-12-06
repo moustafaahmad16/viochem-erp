@@ -32,7 +32,8 @@ export async function signIn(email: string, password: string): Promise<boolean> 
     httpOnly: true,
     sameSite: "lax",
     // The Windows app is opened over plain http on the office network, where a secure cookie would never be sent.
-    secure: process.env.NODE_ENV === "production" && !process.env.VIOCHEM_DATA_DIR,
+    // Online (VIOCHEM_CLOUD) it is always https, so the cookie is secure there.
+    secure: process.env.NODE_ENV === "production" && (!process.env.VIOCHEM_DATA_DIR || Boolean(process.env.VIOCHEM_CLOUD)),
     maxAge: WEEK,
     path: "/",
   });

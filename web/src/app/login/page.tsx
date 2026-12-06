@@ -2,7 +2,7 @@ import { ActionForm, Field, Submit } from "@/components/forms";
 import { getT } from "@/i18n/server";
 import { LangSwitch } from "@/i18n/switch";
 import { db } from "@/lib/db";
-import { isDesktop } from "@/lib/desktop/config";
+import { isCloud, isDesktop } from "@/lib/desktop/config";
 import { login, setup } from "./actions";
 
 export async function generateMetadata() {
@@ -12,7 +12,7 @@ export async function generateMetadata() {
 export default async function LoginPage() {
   const t = await getT();
   // The Windows app on its first start has nobody to sign in as, so it asks for the first admin.
-  const desktop = isDesktop();
+  const desktop = isDesktop() && !isCloud();
   const firstRun = desktop && (await db.user.count()) === 0;
   return (
     <main className="flex min-h-screen items-center justify-center bg-gradient-to-br from-brand-50 via-white to-accent-50 px-4">

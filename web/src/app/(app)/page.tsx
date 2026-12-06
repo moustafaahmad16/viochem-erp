@@ -13,7 +13,7 @@ import { chequesDue } from "@/lib/services/cheques";
 import { dailyBudget } from "@/lib/services/rankings";
 import { ExportButtons } from "@/components/export-buttons";
 import { batchName } from "@/lib/services/batches";
-import { isDesktop } from "@/lib/desktop/config";
+import { isCloud, isDesktop } from "@/lib/desktop/config";
 import { offsiteStatus } from "@/lib/desktop/offsite";
 
 export default async function Dashboard() {
@@ -28,7 +28,8 @@ export default async function Dashboard() {
   const weOwe = totalsByCurrency(suppliers.flatMap((x) => x.accounts).filter((a) => a.balance.gt(0)));
   const now = today();
   const month = t(now.toLocaleString("en-US", { month: "long", timeZone: "UTC" }));
-  const offsite = isDesktop() ? offsiteStatus() : null;
+  // Online, the backups stay on the server and Railway keeps its own copies, so there is no off-site folder to watch.
+  const offsite = isDesktop() && !isCloud() ? offsiteStatus() : null;
 
   return (
     <>

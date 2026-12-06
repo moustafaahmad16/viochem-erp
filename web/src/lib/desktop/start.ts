@@ -1,6 +1,8 @@
 import path from "node:path";
+import bcrypt from "bcryptjs";
 import { db } from "@/lib/db";
 import { backupNow, scheduleBackups } from "./backup";
+import { isCloud } from "./config";
 import { scheduleInbox } from "./inbox";
 import { migrateSqlite, pendingMigrations } from "./migrate";
 
@@ -15,6 +17,23 @@ export async function startDesktop() {
   if (pending.length && !fresh) await backupNow();
   const applied = await migrateSqlite(db, dir);
   if (applied.length) console.log(`Database updated: ${applied.join(", ")}`);
+  if (isCloud()) await firstCloudAdmin();
   scheduleBackups();
   scheduleInbox();
+}
+
+/**
+ * Online there is no first-run page (whoever opened the address first would become admin), so the
+ * first admin comes from ADMIN_EMAIL and ADMIN_PASSWORD, only while there are no users at all.
+ */
+async function firstCloudAdmin() {
+  if (await db.user.count()) return;
+  const email = process.env.ADMIN_EMAIL?.trim().toLowerCase();
+  const password = process.env.ADMIN_PASSWORD ?? "";
+  if (!email || password.length < 8) {
+    console.error("No users yet: set ADMIN_EMAIL and ADMIN_PASSWORD (8 characters or more) and redeploy to create the first admin.");
+    return;
+  }
+  await db.user.create({ data: { email, name: "Admin", role: "ADMIN", passwordHash: await bcrypt.hash(password, 10) } });
+  console.log(`Created admin user ${email}`);
 }
