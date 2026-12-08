@@ -43,7 +43,6 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
         actions={
           <>
             <ButtonLink href="/supply-gap" variant="secondary">{t("Supply gap")}</ButtonLink>
-            <ButtonLink href="/requests/new">{t("New request")}</ButtonLink>
           </>
         }
       />

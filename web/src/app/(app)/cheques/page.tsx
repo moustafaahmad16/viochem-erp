@@ -74,8 +74,8 @@ export default async function ChequesPage({ searchParams }: PageProps<"/cheques"
         }
       />
       <div className="mb-6 grid gap-4 sm:grid-cols-3">
-        <Stat label={t("Customer cheques not cleared yet")} value={`EGP ${money(sum(openReceived))}`} hint={t("{n} cheques", { n: openReceived.length })} />
-        <Stat label={t("Our cheques not cashed yet")} value={`EGP ${money(sum(openIssued))}`} hint={t("{n} cheques", { n: openIssued.length })} />
+        <Stat label={t("Customer cheques not cleared yet")} value={t.egp(money(sum(openReceived)))} hint={t("{n} cheques", { n: openReceived.length })} />
+        <Stat label={t("Our cheques not cashed yet")} value={t.egp(money(sum(openIssued)))} hint={t("{n} cheques", { n: openIssued.length })} />
         <Stat
           label={t("Due in the next 7 days")}
           value={<span className="text-lg">{t("In: EGP {amount}", { amount: money(sum(due.received)) })}<br />{t("Out: EGP {amount}", { amount: money(sum(due.issued)) })}</span>}

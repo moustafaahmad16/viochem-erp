@@ -1,5 +1,5 @@
 import { BulkPrint, SelectAllBox, SelectBox } from "@/components/bulk-print";
-import { ButtonLink, Card, PageHeader, RowLink, Table, NameLink } from "@/components/ui";
+import { Card, PageHeader, RowLink, Table, NameLink } from "@/components/ui";
 import { invoiceTotals } from "@/lib/costing";
 import { db } from "@/lib/db";
 import { MonthFilter } from "@/components/month-filter";
@@ -51,7 +51,7 @@ export default async function InvoicesPage({ searchParams }: PageProps<"/invoice
 
   return (
     <>
-      <PageHeader title={t("Sales invoices")} actions={<ButtonLink href="/invoices/new">{t("New invoice")}</ButtonLink>} />
+      <PageHeader title={t("Sales invoices")} />
       <div className="mb-3 flex flex-wrap items-center gap-1">
         {FILTERS.map((f) => (
           <a

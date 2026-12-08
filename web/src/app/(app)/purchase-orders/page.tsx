@@ -1,6 +1,6 @@
 import type { Prisma, PurchaseOrderStatus } from "@prisma/client";
 import { BulkPrint, SelectAllBox, SelectBox } from "@/components/bulk-print";
-import { ButtonLink, Card, PageHeader, RowLink, Table, NameLink } from "@/components/ui";
+import { Card, PageHeader, RowLink, Table, NameLink } from "@/components/ui";
 import { MonthFilter } from "@/components/month-filter";
 import { db } from "@/lib/db";
 import { monthRange, monthsSince } from "@/lib/dates";
@@ -46,7 +46,6 @@ export default async function PurchaseOrdersPage({ searchParams }: PageProps<"/p
       <PageHeader
         title={t("Purchase orders")}
         subtitle={t("What you've ordered from suppliers. Nothing is owed until the goods are put on a shipment.")}
-        actions={<ButtonLink href="/purchase-orders/new">{t("New purchase order")}</ButtonLink>}
       />
       <div className="mb-3 flex flex-wrap items-center gap-1">
         {FILTERS.map((f) => (

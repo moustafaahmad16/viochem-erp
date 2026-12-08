@@ -88,7 +88,7 @@ export default async function QuotePage({ params }: PageProps<"/quotes/[id]">) {
         actions={q.lines.length > 0 && <ButtonLink href={`/print/quotes/${q.id}`} variant="secondary">{t("Print")}</ButtonLink>}
       />
 
-      {step >= 0 && <Steps steps={[t("Quotation"), t("Confirmed"), t("Delivery note"), t("Invoice"), t("Paid")]} current={step} />}
+      {step >= 0 && <Steps steps={[t("Quotation"), t("Confirmed"), t("Delivery note"), t("Invoice"), t("Paid in full")]} current={step} />}
 
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">

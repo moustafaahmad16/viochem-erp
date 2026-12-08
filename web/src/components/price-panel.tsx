@@ -37,7 +37,7 @@ export function PricePanel({ hint, avgCost, price, unit, customer, batchCost }: 
             {hint.lastToCustomer.map((s) => (
               <li key={s.number} className="flex justify-between gap-2">
                 <span className="text-slate-500">{d(s.date)}</span>
-                <span className="num font-medium text-slate-900">EGP {money(s.price)}</span>
+                <span className="num font-medium text-slate-900">{t.egp(money(s.price))}</span>
               </li>
             ))}
           </ul>
@@ -56,13 +56,13 @@ export function PricePanel({ hint, avgCost, price, unit, customer, batchCost }: 
           {hint.landed && (
             <li className="flex justify-between gap-2">
               <span className="text-slate-500">{t("Landed cost / {unit}", { unit })}</span>
-              <span className="num font-medium text-slate-900">EGP {money(hint.landed)}</span>
+              <span className="num font-medium text-slate-900">{t.egp(money(hint.landed))}</span>
             </li>
           )}
           {avgCost && (
             <li className="flex justify-between gap-2">
               <span className="text-slate-500">{t("Average cost")}</span>
-              <span className="num text-slate-900">EGP {money(avgCost)}</span>
+              <span className="num text-slate-900">{t.egp(money(avgCost))}</span>
             </li>
           )}
         </ul>

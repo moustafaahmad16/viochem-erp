@@ -52,14 +52,14 @@ export default async function Dashboard() {
           <Stat
             key={p.key}
             label={t("Net profit {period}", { period: t(p.label).toLowerCase() })}
-            value={<span dir="ltr">EGP {money(p.netProfit, 0)}</span>}
+            value={<span dir="ltr">{t.egp(money(p.netProfit, 0))}</span>}
             tone={p.netProfit.lt(0) ? "warn" : p.netProfit.gt(0) ? "good" : "default"}
             hint={t("Sales {sales} · gross profit {gross}", { sales: money(p.sales, 0), gross: money(p.grossProfit, 0) })}
           />
         ))}
         <Stat
           label={t("Cash and banks")}
-          value={`EGP ${money(budget.cash.total, 0)}`}
+          value={t.egp(money(budget.cash.total, 0))}
           hint={<RowLink href="/accounts">{t("{n} accounts", { n: budget.cash.rows.length })}</RowLink>}
         />
       </div>
@@ -95,22 +95,22 @@ export default async function Dashboard() {
             ))}
             <div className="flex justify-between gap-4 border-t border-slate-200 pt-2.5 font-semibold">
               <dt>{t("Net position")}</dt>
-              <dd dir="ltr" className="num">EGP {money(budget.net, 0)}</dd>
+              <dd dir="ltr" className="num">{t.egp(money(budget.net, 0))}</dd>
             </div>
           </dl>
         </div>
       </Card>
 
       <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label={t("Sales in {month}", { month })} value={`EGP ${money(s.salesThisMonth, 0)}`} hint={t("Before VAT")} />
-        <Stat label={t("Gross margin in {month}", { month })} value={`EGP ${money(s.marginThisMonth, 0)}`} hint={s.salesThisMonth.isZero() ? t("No sales yet") : t("{pct} of sales", { pct: pct(s.marginPctThisMonth) })} tone="good" />
-        <Stat label={t("Stock value")} value={`EGP ${money(s.stockValue, 0)}`} hint={t("At landed cost")} />
+        <Stat label={t("Sales in {month}", { month })} value={t.egp(money(s.salesThisMonth, 0))} hint={t("Before VAT")} />
+        <Stat label={t("Gross margin in {month}", { month })} value={t.egp(money(s.marginThisMonth, 0))} hint={s.salesThisMonth.isZero() ? t("No sales yet") : t("{pct} of sales", { pct: pct(s.marginPctThisMonth) })} tone="good" />
+        <Stat label={t("Stock value")} value={t.egp(money(s.stockValue, 0))} hint={t("At landed cost")} />
         <Stat label={t("Batches expiring in 90 days")} value={s.expiring.length} tone={s.expiring.length ? "warn" : "default"} hint={<RowLink href="/reports/expiry">{t("See them")}</RowLink>} />
       </div>
 
       <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label={t("Customers owe you")} value={`EGP ${money(owedToUs, 0)}`} hint={<RowLink href="/receivables">{t("By customer")}</RowLink>} />
-        <Stat label={t("Overdue from customers")} value={`EGP ${money(overdueToUs, 0)}`} tone={overdueToUs.gt(0) ? "warn" : "default"} hint={t("{n} customers late", { n: customers.filter((a) => a.overdue.gt(0)).length })} />
+        <Stat label={t("Customers owe you")} value={t.egp(money(owedToUs, 0))} hint={<RowLink href="/receivables">{t("By customer")}</RowLink>} />
+        <Stat label={t("Overdue from customers")} value={t.egp(money(overdueToUs, 0))} tone={overdueToUs.gt(0) ? "warn" : "default"} hint={t("{n} customers late", { n: customers.filter((a) => a.overdue.gt(0)).length })} />
         <Stat label={t("You owe suppliers")} value={weOwe.length ? weOwe.map((w) => <div key={w.currency}>{w.currency} {money(w.balance, 0)}</div>) : t("Nothing")} hint={<RowLink href="/payables">{t("By supplier")}</RowLink>} />
         <Stat
           label={t("Overdue to suppliers")}
@@ -122,13 +122,13 @@ export default async function Dashboard() {
       <div className="mb-6 grid gap-4 sm:grid-cols-3">
         <Stat
           label={t("Cheques to collect in 7 days")}
-          value={`EGP ${money(sum(due.received), 0)}`}
+          value={t.egp(money(sum(due.received), 0))}
           tone={due.received.length ? "warn" : "default"}
           hint={<RowLink href="/cheques?tab=received">{t("{n} cheques", { n: due.received.length })}</RowLink>}
         />
         <Stat
           label={t("Cheques to pay in 7 days")}
-          value={`EGP ${money(sum(due.issued), 0)}`}
+          value={t.egp(money(sum(due.issued), 0))}
           tone={due.issued.length ? "warn" : "default"}
           hint={<RowLink href="/cheques?tab=issued">{t("{n} cheques", { n: due.issued.length })}</RowLink>}
         />

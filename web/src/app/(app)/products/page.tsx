@@ -1,5 +1,5 @@
 import { ExportButtons } from "@/components/export-buttons";
-import { Badge, ButtonLink, Card, PageHeader, RowLink, Table } from "@/components/ui";
+import { Badge, Card, PageHeader, RowLink, Table } from "@/components/ui";
 import { money, qty } from "@/lib/format";
 import { MOVEMENT_LABEL, productSort } from "@/lib/reports/definitions";
 import { productMovement, type Movement } from "@/lib/services/rankings";
@@ -34,7 +34,6 @@ export default async function ProductsPage({ searchParams }: PageProps<"/product
         actions={
           <>
             <ExportButtons report="products" query={{ q, sort: sort === "name" ? undefined : sort }} />
-            <ButtonLink href="/products/new">{t("Add product")}</ButtonLink>
           </>
         }
       />

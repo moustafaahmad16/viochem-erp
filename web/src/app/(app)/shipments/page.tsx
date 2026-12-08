@@ -1,6 +1,6 @@
 import Decimal from "decimal.js";
 import type { Prisma } from "@prisma/client";
-import { ButtonLink, Card, PageHeader, RowLink, Table, NameLink } from "@/components/ui";
+import { Card, PageHeader, RowLink, Table, NameLink } from "@/components/ui";
 import { MonthFilter } from "@/components/month-filter";
 import { addsToCost } from "@/lib/costing";
 import { db } from "@/lib/db";
@@ -36,7 +36,7 @@ export default async function ShipmentsPage({ searchParams }: PageProps<"/shipme
 
   return (
     <>
-      <PageHeader title={t("Import shipments")} subtitle={t("{n} on the way", { n: open })} actions={<ButtonLink href="/shipments/new">{t("New shipment")}</ButtonLink>} />
+      <PageHeader title={t("Import shipments")} subtitle={t("{n} on the way", { n: open })} />
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <ListSearch placeholder={t("Search by supplier, shipment or supplier invoice number")} />
         <MonthFilter months={monthsSince(first._min.orderDate)} />

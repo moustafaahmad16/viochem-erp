@@ -1,5 +1,5 @@
 import { BulkPrint, SelectAllBox, SelectBox } from "@/components/bulk-print";
-import { ButtonLink, Card, PageHeader, RowLink, Table, NameLink } from "@/components/ui";
+import { Card, PageHeader, RowLink, Table, NameLink } from "@/components/ui";
 import { invoiceTotals } from "@/lib/costing";
 import { db } from "@/lib/db";
 import { listHref, money } from "@/lib/format";
@@ -40,7 +40,7 @@ export default async function QuotesPage({ searchParams }: PageProps<"/quotes">)
 
   return (
     <>
-      <PageHeader title={t("Quotations")} actions={<ButtonLink href="/quotes/new">{t("New quotation")}</ButtonLink>} />
+      <PageHeader title={t("Quotations")} />
       <div className="mb-3 flex flex-wrap gap-1">
         {FILTERS.map((f) => (
           <a

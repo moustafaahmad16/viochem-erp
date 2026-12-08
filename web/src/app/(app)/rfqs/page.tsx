@@ -1,5 +1,5 @@
 import type { Prisma, RfqStatus } from "@prisma/client";
-import { ButtonLink, Card, PageHeader, RowLink, Table } from "@/components/ui";
+import { Card, PageHeader, RowLink, Table } from "@/components/ui";
 import { MonthFilter } from "@/components/month-filter";
 import { db } from "@/lib/db";
 import { monthRange, monthsSince } from "@/lib/dates";
@@ -51,7 +51,6 @@ export default async function RfqsPage({ searchParams }: PageProps<"/rfqs">) {
         subtitle={t("Ask several suppliers for prices on one Excel sheet, load their replies, and see who to buy each product from.")}
         actions={
           <>
-            <ButtonLink href="/rfqs/new">{t("New request")}</ButtonLink>
           </>
         }
       />

@@ -59,7 +59,7 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/expense
             <DateInput name="to" defaultValue={toInputDate(to)} compact />
           </label>
           <button className="rounded-lg bg-brand-600 px-4 py-2 font-medium text-white hover:bg-brand-700">{t("Show")}</button>
-          <span className="ms-auto text-slate-600">{t.date(from)} {t("to")} {t.date(to)}: <strong className="text-slate-900">EGP {money(total)}</strong> {t("before VAT")}</span>
+          <span className="ms-auto text-slate-600">{t.date(from)} {t("to")} {t.date(to)}: <strong className="text-slate-900">{t.egp(money(total))}</strong> {t("before VAT")}</span>
         </form>
       </Card>
       <div className="grid gap-6 lg:grid-cols-3">

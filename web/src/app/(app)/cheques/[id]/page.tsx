@@ -35,7 +35,7 @@ export default async function ChequePage({ params }: PageProps<"/cheques/[id]">)
           <>
             {received ? t("Cheque from") : t("Cheque to")}{" "}
             {c.customer && <RowLink href={`/customers/${c.customerId}`}>{c.customer.name}</RowLink>}
-            {c.supplier && <RowLink href={`/suppliers/${c.supplierId}`}>{c.supplier.name}</RowLink>} · EGP {money(c.amount)}
+            {c.supplier && <RowLink href={`/suppliers/${c.supplierId}`}>{c.supplier.name}</RowLink>} · {t.egp(money(c.amount))}
           </>
         }
         back={{ href: received ? "/cheques" : "/cheques?tab=issued", label: t("Cheques") }}

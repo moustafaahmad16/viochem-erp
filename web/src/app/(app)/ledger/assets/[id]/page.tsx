@@ -36,10 +36,10 @@ export default async function AssetPage({ params }: PageProps<"/ledger/assets/[i
         back={{ href: "/ledger/assets", label: t("Fixed assets") }}
       />
       <div className="mb-6 grid gap-4 sm:grid-cols-4">
-        <Stat label={t("Cost")} value={`EGP ${money(v.cost)}`} />
-        <Stat label={t("Depreciation to date")} value={`EGP ${money(v.depreciated)}`} />
-        <Stat label={t("Book value")} value={a.disposedOn ? t("Sold or scrapped {date}", { date: t.date(a.disposedOn) }) : `EGP ${money(v.value)}`} />
-        <Stat label={t("Each month")} value={plan.length ? `EGP ${money(plan[0].amount)}` : "–"} hint={t("{n} months, to EGP {salvage} left", { n: a.lifeMonths, salvage: money(a.salvage) })} />
+        <Stat label={t("Cost")} value={t.egp(money(v.cost))} />
+        <Stat label={t("Depreciation to date")} value={t.egp(money(v.depreciated))} />
+        <Stat label={t("Book value")} value={a.disposedOn ? t("Sold or scrapped {date}", { date: t.date(a.disposedOn) }) : t.egp(money(v.value))} />
+        <Stat label={t("Each month")} value={plan.length ? t.egp(money(plan[0].amount)) : "–"} hint={t("{n} months, to EGP {salvage} left", { n: a.lifeMonths, salvage: money(a.salvage) })} />
       </div>
       <div className="grid gap-6 lg:grid-cols-3">
         <Card title={t("Depreciation, month by month")} padded={false} className="lg:col-span-2">

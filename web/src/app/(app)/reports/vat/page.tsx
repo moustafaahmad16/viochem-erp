@@ -69,11 +69,11 @@ export default async function VatPage({ searchParams }: PageProps<"/reports/vat"
       </Card>
 
       <div className="mb-4 grid gap-4 sm:grid-cols-3">
-        <Stat label={t("VAT on sales")} value={`EGP ${money(r.outputVat)}`} hint={t("On sales of EGP {amount} before VAT", { amount: money(r.salesBase) })} />
-        <Stat label={t("VAT paid on purchases")} value={`EGP ${money(r.inputVat)}`} hint={t("Import VAT, expenses and assets")} />
+        <Stat label={t("VAT on sales")} value={t.egp(money(r.outputVat))} hint={t("On sales of EGP {amount} before VAT", { amount: money(r.salesBase) })} />
+        <Stat label={t("VAT paid on purchases")} value={t.egp(money(r.inputVat))} hint={t("Import VAT, expenses and assets")} />
         <Stat
           label={r.net.gte(0) ? t("VAT to pay for this month") : t("VAT credit for this month")}
-          value={`EGP ${money(r.net.abs())}`}
+          value={t.egp(money(r.net.abs()))}
           tone={r.net.gt(0) ? "warn" : "good"}
           hint={r.net.gte(0) ? t("Due to the tax authority with the return for {month}", { month: t.date(from).slice(3) }) : t("Carried forward against next month's VAT")}
         />

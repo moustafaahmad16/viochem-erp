@@ -63,7 +63,7 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
   const etaDone = ["SUBMITTED", "VALID"].includes(inv.etaStatus);
   const paidUp = !!bill && bill.outstanding.lte(0);
   // Draft, posted, sent to the tax authority (taxed only), paid.
-  const stepNames = taxed ? [t("Draft"), t("Posted"), t("Sent to the tax authority"), t("Paid")] : [t("Draft"), t("Posted"), t("Paid")];
+  const stepNames = taxed ? [t("Draft"), t("Posted"), t("Sent to the tax authority"), t("Paid in full")] : [t("Draft"), t("Posted"), t("Paid in full")];
   const step = isDraft ? 0 : taxed ? (!etaDone ? 1 : paidUp ? 4 : 2) : paidUp ? 3 : 1;
   const etaMissing = taxed && inv.status === "POSTED" && ["NOT_SENT", "REJECTED", "INVALID"].includes(inv.etaStatus) ? (await prepare(inv.id)).problems : [];
 

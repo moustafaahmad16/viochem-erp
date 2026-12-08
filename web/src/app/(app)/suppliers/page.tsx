@@ -80,7 +80,7 @@ export default async function SuppliersPage({ searchParams }: PageProps<"/suppli
               <td className="num">{rows.reduce((s, r) => s + r.shipments, 0)}</td>
               <td />
               <td />
-              <td className="num">EGP {money(total("balance"), 0)}</td>
+              <td className="num">{t.egp(money(total("balance"), 0))}</td>
               <td className="num">{money(total("overdue"), 0)}</td>
             </tr>
           )}

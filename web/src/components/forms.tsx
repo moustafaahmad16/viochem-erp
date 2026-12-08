@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, startTransition, useActionState, useContext, useEffect, useId, useRef, type ReactNode } from "react";
+import { createContext, startTransition, useActionState, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useFormStatus } from "react-dom";
 import { useT } from "@/i18n/client";
 import { normalizeCasList } from "@/lib/chemistry";
@@ -30,6 +30,22 @@ export function ActionForm({ action, children, className = "space-y-4", resetOnS
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state, resetOnSuccess]);
 
+  // A short "Saved" note once an action finishes without a message of its own, so nobody presses
+  // Save twice wondering whether it worked.
+  const [saved, setSaved] = useState(false);
+  const wasPending = useRef(false);
+  useEffect(() => {
+    const finished = wasPending.current && !pending;
+    wasPending.current = pending;
+    if (!finished || state?.error || state?.ok) return;
+    const show = setTimeout(() => setSaved(true), 0);
+    const hide = setTimeout(() => setSaved(false), 2500);
+    return () => {
+      clearTimeout(show);
+      clearTimeout(hide);
+    };
+  }, [pending, state]);
+
   return (
     <form
       ref={ref}
@@ -46,6 +62,11 @@ export function ActionForm({ action, children, className = "space-y-4", resetOnS
       <div className={className}>
         <PendingContext.Provider value={pending}>{children}</PendingContext.Provider>
       </div>
+      {saved && (
+        <div role="status" className="pointer-events-none fixed inset-x-0 bottom-6 z-50 mx-auto w-fit rounded-full bg-emerald-700 px-4 py-2 text-sm font-medium text-white shadow-lg">
+          ✓ {t("Saved.")}
+        </div>
+      )}
     </form>
   );
 }
