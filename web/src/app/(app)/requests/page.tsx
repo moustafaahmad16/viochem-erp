@@ -1,7 +1,10 @@
 import { ButtonLink, Card, PageHeader, RowLink, Table } from "@/components/ui";
 import { db } from "@/lib/db";
 import { getT } from "@/i18n/server";
-import type { CustomerRequestStatus } from "@prisma/client";
+import { ListSearch, Pager } from "@/components/list-tools";
+import { idsMatching, numberForms, PAGE_SIZE, pageParam, pageWindow, queryParam } from "@/lib/paging";
+import type { CustomerRequestStatus, Prisma } from "@prisma/client";
+import { listHref } from "@/lib/format";
 import { RequestStatusBadge } from "./status";
 
 export async function generateMetadata() {
@@ -17,14 +20,20 @@ const FILTERS = [
 
 export default async function RequestsPage({ searchParams }: PageProps<"/requests">) {
   const t = await getT();
-  const raw = String((await searchParams).status ?? "");
+  const params = await searchParams;
+  const raw = String(params.status ?? "");
   const status = FILTERS.some((f) => f.key === raw) ? raw : "";
-  const requests = await db.customerRequest.findMany({
-    where: status ? { status: status as CustomerRequestStatus } : {},
-    include: { customer: true, quote: true, lines: true },
-    orderBy: [{ date: "desc" }, { id: "desc" }],
-    take: 200,
-  });
+  const search = queryParam(params);
+  const page = pageParam(params);
+  const where: Prisma.CustomerRequestWhereInput = status ? { status: status as CustomerRequestStatus } : {};
+  if (search) {
+    const customers = idsMatching(await db.customer.findMany({ select: { id: true, name: true } }), search);
+    where.OR = [{ customerId: { in: customers } }, ...numberForms(search).flatMap((n) => [{ number: { contains: n } }, { quote: { number: { contains: n } } }])];
+  }
+  const [total, requests] = await Promise.all([
+    db.customerRequest.count({ where }),
+    db.customerRequest.findMany({ where, include: { customer: true, quote: true, lines: true }, orderBy: [{ date: "desc" }, { id: "desc" }], ...pageWindow(page) }),
+  ]);
 
   return (
     <>
@@ -34,7 +43,6 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
         actions={
           <>
             <ButtonLink href="/supply-gap" variant="secondary">{t("Supply gap")}</ButtonLink>
-            <ButtonLink href="/requests/new">{t("New request")}</ButtonLink>
           </>
         }
       />
@@ -42,17 +50,18 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
         {FILTERS.map((f) => (
           <a
             key={f.key}
-            href={f.key ? `/requests?status=${f.key}` : "/requests"}
+            href={listHref("/requests", { status: f.key || undefined, q: search || undefined })}
             className={`rounded-full px-3 py-1 text-sm ${status === f.key ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-200"}`}
           >
             {t(f.label)}
           </a>
         ))}
       </div>
+      <div className="mb-3"><ListSearch placeholder={t("Search by customer or request number")} /></div>
       <Card padded={false}>
         <Table
           head={<tr><th>{t("Request")}</th><th>{t("Customer")}</th><th>{t("Date")}</th><th className="num">{t("Products")}</th><th className="num">{t("Not offered")}</th><th>{t("Status")}</th><th>{t("Quotation")}</th></tr>}
-          empty={t("No customer requests here.")}
+          empty={search ? t("No customer requests match “{text}”.", { text: search }) : t("No customer requests here.")}
         >
           {requests.map((r) => {
             const missing = r.lines.filter((l) => l.gapQty && Number(l.gapQty.toString()) > 0).length;
@@ -72,6 +81,7 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
             );
           })}
         </Table>
+        <Pager total={total} page={page} size={PAGE_SIZE} />
       </Card>
     </>
   );

@@ -23,8 +23,8 @@ export default async function ReceivablesPage() {
     <>
       <PageHeader title={t("Owed to you")} subtitle={t("What each customer still has to pay, by how late it is")} actions={<ExportButtons report="receivables" />} />
       <div className="mb-6 grid gap-4 sm:grid-cols-3">
-        <Stat label={t("Customers owe you")} value={`EGP ${money(total, 0)}`} />
-        <Stat label={t("Overdue")} value={`EGP ${money(overdue, 0)}`} tone={overdue.gt(0) ? "warn" : "default"} hint={total.isZero() ? undefined : t("{pct}% of what is owed", { pct: overdue.div(total).times(100).toFixed(0) })} />
+        <Stat label={t("Customers owe you")} value={t.egp(money(total, 0))} />
+        <Stat label={t("Overdue")} value={t.egp(money(overdue, 0))} tone={overdue.gt(0) ? "warn" : "default"} hint={total.isZero() ? undefined : t("{pct}% of what is owed", { pct: overdue.div(total).times(100).toFixed(0) })} />
         <Stat label={t("Customers overdue")} value={all.filter((a) => a.overdue.gt(0)).length} />
       </div>
       <Card padded={false}>

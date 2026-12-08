@@ -20,6 +20,7 @@ export function MonthFilter({ months }: { months: { key: string; label: string }
           const next = new URLSearchParams(params);
           if (v) next.set("month", v);
           else next.delete("month");
+          next.delete("page");
           const q = next.toString();
           router.push(q ? `${pathname}?${q}` : pathname);
         }}

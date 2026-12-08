@@ -7,6 +7,9 @@ import { supplierSort } from "@/lib/reports/definitions";
 import { supplierRanking } from "@/lib/services/rankings";
 import { Share } from "@/components/share";
 import { getT } from "@/i18n/server";
+import { ListSearch, Pager } from "@/components/list-tools";
+import { listHref } from "@/lib/format";
+import { nameMatches, PAGE_SIZE, pageParam, queryParam, slicePage } from "@/lib/paging";
 import { createSupplier } from "./actions";
 import { SupplierFields } from "./fields";
 
@@ -23,8 +26,14 @@ const SORTS = [
 
 export default async function SuppliersPage({ searchParams }: PageProps<"/suppliers">) {
   const t = await getT();
-  const sort = supplierSort((await searchParams).sort);
-  const rows = await supplierRanking(sort);
+  const params = await searchParams;
+  const sort = supplierSort(params.sort);
+  const search = queryParam(params);
+  const page = pageParam(params);
+  // Each keeps its place in the whole ranking, so a search still shows where it stands.
+  const ranking = (await supplierRanking(sort)).map((r, i) => ({ ...r, rank: i + 1 }));
+  const rows = search ? ranking.filter((r) => nameMatches(r.name, search)) : ranking;
+  const shown = slicePage(rows, page);
   const total = (k: "purchases" | "balance" | "overdue") => rows.reduce((s, r) => s.plus(r[k]), new Decimal(0));
   const pill = (on: boolean) => `rounded-full px-3 py-1 text-sm ${on ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-200"}`;
   const ranked = sort !== "name";
@@ -44,8 +53,9 @@ export default async function SuppliersPage({ searchParams }: PageProps<"/suppli
       <Card padded={false} className="mb-6">
         <div className="flex flex-wrap items-center gap-1 border-b border-slate-100 p-3">
           {SORTS.map((s) => (
-            <a key={s.key} href={s.key === "purchases" ? "/suppliers" : `/suppliers?sort=${s.key}`} className={pill(sort === s.key)}>{t(s.label)}</a>
+            <a key={s.key} href={listHref("/suppliers", { sort: s.key === "purchases" ? undefined : s.key, q: search || undefined })} className={pill(sort === s.key)}>{t(s.label)}</a>
           ))}
+          <div className="ms-2 w-full sm:w-auto"><ListSearch placeholder={t("Search suppliers by name")} /></div>
           <span className="ms-auto text-xs text-slate-500">{t("Purchases over the last 12 months, balances today")}</span>
         </div>
         <Table
@@ -61,7 +71,7 @@ export default async function SuppliersPage({ searchParams }: PageProps<"/suppli
               <th className="num">{t("Overdue (EGP)")}</th>
             </tr>
           }
-          empty={t("No suppliers yet.")}
+          empty={search ? t("No suppliers match “{text}”.", { text: search }) : t("No suppliers yet.")}
           footer={rows.length > 0 && (
             <tr>
               {ranked && <td />}
@@ -70,14 +80,14 @@ export default async function SuppliersPage({ searchParams }: PageProps<"/suppli
               <td className="num">{rows.reduce((s, r) => s + r.shipments, 0)}</td>
               <td />
               <td />
-              <td className="num">EGP {money(total("balance"), 0)}</td>
+              <td className="num">{t.egp(money(total("balance"), 0))}</td>
               <td className="num">{money(total("overdue"), 0)}</td>
             </tr>
           )}
         >
-          {rows.map((r, i) => (
+          {shown.map((r) => (
             <tr key={r.id}>
-              {ranked && <td className="num text-slate-500">{i + 1}</td>}
+              {ranked && <td className="num text-slate-500">{r.rank}</td>}
               <td>
                 <RowLink href={`/suppliers/${r.id}`}>{r.name}</RowLink>
                 {r.country && <div className="text-xs text-slate-500">{r.country}</div>}
@@ -104,6 +114,7 @@ export default async function SuppliersPage({ searchParams }: PageProps<"/suppli
             </tr>
           ))}
         </Table>
+        <Pager total={rows.length} page={page} size={PAGE_SIZE} />
         <p className="border-t border-slate-100 px-4 py-3 text-xs text-slate-500">
           {t("Purchases are in EGP at each shipment's rate. Owed and overdue totals use the latest shipment rate. On time counts shipments that arrived by their ETA.")}
         </p>

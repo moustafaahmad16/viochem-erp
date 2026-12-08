@@ -1,11 +1,14 @@
 import { BulkPrint, SelectAllBox, SelectBox } from "@/components/bulk-print";
-import { ButtonLink, Card, PageHeader, RowLink, Table, NameLink } from "@/components/ui";
+import { Card, PageHeader, RowLink, Table, NameLink } from "@/components/ui";
 import { invoiceTotals } from "@/lib/costing";
 import { db } from "@/lib/db";
 import { MonthFilter } from "@/components/month-filter";
 import { monthRange, monthsSince } from "@/lib/dates";
 import { listHref, money } from "@/lib/format";
 import { getT } from "@/i18n/server";
+import { ListSearch, Pager } from "@/components/list-tools";
+import { idsMatching, numberForms, PAGE_SIZE, pageParam, pageWindow, queryParam } from "@/lib/paging";
+import type { Prisma } from "@prisma/client";
 import { EtaBadge, InvoiceKindBadge, InvoiceNumber, InvoiceStatusBadge } from "./status";
 
 export async function generateMetadata() {
@@ -32,22 +35,28 @@ export default async function InvoicesPage({ searchParams }: PageProps<"/invoice
   const kind = params.kind === "TAXED" || params.kind === "NON_TAXED" ? params.kind : "";
   const month = String(params.month ?? "");
   const range = monthRange(month);
-  const first = await db.invoice.aggregate({ _min: { date: true } });
-  const invoices = await db.invoice.findMany({
-    where: { ...(status ? { status: status as "DRAFT" | "POSTED" | "CANCELLED" } : {}), ...(kind ? { kind } : {}), ...(range ? { date: range } : {}) },
-    include: { customer: true, lines: true },
-    orderBy: [{ date: "desc" }, { id: "desc" }],
-    take: 200,
-  });
+  const q = queryParam(params);
+  const page = pageParam(params);
+  const where: Prisma.InvoiceWhereInput = { ...(status ? { status: status as "DRAFT" | "POSTED" | "CANCELLED" } : {}), ...(kind ? { kind } : {}), ...(range ? { date: range } : {}) };
+  if (q) {
+    // The customer's name, the invoice number or the delivery note number it was made from.
+    const customers = idsMatching(await db.customer.findMany({ select: { id: true, name: true } }), q);
+    where.OR = [{ customerId: { in: customers } }, ...numberForms(q).flatMap((n) => [{ number: { contains: n } }, { deliveryNoteNo: { contains: n } }])];
+  }
+  const [first, total, invoices] = await Promise.all([
+    db.invoice.aggregate({ _min: { date: true } }),
+    db.invoice.count({ where }),
+    db.invoice.findMany({ where, include: { customer: true, lines: true }, orderBy: [{ date: "desc" }, { id: "desc" }], ...pageWindow(page) }),
+  ]);
 
   return (
     <>
-      <PageHeader title={t("Sales invoices")} actions={<ButtonLink href="/invoices/new">{t("New invoice")}</ButtonLink>} />
+      <PageHeader title={t("Sales invoices")} />
       <div className="mb-3 flex flex-wrap items-center gap-1">
         {FILTERS.map((f) => (
           <a
             key={f.key}
-            href={listHref("/invoices", { status: f.key, kind: kind || undefined, month: range ? month : undefined })}
+            href={listHref("/invoices", { status: f.key, kind: kind || undefined, month: range ? month : undefined, q: q || undefined })}
             className={`rounded-full px-3 py-1 text-sm ${status === f.key ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-200"}`}
           >
             {t(f.label)}
@@ -57,7 +66,7 @@ export default async function InvoicesPage({ searchParams }: PageProps<"/invoice
         {KINDS.map((k) => (
           <a
             key={k.key}
-            href={listHref("/invoices", { status: status || undefined, kind: k.key || undefined, month: range ? month : undefined })}
+            href={listHref("/invoices", { status: status || undefined, kind: k.key || undefined, month: range ? month : undefined, q: q || undefined })}
             className={`rounded-full px-3 py-1 text-sm ${kind === k.key ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-200"}`}
           >
             {t(k.label)}
@@ -65,11 +74,12 @@ export default async function InvoicesPage({ searchParams }: PageProps<"/invoice
         ))}
         <div className="ms-auto"><MonthFilter months={monthsSince(first._min.date)} /></div>
       </div>
+      <div className="mb-3"><ListSearch placeholder={t("Search by customer, invoice or delivery note number")} /></div>
       <BulkPrint kind="invoices">
       <Card padded={false}>
         <Table
           head={<tr><th className="w-8"><SelectAllBox ids={invoices.filter((i) => i.status !== "DRAFT").map((i) => i.id)} /></th><th>{t("Invoice")}</th><th>{t("Customer")}</th><th>{t("Type")}</th><th>{t("Date")}</th><th>{t("Delivery note no.")}</th><th>{t("Status")}</th><th>{t("E-invoice")}</th><th className="num">{t("Total (EGP)")}</th></tr>}
-          empty={t("No invoices here.")}
+          empty={q ? t("No invoices match “{text}”.", { text: q }) : t("No invoices here.")}
         >
           {invoices.map((i) => (
             <tr key={i.id} className="hover:bg-slate-50">
@@ -85,6 +95,7 @@ export default async function InvoicesPage({ searchParams }: PageProps<"/invoice
             </tr>
           ))}
         </Table>
+        <Pager total={total} page={page} size={PAGE_SIZE} />
       </Card>
       </BulkPrint>
     </>

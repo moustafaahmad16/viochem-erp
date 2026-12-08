@@ -1,4 +1,5 @@
 import Decimal from "decimal.js";
+import { DateInput } from "@/components/date-input";
 import Link from "next/link";
 import { ExportButtons } from "@/components/export-buttons";
 import { Card, PageHeader, Table } from "@/components/ui";
@@ -50,22 +51,27 @@ export default async function ProfitPage({ searchParams }: PageProps<"/reports/p
     { label: "Last year", from: new Date(Date.UTC(y - 1, 0, 1)), to: new Date(Date.UTC(y - 1, 11, 31)) },
   ];
 
-  const row = (label: string, get: (p: typeof total) => Decimal, { strong = false, indent = false } = {}) => (
+  // Four months at a time, each block with the period's total, so the page never scrolls sideways.
+  const blocks: number[][] = [];
+  for (let i = 0; i < cols.length; i += 4) blocks.push(cols.slice(i, i + 4).map((_, j) => i + j));
+  if (!blocks.length) blocks.push([]);
+
+  const row = (block: number[], label: string, get: (p: typeof total) => Decimal, { strong = false, indent = false } = {}) => (
     <tr key={label} className={strong ? "bg-brand-50/60" : ""}>
-      <td className={`whitespace-nowrap ${strong ? "font-semibold text-brand-900" : ""} ${indent ? "ps-8 text-slate-600" : ""}`}>{t(label)}</td>
-      {cols.map((c, i) => <Amount key={i} v={get(c)} strong={strong} />)}
+      <td className={`${strong ? "font-semibold text-brand-900" : ""} ${indent ? "ps-8 text-slate-600" : ""}`}>{t(label)}</td>
+      {block.map((i) => <Amount key={i} v={get(cols[i])} strong={strong} />)}
       <Amount v={get(total)} strong />
     </tr>
   );
 
   /** A section's accounts, then its total. A single-account section shows just the total under the section's name. */
-  const section = (label: string, part: Part, cost = false) => {
+  const section = (block: number[], label: string, part: Part, cost = false) => {
     const sign = (v: Decimal) => (cost ? v.neg() : v);
     const lines = total[part].lines;
-    if (lines.length <= 1) return row(label, (p) => sign(p[part].total));
+    if (lines.length <= 1) return row(block, label, (p) => sign(p[part].total));
     return [
-      ...lines.map((l) => row(`${l.account.code} ${t(l.account.name)}`, (p) => sign(lineOf(p, part, l.account.code)), { indent: true })),
-      row(label, (p) => sign(p[part].total)),
+      ...lines.map((l) => row(block, `${l.account.code} ${t(l.account.name)}`, (p) => sign(lineOf(p, part, l.account.code)), { indent: true })),
+      row(block, label, (p) => sign(p[part].total)),
     ];
   };
 
@@ -76,11 +82,11 @@ export default async function ProfitPage({ searchParams }: PageProps<"/reports/p
         <form className="flex flex-wrap items-end gap-3 text-sm">
           <label>
             <span className="mb-1 block text-slate-600">{t("From")}</span>
-            <input type="date" name="from" defaultValue={toInputDate(from)} className="rounded-lg border border-slate-300 px-3 py-2" />
+            <DateInput name="from" defaultValue={toInputDate(from)} compact />
           </label>
           <label>
             <span className="mb-1 block text-slate-600">{t("To")}</span>
-            <input type="date" name="to" defaultValue={toInputDate(to)} className="rounded-lg border border-slate-300 px-3 py-2" />
+            <DateInput name="to" defaultValue={toInputDate(to)} compact />
           </label>
           <button className="rounded-lg bg-brand-600 px-4 py-2 font-medium text-white hover:bg-brand-700">{t("Show")}</button>
           <span className="ms-auto flex gap-3">
@@ -90,25 +96,29 @@ export default async function ProfitPage({ searchParams }: PageProps<"/reports/p
           </span>
         </form>
       </Card>
-      <Card padded={false}>
-        <Table head={<tr><th /> {cols.map((_, i) => <th key={i} className="num">{t.date(periods[i].from).slice(3)}</th>)}<th className="num">{t("Total")}</th></tr>}>
-          {section("Sales (before VAT)", "revenue")}
-          {section("Cost of sales", "costOfSales", true)}
-          {row("Gross profit", (p) => p.grossProfit, { strong: true })}
-          {section("Selling and distribution expenses", "selling", true)}
-          {section("General and administrative expenses", "admin", true)}
-          {total.otherIncome.lines.length > 0 && section("Other income", "otherIncome")}
-          {row("Operating profit", (p) => p.operatingProfit, { strong: true })}
-          {section("Finance costs", "finance", true)}
-          {row("Profit before tax", (p) => p.profitBeforeTax, { strong: true })}
-          {total.incomeTax.lines.length > 0 && [section("Income tax", "incomeTax", true), row("Profit after tax", (p) => p.netProfit, { strong: true })]}
-          <tr>
-            <td className="text-slate-500">{t("Net margin")}</td>
-            {cols.map((c, i) => <td key={i} className="num text-slate-500">{pct(c.netMargin)}</td>)}
-            <td className="num text-slate-500">{pct(total.netMargin)}</td>
-          </tr>
-        </Table>
-      </Card>
+      <div className="space-y-4">
+        {blocks.map((block) => (
+          <Card key={block[0] ?? "total"} padded={false}>
+            <Table head={<tr><th /> {block.map((i) => <th key={i} className="num">{t.date(periods[i].from).slice(3)}</th>)}<th className="num">{t("Total")}</th></tr>}>
+              {section(block, "Sales (before VAT)", "revenue")}
+              {section(block, "Cost of sales", "costOfSales", true)}
+              {row(block, "Gross profit", (p) => p.grossProfit, { strong: true })}
+              {section(block, "Selling and distribution expenses", "selling", true)}
+              {section(block, "General and administrative expenses", "admin", true)}
+              {total.otherIncome.lines.length > 0 && section(block, "Other income", "otherIncome")}
+              {row(block, "Operating profit", (p) => p.operatingProfit, { strong: true })}
+              {section(block, "Finance costs", "finance", true)}
+              {row(block, "Profit before tax", (p) => p.profitBeforeTax, { strong: true })}
+              {total.incomeTax.lines.length > 0 && [section(block, "Income tax", "incomeTax", true), row(block, "Profit after tax", (p) => p.netProfit, { strong: true })]}
+              <tr>
+                <td className="text-slate-500">{t("Net margin")}</td>
+                {block.map((i) => <td key={i} className="num text-slate-500">{pct(cols[i].netMargin)}</td>)}
+                <td className="num text-slate-500">{pct(total.netMargin)}</td>
+              </tr>
+            </Table>
+          </Card>
+        ))}
+      </div>
       <p className="mt-3 text-xs text-slate-500">
         {t("Freight, duty and clearance are inside the cost of goods, counted when the goods are sold. Exchange differences on foreign payments are in finance costs, and a negative amount there is a gain.")}
       </p>

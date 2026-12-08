@@ -22,7 +22,7 @@ export default async function StockPage() {
     <>
       <PageHeader
         title={t("Stock on hand")}
-        subtitle={<>{t("Valued at landed cost:")} <span className="font-semibold text-slate-800">EGP {money(total)}</span></>}
+        subtitle={<>{t("Valued at landed cost:")} <span className="font-semibold text-slate-800">{t.egp(money(total))}</span></>}
         actions={
           <>
             {low.length > 0 && <ButtonLink href="/reports/low-stock" variant="secondary">{t("{n} running low", { n: low.length })}</ButtonLink>}

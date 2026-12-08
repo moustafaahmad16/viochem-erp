@@ -1,8 +1,11 @@
 import { BulkPrint, SelectAllBox, SelectBox } from "@/components/bulk-print";
 import { Card, NameLink, PageHeader, RowLink, Table } from "@/components/ui";
 import { db } from "@/lib/db";
-import { qty } from "@/lib/format";
+import { listHref, qty } from "@/lib/format";
+import type { Prisma } from "@prisma/client";
 import { getT } from "@/i18n/server";
+import { ListSearch, Pager } from "@/components/list-tools";
+import { idsMatching, numberForms, PAGE_SIZE, pageParam, pageWindow, queryParam } from "@/lib/paging";
 import { InvoiceNumber } from "../invoices/status";
 import { DeliveryNoteStatusBadge } from "./status";
 
@@ -19,14 +22,29 @@ const FILTERS = [
 
 export default async function DeliveryNotesPage({ searchParams }: PageProps<"/delivery-notes">) {
   const t = await getT();
-  const raw = String((await searchParams).status ?? "");
+  const params = await searchParams;
+  const raw = String(params.status ?? "");
   const status = FILTERS.some((f) => f.key === raw) ? raw : "";
-  const notes = await db.deliveryNote.findMany({
-    where: status ? { status: status as "OPEN" | "INVOICED" | "CANCELLED" } : {},
-    include: { customer: true, quote: true, invoice: true, lines: { include: { item: true } } },
-    orderBy: [{ date: "desc" }, { id: "desc" }],
-    take: 200,
-  });
+  const search = queryParam(params);
+  const page = pageParam(params);
+  const where: Prisma.DeliveryNoteWhereInput = status ? { status: status as "OPEN" | "INVOICED" | "CANCELLED" } : {};
+  if (search) {
+    // The customer, the delivery note's number, or the quotation or invoice it belongs to.
+    const customers = idsMatching(await db.customer.findMany({ select: { id: true, name: true } }), search);
+    where.OR = [
+      { customerId: { in: customers } },
+      ...numberForms(search).flatMap((n) => [{ number: { contains: n } }, { quote: { number: { contains: n } } }, { invoice: { number: { contains: n } } }]),
+    ];
+  }
+  const [total, notes] = await Promise.all([
+    db.deliveryNote.count({ where }),
+    db.deliveryNote.findMany({
+      where,
+      include: { customer: true, quote: true, invoice: true, lines: { include: { item: true } } },
+      orderBy: [{ date: "desc" }, { id: "desc" }],
+      ...pageWindow(page),
+    }),
+  ]);
 
   return (
     <>
@@ -35,18 +53,19 @@ export default async function DeliveryNotesPage({ searchParams }: PageProps<"/de
         {FILTERS.map((f) => (
           <a
             key={f.key}
-            href={f.key ? `/delivery-notes?status=${f.key}` : "/delivery-notes"}
+            href={listHref("/delivery-notes", { status: f.key || undefined, q: search || undefined })}
             className={`rounded-full px-3 py-1 text-sm ${status === f.key ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-200"}`}
           >
             {t(f.label)}
           </a>
         ))}
       </div>
+      <div className="mb-3"><ListSearch placeholder={t("Search by customer, delivery note, quotation or invoice number")} /></div>
       <BulkPrint kind="delivery-notes">
       <Card padded={false}>
         <Table
           head={<tr><th className="w-8"><SelectAllBox ids={notes.map((n) => n.id)} /></th><th>{t("Delivery note")}</th><th>{t("Customer")}</th><th>{t("Date")}</th><th>{t("Products")}</th><th>{t("Quotation")}</th><th>{t("Status")}</th><th>{t("Invoice")}</th></tr>}
-          empty={t("No delivery notes here.")}
+          empty={search ? t("No delivery notes match “{text}”.", { text: search }) : t("No delivery notes here.")}
         >
           {notes.map((n) => (
             <tr key={n.id} className="hover:bg-slate-50">
@@ -61,6 +80,7 @@ export default async function DeliveryNotesPage({ searchParams }: PageProps<"/de
             </tr>
           ))}
         </Table>
+        <Pager total={total} page={page} size={PAGE_SIZE} />
       </Card>
       </BulkPrint>
     </>

@@ -18,9 +18,11 @@ export type T = ((text: string, vars?: Vars) => string) & {
   date: (d: Date | null | undefined) => string;
   /** A message built in English with values in it, like an error from the server. */
   message: (text: string) => string;
+  /** An amount in pounds: "EGP 1,250.00" in English, "1,250.00 ج.م" in Arabic. */
+  egp: (amount: string) => string;
 };
 
-const MONTHS: Record<Lang, string[]> = {
+export const MONTHS: Record<Lang, string[]> = {
   en: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
   ar: ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"],
 };
@@ -57,6 +59,7 @@ export function translator(lang: Lang): T {
   t.lang = lang;
   t.dir = lang === "ar" ? "rtl" : "ltr";
   t.date = (d) => (d ? `${String(d.getUTCDate()).padStart(2, "0")} ${MONTHS[lang][d.getUTCMonth()]} ${d.getUTCFullYear()}` : "");
+  t.egp = (amount) => (lang === "ar" ? `${amount} ج.م` : `EGP ${amount}`);
   t.message = (text) => {
     if (lang !== "ar") return text;
     if (ar[text]) return ar[text];

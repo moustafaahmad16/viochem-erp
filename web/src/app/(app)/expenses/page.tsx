@@ -1,7 +1,10 @@
 import Decimal from "decimal.js";
+import { DateInput } from "@/components/date-input";
 import { ActionForm, Field, Select, Submit } from "@/components/forms";
 import { Card, PageHeader, Table } from "@/components/ui";
 import { getT } from "@/i18n/server";
+import { Pager } from "@/components/list-tools";
+import { PAGE_SIZE, pageParam, slicePage } from "@/lib/paging";
 import { currentUser } from "@/lib/auth";
 import { parseInputDate, toInputDate, today } from "@/lib/dates";
 import { db } from "@/lib/db";
@@ -49,14 +52,14 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/expense
         <form className="flex flex-wrap items-end gap-3 text-sm">
           <label>
             <span className="mb-1 block text-slate-600">{t("From")}</span>
-            <input type="date" name="from" defaultValue={toInputDate(from)} className="rounded-lg border border-slate-300 px-3 py-2" />
+            <DateInput name="from" defaultValue={toInputDate(from)} compact />
           </label>
           <label>
             <span className="mb-1 block text-slate-600">{t("To")}</span>
-            <input type="date" name="to" defaultValue={toInputDate(to)} className="rounded-lg border border-slate-300 px-3 py-2" />
+            <DateInput name="to" defaultValue={toInputDate(to)} compact />
           </label>
           <button className="rounded-lg bg-brand-600 px-4 py-2 font-medium text-white hover:bg-brand-700">{t("Show")}</button>
-          <span className="ms-auto text-slate-600">{t.date(from)} {t("to")} {t.date(to)}: <strong className="text-slate-900">EGP {money(total)}</strong> {t("before VAT")}</span>
+          <span className="ms-auto text-slate-600">{t.date(from)} {t("to")} {t.date(to)}: <strong className="text-slate-900">{t.egp(money(total))}</strong> {t("before VAT")}</span>
         </form>
       </Card>
       <div className="grid gap-6 lg:grid-cols-3">
@@ -70,7 +73,7 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/expense
           </Card>
           <Card title={t("Each expense")} padded={false}>
             <Table head={<tr><th>{t("Date")}</th><th>{t("Expense")}</th><th>{t("Paid from")}</th><th className="num">{t("Amount")}</th><th className="num">{t("VAT")}</th><th /></tr>} empty={t("No expenses in these dates.")} footer={vat.gt(0) && <tr><td colSpan={4}>{t("VAT you can reclaim")}</td><td className="num">{money(vat)}</td><td /></tr>}>
-              {expenses.map((e) => (
+              {slicePage(expenses, pageParam(sp)).map((e) => (
                 <tr key={e.id}>
                   <td>{t.date(e.date)}</td>
                   <td>
@@ -90,6 +93,7 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/expense
                 </tr>
               ))}
             </Table>
+            <Pager total={expenses.length} page={pageParam(sp)} size={PAGE_SIZE} />
           </Card>
         </div>
         <div id="add" className="scroll-mt-6">

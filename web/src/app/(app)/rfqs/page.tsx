@@ -1,10 +1,12 @@
-import type { RfqStatus } from "@prisma/client";
-import { ButtonLink, Card, PageHeader, RowLink, Table } from "@/components/ui";
+import type { Prisma, RfqStatus } from "@prisma/client";
+import { Card, PageHeader, RowLink, Table } from "@/components/ui";
 import { MonthFilter } from "@/components/month-filter";
 import { db } from "@/lib/db";
 import { monthRange, monthsSince } from "@/lib/dates";
 import { listHref } from "@/lib/format";
 import { getT } from "@/i18n/server";
+import { ListSearch, Pager } from "@/components/list-tools";
+import { idsMatching, numberForms, PAGE_SIZE, pageParam, pageWindow, queryParam } from "@/lib/paging";
 import { RfqStatusBadge } from "./status";
 
 export async function generateMetadata() {
@@ -24,14 +26,23 @@ export default async function RfqsPage({ searchParams }: PageProps<"/rfqs">) {
   const status = String(params.status ?? "");
   const month = String(params.month ?? "");
   const range = monthRange(month);
-  const where = { ...(status === "all" ? {} : { status: (status === "ORDERED" || status === "CANCELLED" ? status : "OPEN") as RfqStatus }), ...(range ? { date: range } : {}) };
-  const first = await db.rfq.aggregate({ _min: { date: true } });
-  const rfqs = await db.rfq.findMany({
-    where,
-    include: { lines: { include: { item: true } }, suppliers: true },
-    orderBy: [{ date: "desc" }, { id: "desc" }],
-    take: 200,
-  });
+  const search = queryParam(params);
+  const page = pageParam(params);
+  const where: Prisma.RfqWhereInput = { ...(status === "all" ? {} : { status: (status === "ORDERED" || status === "CANCELLED" ? status : "OPEN") as RfqStatus }), ...(range ? { date: range } : {}) };
+  if (search) {
+    // A supplier it was sent to, a product on it, or its number.
+    const [suppliers, items] = await Promise.all([db.supplier.findMany({ select: { id: true, name: true } }), db.item.findMany({ select: { id: true, name: true } })]);
+    where.OR = [
+      { suppliers: { some: { supplierId: { in: idsMatching(suppliers, search) } } } },
+      { lines: { some: { itemId: { in: idsMatching(items, search) } } } },
+      ...numberForms(search).map((n) => ({ number: { contains: n } })),
+    ];
+  }
+  const [first, total, rfqs] = await Promise.all([
+    db.rfq.aggregate({ _min: { date: true } }),
+    db.rfq.count({ where }),
+    db.rfq.findMany({ where, include: { lines: { include: { item: true } }, suppliers: true }, orderBy: [{ date: "desc" }, { id: "desc" }], ...pageWindow(page) }),
+  ]);
 
   return (
     <>
@@ -40,22 +51,22 @@ export default async function RfqsPage({ searchParams }: PageProps<"/rfqs">) {
         subtitle={t("Ask several suppliers for prices on one Excel sheet, load their replies, and see who to buy each product from.")}
         actions={
           <>
-            <ButtonLink href="/rfqs/new">{t("New request")}</ButtonLink>
           </>
         }
       />
       <div className="mb-3 flex flex-wrap items-center gap-1">
         {FILTERS.map((f) => (
-          <a key={f.key} href={listHref("/rfqs", { status: f.key, month: range ? month : undefined })} className={`rounded-full px-3 py-1 text-sm ${status === f.key ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-200"}`}>
+          <a key={f.key} href={listHref("/rfqs", { status: f.key, month: range ? month : undefined, q: search || undefined })} className={`rounded-full px-3 py-1 text-sm ${status === f.key ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-200"}`}>
             {t(f.label)}
           </a>
         ))}
         <div className="ms-auto"><MonthFilter months={monthsSince(first._min.date)} /></div>
       </div>
+      <div className="mb-3"><ListSearch placeholder={t("Search by supplier, product or request number")} /></div>
       <Card padded={false}>
         <Table
           head={<tr><th>{t("Request")}</th><th>{t("Products")}</th><th>{t("Date")}</th><th>{t("Reply by")}</th><th>{t("Needed by")}</th><th className="num">{t("Replies")}</th><th>{t("Status")}</th></tr>}
-          empty={t("No requests here.")}
+          empty={search ? t("No requests match “{text}”.", { text: search }) : t("No requests here.")}
         >
           {rfqs.map((r) => {
             const names = r.lines.map((l) => l.item.name);
@@ -72,6 +83,7 @@ export default async function RfqsPage({ searchParams }: PageProps<"/rfqs">) {
             );
           })}
         </Table>
+        <Pager total={total} page={page} size={PAGE_SIZE} />
       </Card>
     </>
   );

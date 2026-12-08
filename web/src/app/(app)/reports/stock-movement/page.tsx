@@ -37,16 +37,13 @@ export default async function StockMovementPage({ searchParams }: PageProps<"/re
       <Card padded={false}>
         <Table
           head={
-            <>
-              <tr>
-                <th rowSpan={2}>{t("Product")}</th>
-                {BUCKETS.map((b) => <th key={b.key} colSpan={2} className="text-center">{t(b.label)}</th>)}
-              </tr>
-              <tr>{BUCKETS.map((b) => [<th key={`${b.key}q`} className="num">{t("Qty")}</th>, <th key={`${b.key}v`} className="num">{t("Value")}</th>])}</tr>
-            </>
+            <tr>
+              <th>{t("Product")}</th>
+              {BUCKETS.map((b) => <th key={b.key} className="num">{t(b.label)}</th>)}
+            </tr>
           }
           empty={t("No stock moved in these dates.")}
-          footer={rows.length > 0 && <tr><td>{t("Total")}</td>{BUCKETS.map((b) => [<td key={`${b.key}q`} />, <td key={`${b.key}v`} className="num">{money(total[b.key].value)}</td>])}</tr>}
+          footer={rows.length > 0 && <tr><td>{t("Total")}</td>{BUCKETS.map((b) => <td key={b.key} className="num">{money(total[b.key].value)}</td>)}</tr>}
         >
           {rows.map((r) => (
             <tr key={r.itemId}>
@@ -54,10 +51,13 @@ export default async function StockMovementPage({ searchParams }: PageProps<"/re
                 <RowLink href={`/products/${r.itemId}`}>{r.name}</RowLink>
                 <div className="text-xs text-slate-500">{r.code} · {r.unit}</div>
               </td>
-              {BUCKETS.map((b) => [
-                <td key={`${b.key}q`} className="num">{r[b.key].qty.isZero() ? "" : qty(r[b.key].qty)}</td>,
-                <td key={`${b.key}v`} className={`num ${b.key === "closing" ? "font-medium" : ""}`}>{r[b.key].value.isZero() ? "" : money(r[b.key].value)}</td>,
-              ])}
+              {/* The value at cost, with the quantity under it: one column per movement, so the table fits the page. */}
+              {BUCKETS.map((b) => (
+                <td key={b.key} className={`num ${b.key === "closing" ? "font-medium" : ""}`}>
+                  {!r[b.key].value.isZero() && money(r[b.key].value)}
+                  {!r[b.key].qty.isZero() && <div className="text-xs font-normal text-slate-500">{qty(r[b.key].qty)} {t(r.unit)}</div>}
+                </td>
+              ))}
             </tr>
           ))}
         </Table>

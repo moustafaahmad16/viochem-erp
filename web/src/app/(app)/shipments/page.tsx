@@ -1,10 +1,13 @@
 import Decimal from "decimal.js";
-import { ButtonLink, Card, PageHeader, RowLink, Table, NameLink } from "@/components/ui";
+import type { Prisma } from "@prisma/client";
+import { Card, PageHeader, RowLink, Table, NameLink } from "@/components/ui";
 import { MonthFilter } from "@/components/month-filter";
 import { addsToCost } from "@/lib/costing";
 import { db } from "@/lib/db";
 import { monthRange, monthsSince } from "@/lib/dates";
 import { getT } from "@/i18n/server";
+import { ListSearch, Pager } from "@/components/list-tools";
+import { idsMatching, numberForms, PAGE_SIZE, pageParam, pageWindow, queryParam } from "@/lib/paging";
 import { money } from "@/lib/format";
 import { StatusBadge } from "./status";
 
@@ -13,24 +16,35 @@ export async function generateMetadata() {
 }
 
 export default async function ShipmentsPage({ searchParams }: PageProps<"/shipments">) {
-  const range = monthRange(String((await searchParams).month ?? ""));
-  const first = await db.shipment.aggregate({ _min: { orderDate: true } });
-  const shipments = await db.shipment.findMany({
-    where: range ? { orderDate: range } : {},
-    include: { supplier: true, lines: true, charges: true },
-    orderBy: [{ orderDate: "desc" }, { id: "desc" }],
-  });
+  const params = await searchParams;
+  const range = monthRange(String(params.month ?? ""));
+  const search = queryParam(params);
+  const page = pageParam(params);
+  const where: Prisma.ShipmentWhereInput = range ? { orderDate: range } : {};
+  if (search) {
+    // The supplier, the shipment's number or the supplier's invoice number.
+    const suppliers = idsMatching(await db.supplier.findMany({ select: { id: true, name: true } }), search);
+    where.OR = [{ supplierId: { in: suppliers } }, ...numberForms(search).flatMap((n) => [{ ref: { contains: n } }, { supplierInvoiceNo: { contains: n } }])];
+  }
+  const [first, total, shipments] = await Promise.all([
+    db.shipment.aggregate({ _min: { orderDate: true } }),
+    db.shipment.count({ where }),
+    db.shipment.findMany({ where, include: { supplier: true, lines: true, charges: true }, orderBy: [{ orderDate: "desc" }, { id: "desc" }], ...pageWindow(page) }),
+  ]);
   const t = await getT();
   const open = await db.shipment.count({ where: { status: { not: "RECEIVED" } } });
 
   return (
     <>
-      <PageHeader title={t("Import shipments")} subtitle={t("{n} on the way", { n: open })} actions={<ButtonLink href="/shipments/new">{t("New shipment")}</ButtonLink>} />
-      <div className="mb-3 flex justify-end"><MonthFilter months={monthsSince(first._min.orderDate)} /></div>
+      <PageHeader title={t("Import shipments")} subtitle={t("{n} on the way", { n: open })} />
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <ListSearch placeholder={t("Search by supplier, shipment or supplier invoice number")} />
+        <MonthFilter months={monthsSince(first._min.orderDate)} />
+      </div>
       <Card padded={false}>
         <Table
           head={<tr><th>{t("Shipment")}</th><th>{t("Supplier")}</th><th>{t("Ordered")}</th><th>{t("Expected")}</th><th>{t("Status")}</th><th className="num">{t("Landed cost (EGP)")}</th></tr>}
-          empty={t("No shipments yet. Create one when you place an order with a supplier.")}
+          empty={search ? t("No shipments match “{text}”.", { text: search }) : t("No shipments yet. Create one when you place an order with a supplier.")}
         >
           {shipments.map((s) => {
             const goods = s.lines.reduce((sum, l) => sum.plus(new Decimal(l.qty.toString()).times(l.unitPrice.toString())), new Decimal(0)).times(s.fxRate.toString());
@@ -54,6 +68,7 @@ export default async function ShipmentsPage({ searchParams }: PageProps<"/shipme
             );
           })}
         </Table>
+        <Pager total={total} page={page} size={PAGE_SIZE} />
       </Card>
     </>
   );

@@ -131,19 +131,19 @@ export default async function ShipmentPage({ params, searchParams }: PageProps<"
       <div className="mb-5 flex flex-col items-stretch gap-2 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:flex-row sm:items-center">
         <div className="flex-1">
           <div className="text-xs text-slate-500">{t("Goods")}</div>
-          <div className="num text-start text-lg font-semibold">EGP {money(goodsEgp)}</div>
+          <div className="num text-start text-lg font-semibold">{t.egp(money(goodsEgp))}</div>
           <div className="num text-start text-xs text-slate-500">{s.currency} {money(goodsForeign)} × {s.fxRate.toString()}</div>
         </div>
         <div aria-hidden className="text-center text-2xl text-slate-300">+</div>
         <div className="flex-1">
           <div className="text-xs text-slate-500">{t("Costs on top")}</div>
-          <div className="num text-start text-lg font-semibold">EGP {money(charges)}</div>
+          <div className="num text-start text-lg font-semibold">{t.egp(money(charges))}</div>
           <div className="text-xs text-slate-500">{estimated.isZero() ? t("Freight, customs and the rest") : t("Includes EGP {amount} estimated", { amount: money(estimated) })}</div>
         </div>
         <div aria-hidden className="text-center text-2xl text-slate-300">=</div>
         <div className="flex-1 rounded-lg bg-brand-50 p-3">
           <div className="text-xs text-brand-700">{t("Total cost")}</div>
-          <div className="num text-start text-xl font-bold text-brand-900">EGP {money(goodsEgp.plus(charges))}</div>
+          <div className="num text-start text-xl font-bold text-brand-900">{t.egp(money(goodsEgp.plus(charges)))}</div>
           <div className="text-xs text-brand-700">{t("Everything this shipment cost, in EGP")}</div>
         </div>
       </div>
@@ -334,9 +334,9 @@ export default async function ShipmentPage({ params, searchParams }: PageProps<"
                   <li key={l.id} className="px-5 py-3">
                     <div className="flex items-baseline justify-between gap-3">
                       <span className="font-medium">{l.item.name}{l.supplierBatchNo && <span className="ms-1.5 text-xs font-normal text-slate-500">{t("Batch {no}", { no: l.supplierBatchNo })}</span>}</span>
-                      <span className="num whitespace-nowrap text-base font-semibold text-brand-900">EGP {money(perUnit)} <span className="text-xs font-normal text-slate-500">/ {t(l.item.unit)}</span></span>
+                      <span className="num whitespace-nowrap text-base font-semibold text-brand-900">{t.egp(money(perUnit))} <span className="text-xs font-normal text-slate-500">/ {t(l.item.unit)}</span></span>
                     </div>
-                    <div className="num mt-0.5 text-start text-xs text-slate-500">
+                    <div className="num mt-0.5 whitespace-normal text-start text-xs text-slate-500">
                       {qty(l.qty)} {t(l.item.unit)} · {t("goods")} {money(goods)} + {t("costs")} {money(share)} = {money(goods.plus(share))}
                     </div>
                   </li>
@@ -518,7 +518,7 @@ export default async function ShipmentPage({ params, searchParams }: PageProps<"
                 <Detail label={t("Still owed ({currency})", { currency: s.currency })}>{bill.outstanding.gt(0) ? money(bill.outstanding) : t("Paid in full")}</Detail>
                 {supplierPayments.length > 0 && (
                   <Detail label={t("Exchange difference")}>
-                    {fxDifference.isZero() ? t("None") : <span className={fxDifference.gt(0) ? "text-red-700" : "text-emerald-700"}>EGP {money(fxDifference.abs())} {fxDifference.gt(0) ? t("loss") : t("gain")}</span>}
+                    {fxDifference.isZero() ? t("None") : <span className={fxDifference.gt(0) ? "text-red-700" : "text-emerald-700"}>{t.egp(money(fxDifference.abs()))} {fxDifference.gt(0) ? t("loss") : t("gain")}</span>}
                   </Detail>
                 )}
               </dl>

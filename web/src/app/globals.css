@@ -33,3 +33,70 @@ input, select, textarea {
     white-space: nowrap;
   }
 }
+
+/*
+ * List tables on a phone: each row is a card and each value has its column title beside it.
+ * The titles are copied onto the cells by CardLabels. A cell whose column has no title (the tick
+ * box) shows on its own.
+ */
+@media (max-width: 1023px) {
+  table[data-cards] thead {
+    display: none;
+  }
+  table[data-cards],
+  table[data-cards] > tbody,
+  table[data-cards] > tfoot,
+  table[data-cards] > tbody > tr,
+  table[data-cards] > tfoot > tr {
+    display: block;
+  }
+  table[data-cards] > tbody > tr,
+  table[data-cards] > tfoot > tr {
+    padding: 10px 16px;
+  }
+  table[data-cards] > tbody > tr > td,
+  table[data-cards] > tfoot > tr > td {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 3px 0 !important;
+    text-align: end;
+    white-space: normal;
+  }
+  table[data-cards] > tbody > tr > td::before,
+  table[data-cards] > tfoot > tr > td::before {
+    content: attr(data-label);
+    flex: none;
+    max-width: 45%;
+    text-align: start;
+    font-size: 12px;
+    font-weight: 400;
+    color: #64748b;
+  }
+  table[data-cards] > tbody > tr > td:empty,
+  table[data-cards] > tfoot > tr > td:empty {
+    display: none;
+  }
+  /* The first cell names the row (the document number or the name): larger, on its own. */
+  table[data-cards] > tbody > tr > td[data-first] {
+    font-size: 15px;
+  }
+}
+
+/* How far down the page's own sticky bar reaches: the phone's top bar, or the tabs on wide screens.
+   Table headings stick just below it. */
+:root {
+  --sticky-top: 57px;
+}
+@media (min-width: 1024px) {
+  :root {
+    --sticky-top: 47px;
+  }
+}
+
+/* A column of a grid may shrink with the screen, so a long word or a wide form can't push the page
+   sideways. */
+.grid > * {
+  min-width: 0;
+}

@@ -1,10 +1,12 @@
 import { ExportButtons } from "@/components/export-buttons";
-import { Badge, ButtonLink, Card, PageHeader, RowLink, Table } from "@/components/ui";
+import { Badge, Card, PageHeader, RowLink, Table } from "@/components/ui";
 import { money, qty } from "@/lib/format";
 import { MOVEMENT_LABEL, productSort } from "@/lib/reports/definitions";
 import { productMovement, type Movement } from "@/lib/services/rankings";
 import { Share } from "@/components/share";
 import { getT } from "@/i18n/server";
+import { ListSearch, Pager } from "@/components/list-tools";
+import { PAGE_SIZE, pageParam, slicePage } from "@/lib/paging";
 
 export async function generateMetadata() {
   return { title: (await getT())("Products") };
@@ -32,16 +34,12 @@ export default async function ProductsPage({ searchParams }: PageProps<"/product
         actions={
           <>
             <ExportButtons report="products" query={{ q, sort: sort === "name" ? undefined : sort }} />
-            <ButtonLink href="/products/new">{t("Add product")}</ButtonLink>
           </>
         }
       />
       <Card padded={false}>
         <div className="flex flex-wrap items-center gap-3 border-b border-slate-100 p-3">
-          <form>
-            {sort !== "name" && <input type="hidden" name="sort" value={sort} />}
-            <input name="q" defaultValue={q} placeholder={t("Search by name, code or CAS number")} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm sm:w-80" />
-          </form>
+          <ListSearch placeholder={t("Search by name, code or CAS number")} />
           <div className="flex gap-1">
             <a href={link("name")} className={pill(sort === "name")}>{t("A to Z")}</a>
             <a href={link("movement")} className={pill(sort === "movement")}>{t("By movement")}</a>
@@ -66,7 +64,7 @@ export default async function ProductsPage({ searchParams }: PageProps<"/product
           }
           empty={q ? t("No products match.") : t("No products yet. Add your first product to get started.")}
         >
-          {items.map((i) => (
+          {slicePage(items, pageParam(sp)).map((i) => (
             <tr key={i.itemId} className="hover:bg-slate-50">
               {sort === "movement" && <td className="num text-slate-500">{i.rank ?? ""}</td>}
               <td>
@@ -90,6 +88,7 @@ export default async function ProductsPage({ searchParams }: PageProps<"/product
             </tr>
           ))}
         </Table>
+        <Pager total={items.length} page={pageParam(sp)} size={PAGE_SIZE} />
         <p className="border-t border-slate-100 px-4 py-3 text-xs text-slate-500">
           {t("Fast moving products make the first 80% of sales over the last 12 months, medium the next 15%, slow the rest. Not moving: nothing sold in the last six months.")}
         </p>

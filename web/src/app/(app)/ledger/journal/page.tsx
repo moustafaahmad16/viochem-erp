@@ -2,6 +2,8 @@ import Link from "next/link";
 import { ButtonLink, Card, PageHeader } from "@/components/ui";
 import { currentUser } from "@/lib/auth";
 import { getT } from "@/i18n/server";
+import { Pager } from "@/components/list-tools";
+import { PAGE_SIZE, pageParam, slicePage } from "@/lib/paging";
 import { today } from "@/lib/dates";
 import { money } from "@/lib/format";
 import { generalLedger } from "@/lib/services/gl";
@@ -41,7 +43,7 @@ export default async function JournalPage({ searchParams }: PageProps<"/ledger/j
       </Card>
       <div className="space-y-3">
         {!entries.length && <Card><p className="text-sm text-slate-500">{t("No entries in these dates.")}</p></Card>}
-        {entries.map((e, i) => (
+        {slicePage(entries, pageParam(sp)).map((e, i) => (
           <Card key={`${e.ref}-${i}`} padded={false}>
             <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-slate-100 px-5 py-2.5 text-sm">
               <div>
@@ -71,6 +73,7 @@ export default async function JournalPage({ searchParams }: PageProps<"/ledger/j
             </table>
           </Card>
         ))}
+        {entries.length > PAGE_SIZE && <Card padded={false}><Pager total={entries.length} page={pageParam(sp)} size={PAGE_SIZE} /></Card>}
       </div>
     </>
   );

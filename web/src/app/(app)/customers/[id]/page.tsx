@@ -45,11 +45,11 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
       />
       <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label={t("Balance")} value={<Balance value={acc.balance} currency="EGP" />} />
-        <Stat label={t("Overdue")} value={`EGP ${money(acc.overdue)}`} tone={acc.overdue.gt(0) ? "warn" : "default"} />
+        <Stat label={t("Overdue")} value={t.egp(money(acc.overdue))} tone={acc.overdue.gt(0) ? "warn" : "default"} />
         <Stat label={t("Payment terms")} value={t("{n} days", { n: c.paymentTermsDays })} />
         <Stat
           label={t("Credit limit")}
-          value={c.creditLimit ? `EGP ${money(c.creditLimit)}` : t("No limit")}
+          value={c.creditLimit ? t.egp(money(c.creditLimit)) : t("No limit")}
           hint={c.creditLimit ? (acc.balance.gt(c.creditLimit.toString()) ? t("Over the limit") : t("EGP {amount} still available", { amount: money(new Decimal(c.creditLimit.toString()).minus(acc.balance)) })) : undefined}
           tone={c.creditLimit && acc.balance.gt(c.creditLimit.toString()) ? "warn" : "default"}
         />

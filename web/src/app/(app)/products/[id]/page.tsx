@@ -121,7 +121,7 @@ async function Analysis({ itemId, unit, t }: { itemId: number; unit: string; t: 
         />
         <Stat
           label={t("Average cost / {unit}", { unit })}
-          value={avgCost ? `EGP ${money(avgCost)}` : "—"}
+          value={avgCost ? t.egp(money(avgCost)) : "—"}
           hint={a.lastPurchase ? t("Last bought {date} at EGP {cost}", { date: t.date(a.lastPurchase.date), cost: money(a.lastPurchase.landedCost) }) : t("Weighted average of everything bought")}
         />
         <Stat
@@ -130,7 +130,7 @@ async function Analysis({ itemId, unit, t }: { itemId: number; unit: string; t: 
           hint={a.monthlyRate.gt(0) ? t("Selling about {qty} a month", { qty: `${qty(a.monthlyRate.toDecimalPlaces(1))} ${unit}` }) : t("Nothing sold in the last 6 months")}
           tone={a.coverMonths && a.coverMonths.lt(2) ? "warn" : "default"}
         />
-        <Stat label={t("Sales, last 12 months")} value={`EGP ${money(a.sales.revenue, 0)}`} hint={t("{qty} sold", { qty: `${qty(a.sales.qty)} ${unit}` })} />
+        <Stat label={t("Sales, last 12 months")} value={t.egp(money(a.sales.revenue, 0))} hint={t("{qty} sold", { qty: `${qty(a.sales.qty)} ${unit}` })} />
         <Stat
           label={t("Gross margin")}
           value={a.sales.revenue.isZero() ? "—" : pct(a.sales.marginPct)}
@@ -139,7 +139,7 @@ async function Analysis({ itemId, unit, t }: { itemId: number; unit: string; t: 
         />
         <Stat
           label={t("Average selling price")}
-          value={a.sales.qty.isZero() ? "—" : `EGP ${money(a.sales.avgPrice)}`}
+          value={a.sales.qty.isZero() ? "—" : t.egp(money(a.sales.avgPrice))}
           hint={a.lastSale ? t("Last sold {date}", { date: t.date(a.lastSale) }) : t("Not sold in the last 12 months")}
         />
       </div>
@@ -186,7 +186,7 @@ async function Analysis({ itemId, unit, t }: { itemId: number; unit: string; t: 
               <td>{p.supplier && <RowLink href={`/suppliers/${p.supplier.id}`}>{p.supplier.name}</RowLink>}</td>
               <td className="num">{qty(p.qty)}</td>
               <td className="num whitespace-nowrap">{p.currency} {money(p.unitPrice)}</td>
-              <td className="num">EGP {money(p.landedCost)}</td>
+              <td className="num">{t.egp(money(p.landedCost))}</td>
               <td className="num">{p.change === null || p.change.isZero() ? "" : <span dir="ltr" className={p.change.gt(0) ? "text-red-700" : "text-emerald-700"}>{p.change.gt(0) ? "+" : ""}{pct(p.change)}</span>}</td>
             </tr>
           ))}

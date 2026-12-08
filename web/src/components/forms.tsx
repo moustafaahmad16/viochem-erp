@@ -6,6 +6,7 @@ import { useT } from "@/i18n/client";
 import { normalizeCasList } from "@/lib/chemistry";
 import { buttonClass } from "./ui";
 import { SearchSelect, type SearchSelectProps } from "./search-select";
+import { DateInput } from "./date-input";
 
 export { SearchSelect, type PickOption } from "./search-select";
 
@@ -29,6 +30,22 @@ export function ActionForm({ action, children, className = "space-y-4", resetOnS
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state, resetOnSuccess]);
 
+  // A short "Saved" note once an action finishes without a message of its own, so nobody presses
+  // Save twice wondering whether it worked.
+  const [saved, setSaved] = useState(false);
+  const wasPending = useRef(false);
+  useEffect(() => {
+    const finished = wasPending.current && !pending;
+    wasPending.current = pending;
+    if (!finished || state?.error || state?.ok) return;
+    const show = setTimeout(() => setSaved(true), 0);
+    const hide = setTimeout(() => setSaved(false), 2500);
+    return () => {
+      clearTimeout(show);
+      clearTimeout(hide);
+    };
+  }, [pending, state]);
+
   return (
     <form
       ref={ref}
@@ -45,6 +62,11 @@ export function ActionForm({ action, children, className = "space-y-4", resetOnS
       <div className={className}>
         <PendingContext.Provider value={pending}>{children}</PendingContext.Provider>
       </div>
+      {saved && (
+        <div role="status" className="pointer-events-none fixed inset-x-0 bottom-6 z-50 mx-auto w-fit rounded-full bg-emerald-700 px-4 py-2 text-sm font-medium text-white shadow-lg">
+          ✓ {t("Saved.")}
+        </div>
+      )}
     </form>
   );
 }
@@ -119,31 +141,12 @@ export function CasField({ onBlur, ...props }: FieldProps & React.InputHTMLAttri
 
 /**
  * Browsers show date boxes in the computer's own order (often month first), which is how dates got
- * mixed up before. So the chosen date is always repeated underneath as "20 Aug 2026".
+ * mixed up before. So dates are shown and typed as "20 Aug 2026" in a box of our own (DateInput).
  */
-function DateField({ label, name, hint, className = "", defaultValue, onChange, ...input }: FieldProps & React.InputHTMLAttributes<HTMLInputElement>) {
-  const [value, setValue] = useState(String(defaultValue ?? ""));
-  const t = useT();
-  const shown = value ? t.date(new Date(`${value}T00:00:00Z`)) : "";
+function DateField({ label, name, hint, className = "", defaultValue, required, disabled }: FieldProps & React.InputHTMLAttributes<HTMLInputElement>) {
   return (
     <Labelled label={label} hint={hint} className={className}>
-      {(id, hintId) => (
-        <>
-          <input
-            id={id}
-            name={name}
-            aria-describedby={hintId}
-            className={inputClass}
-            defaultValue={defaultValue}
-            onChange={(e) => {
-              setValue(e.target.value);
-              onChange?.(e);
-            }}
-            {...input}
-          />
-          <p className="mt-1 h-4 text-xs font-medium text-brand-700">{shown}</p>
-        </>
-      )}
+      {(id, hintId) => <DateInput id={id} name={name} aria-describedby={hintId} defaultValue={defaultValue ? String(defaultValue) : ""} required={required} disabled={disabled} quick />}
     </Labelled>
   );
 }

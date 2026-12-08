@@ -189,7 +189,7 @@ export default async function RfqPage({ params }: PageProps<"/rfqs/[id]">) {
                   </td>
                   <td className="num whitespace-nowrap">{pick && `${pick.currency} ${money(pick.unitPrice)}`}</td>
                   <td className="num whitespace-nowrap">
-                    {pick?.landedUnit && <>EGP {money(pick.landedUnit)}</>}
+                    {pick?.landedUnit && <>{t.egp(money(pick.landedUnit))}</>}
                     {pick?.vsLast && <div className={`text-xs ${pick.vsLast.gt(0) ? "text-red-700" : "text-emerald-700"}`}>{pick.vsLast.gt(0) ? t("{pct} more than last time", { pct: pct(pick.vsLast) }) : t("{pct} less than last time", { pct: pct(pick.vsLast.neg()) })}</div>}
                   </td>
                   <td className="num">{pick?.spend && money(pick.spend, 0)}</td>
