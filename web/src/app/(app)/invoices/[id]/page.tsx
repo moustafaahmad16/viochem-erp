@@ -1,4 +1,5 @@
 import Decimal from "decimal.js";
+import { NextStep, Steps } from "@/components/steps";
 import { notFound } from "next/navigation";
 import { ActionForm, Field, Select, Submit, TextArea } from "@/components/forms";
 import { Badge, ButtonLink, Card, PageHeader, RowLink, Table } from "@/components/ui";
@@ -59,6 +60,11 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
   const credited = bill ? (await db.creditNote.findMany({ where: { invoiceId: inv.id, status: "POSTED" }, include: { lines: true } })).reduce((s, n) => s.plus(creditTotals(n).due), new Decimal(0)) : new Decimal(0);
   const [credit, user] = await Promise.all([isDraft ? creditCheck(inv.customerId, totals.due) : null, currentUser()]);
   const isAdmin = user?.role === "ADMIN";
+  const etaDone = ["SUBMITTED", "VALID"].includes(inv.etaStatus);
+  const paidUp = !!bill && bill.outstanding.lte(0);
+  // Draft, posted, sent to the tax authority (taxed only), paid.
+  const stepNames = taxed ? [t("Draft"), t("Posted"), t("Sent to the tax authority"), t("Paid")] : [t("Draft"), t("Posted"), t("Paid")];
+  const step = isDraft ? 0 : taxed ? (!etaDone ? 1 : paidUp ? 4 : 2) : paidUp ? 3 : 1;
   const etaMissing = taxed && inv.status === "POSTED" && ["NOT_SENT", "REJECTED", "INVALID"].includes(inv.etaStatus) ? (await prepare(inv.id)).problems : [];
 
   return (
@@ -69,6 +75,8 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
         back={{ href: "/invoices", label: t("Invoices") }}
         actions={!isDraft && <ButtonLink href={`/print/invoices/${inv.id}`} variant="secondary">{t("Print")}</ButtonLink>}
       />
+
+      {inv.status !== "CANCELLED" && <Steps steps={stepNames} current={step} />}
 
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
@@ -164,7 +172,7 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
         <div className="space-y-6">
           {isDraft ? (
             <>
-              <Card title={t("Post invoice")}>
+              <NextStep title={t("Next: post the invoice")}>
                 <ActionForm action={postInvoice.bind(null, inv.id)}>
                   <p className="text-sm text-slate-600">{t("Posting takes the stock out of the batches and fixes the invoice. You can cancel it later if needed.")}</p>
                   {short.length > 0 && (
@@ -190,7 +198,7 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
                   )}
                   <Submit confirm={isDraftNumber(inv.number) ? t("Post this invoice for EGP {amount}? It gets the next {kind} number.", { amount: money(totals.total), kind: taxed ? t("taxed") : t("non-taxed") }) : t("Post {number} for EGP {amount}?", { number: inv.number, amount: money(totals.total) })}>{t("Post invoice")}</Submit>
                 </ActionForm>
-              </Card>
+              </NextStep>
               <Card title={t("Details")}>
                 <ActionForm action={updateInvoice.bind(null, inv.id)}>
                   <Select label={t("Customer")} name="customerId" defaultValue={inv.customerId} options={customers.map((c) => ({ value: c.id, label: c.name }))} />
@@ -218,7 +226,35 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
             </>
           ) : (
             <>
-              {taxed && (inv.status === "POSTED" || inv.etaUuid) && (
+              {taxed && inv.status === "POSTED" && !etaDone && (
+                <NextStep title={<span className="flex items-center justify-between gap-2">{t("Next: send it to the tax authority")} <EtaBadge status={inv.etaStatus} /></span>}>
+                  <div className="space-y-3 text-sm">
+                    {inv.etaUuid && inv.etaLongId && (
+                      <p>
+                        <a href={shareUrl(inv.etaUuid, inv.etaLongId)} target="_blank" rel="noreferrer" className="font-medium text-brand-700 hover:underline">{t("Open on the ETA portal")}</a>
+                        <span className="block text-xs text-slate-500">{t("Sent {when}", { when: inv.etaSentAt?.toLocaleString(t.lang === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { timeZone: "Africa/Cairo", dateStyle: "medium", timeStyle: "short" }) ?? "" })}</span>
+                      </p>
+                    )}
+                    {inv.etaError && <p className="whitespace-pre-line rounded-lg bg-red-50 p-3 text-red-800">{t.message(inv.etaError)}</p>}
+                    {etaMissing.length > 0 && (
+                      <details className="rounded-lg bg-amber-50 p-3 text-amber-900">
+                        <summary className="cursor-pointer font-medium">{t("Not ready to send: {n} things to fill in first", { n: etaMissing.length })}</summary>
+                        <ul className="mt-2 list-disc ps-5">{etaMissing.map((m) => <li key={m}>{t.message(m)}</li>)}</ul>
+                        {isAdmin && <a href="/settings/eta" className="mt-2 inline-block font-medium text-brand-700 hover:underline">{t("Open e-invoice settings")}</a>}
+                      </details>
+                    )}
+                    {inv.status === "POSTED" && etaMissing.length === 0 && ["NOT_SENT", "REJECTED", "INVALID"].includes(inv.etaStatus) && (
+                      <EtaSend kind="invoice" id={inv.id} number={inv.number} again={inv.etaStatus !== "NOT_SENT"} mode={signingMode((await etaSettings()).documentVersion)} />
+                    )}
+                    {inv.etaUuid && ["SUBMITTED", "VALID", "INVALID"].includes(inv.etaStatus) && (
+                      <ActionForm action={checkEta.bind(null, inv.id)}>
+                        <Submit variant="secondary">{t("Check status")}</Submit>
+                      </ActionForm>
+                    )}
+                  </div>
+                </NextStep>
+              )}
+              {taxed && (etaDone || (inv.status !== "POSTED" && inv.etaUuid)) && (
                 <Card title={t("E-invoice (tax authority)")} actions={<EtaBadge status={inv.etaStatus} />}>
                   <div className="space-y-3 text-sm">
                     {inv.etaUuid && inv.etaLongId && (
@@ -229,10 +265,11 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
                     )}
                     {inv.etaError && <p className="whitespace-pre-line rounded-lg bg-red-50 p-3 text-red-800">{t.message(inv.etaError)}</p>}
                     {etaMissing.length > 0 && (
-                      <div className="rounded-lg bg-amber-50 p-3 text-amber-900">
-                        <p className="font-medium">{t("Before sending:")}</p>
-                        <ul className="mt-1 list-disc ps-5">{etaMissing.map((m) => <li key={m}>{t.message(m)}</li>)}</ul>
-                      </div>
+                      <details className="rounded-lg bg-amber-50 p-3 text-amber-900">
+                        <summary className="cursor-pointer font-medium">{t("Not ready to send: {n} things to fill in first", { n: etaMissing.length })}</summary>
+                        <ul className="mt-2 list-disc ps-5">{etaMissing.map((m) => <li key={m}>{t.message(m)}</li>)}</ul>
+                        {isAdmin && <a href="/settings/eta" className="mt-2 inline-block font-medium text-brand-700 hover:underline">{t("Open e-invoice settings")}</a>}
+                      </details>
                     )}
                     {inv.status === "POSTED" && etaMissing.length === 0 && ["NOT_SENT", "REJECTED", "INVALID"].includes(inv.etaStatus) && (
                       <EtaSend kind="invoice" id={inv.id} number={inv.number} again={inv.etaStatus !== "NOT_SENT"} mode={signingMode((await etaSettings()).documentVersion)} />
@@ -245,15 +282,27 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
                   </div>
                 </Card>
               )}
-              {bill && (
-                <Card title={t("Payment")} actions={bill.outstanding.gt(0) && <RowLink href={`/customers/${inv.customerId}`}>{t("Receive")}</RowLink>}>
+              {bill && (taxed ? etaDone : true) && bill.outstanding.gt(0) ? (
+                <NextStep title={t("Next: receive the payment")}>
                   <dl className="space-y-2 text-sm">
                     <div className="flex justify-between"><dt className="text-slate-500">{t("Due")}</dt><dd className={late > 0 ? "font-medium text-amber-700" : ""}>{t.date(bill.dueDate)}{late > 0 && ` · ${t("{n} days late", { n: late })}`}</dd></div>
                     {credited.gt(0) && <div className="flex justify-between"><dt className="text-slate-500">{t("Credited")}</dt><dd className="num">{money(Decimal.min(credited, bill.paid))}</dd></div>}
                     <div className="flex justify-between"><dt className="text-slate-500">{t("Paid")}</dt><dd className="num">{money(Decimal.max(bill.paid.minus(credited), 0))}</dd></div>
                     <div className="flex justify-between border-t border-slate-100 pt-2 font-semibold"><dt>{t("Still owed")}</dt><dd className="num">{bill.outstanding.gt(0) ? money(bill.outstanding) : t("Paid in full")}</dd></div>
                   </dl>
-                </Card>
+                  <div className="mt-4"><ButtonLink href={`/customers/${inv.customerId}`}>{t("Receive payment")}</ButtonLink></div>
+                </NextStep>
+              ) : (
+                bill && (
+                  <Card title={t("Payment")} actions={bill.outstanding.gt(0) && <RowLink href={`/customers/${inv.customerId}`}>{t("Receive")}</RowLink>}>
+                  <dl className="space-y-2 text-sm">
+                    <div className="flex justify-between"><dt className="text-slate-500">{t("Due")}</dt><dd className={late > 0 ? "font-medium text-amber-700" : ""}>{t.date(bill.dueDate)}{late > 0 && ` · ${t("{n} days late", { n: late })}`}</dd></div>
+                    {credited.gt(0) && <div className="flex justify-between"><dt className="text-slate-500">{t("Credited")}</dt><dd className="num">{money(Decimal.min(credited, bill.paid))}</dd></div>}
+                    <div className="flex justify-between"><dt className="text-slate-500">{t("Paid")}</dt><dd className="num">{money(Decimal.max(bill.paid.minus(credited), 0))}</dd></div>
+                    <div className="flex justify-between border-t border-slate-100 pt-2 font-semibold"><dt>{t("Still owed")}</dt><dd className="num">{bill.outstanding.gt(0) ? money(bill.outstanding) : t("Paid in full")}</dd></div>
+                  </dl>
+                  </Card>
+                )
               )}
               {inv.status === "POSTED" && (
                 <Card title={t("Profit on this invoice")}>
