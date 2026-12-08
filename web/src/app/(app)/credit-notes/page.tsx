@@ -1,9 +1,12 @@
 import { BulkPrint, SelectAllBox, SelectBox } from "@/components/bulk-print";
 import { Card, PageHeader, RowLink, Table, NameLink } from "@/components/ui";
 import { db } from "@/lib/db";
-import { money } from "@/lib/format";
+import { listHref, money } from "@/lib/format";
+import type { Prisma } from "@prisma/client";
 import { creditTotals } from "@/lib/services/credits";
 import { getT } from "@/i18n/server";
+import { ListSearch, Pager } from "@/components/list-tools";
+import { idsMatching, numberForms, PAGE_SIZE, pageParam, pageWindow, queryParam } from "@/lib/paging";
 import { EtaBadge, InvoiceStatusBadge } from "../invoices/status";
 
 export async function generateMetadata() {
@@ -19,13 +22,19 @@ const FILTERS = [
 
 export default async function CreditNotesPage({ searchParams }: PageProps<"/credit-notes">) {
   const t = await getT();
-  const status = String((await searchParams).status ?? "");
-  const notes = await db.creditNote.findMany({
-    where: status ? { status: status as "DRAFT" | "POSTED" | "CANCELLED" } : {},
-    include: { customer: true, invoice: true, lines: true },
-    orderBy: [{ date: "desc" }, { id: "desc" }],
-    take: 200,
-  });
+  const params = await searchParams;
+  const status = String(params.status ?? "");
+  const search = queryParam(params);
+  const page = pageParam(params);
+  const where: Prisma.CreditNoteWhereInput = status ? { status: status as "DRAFT" | "POSTED" | "CANCELLED" } : {};
+  if (search) {
+    const customers = idsMatching(await db.customer.findMany({ select: { id: true, name: true } }), search);
+    where.OR = [{ customerId: { in: customers } }, ...numberForms(search).flatMap((n) => [{ number: { contains: n } }, { invoice: { number: { contains: n } } }])];
+  }
+  const [total, notes] = await Promise.all([
+    db.creditNote.count({ where }),
+    db.creditNote.findMany({ where, include: { customer: true, invoice: true, lines: true }, orderBy: [{ date: "desc" }, { id: "desc" }], ...pageWindow(page) }),
+  ]);
 
   return (
     <>
@@ -34,18 +43,19 @@ export default async function CreditNotesPage({ searchParams }: PageProps<"/cred
         {FILTERS.map((f) => (
           <a
             key={f.key}
-            href={f.key ? `/credit-notes?status=${f.key}` : "/credit-notes"}
+            href={listHref("/credit-notes", { status: f.key || undefined, q: search || undefined })}
             className={`rounded-full px-3 py-1 text-sm ${status === f.key ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-200"}`}
           >
             {t(f.label)}
           </a>
         ))}
       </div>
+      <div className="mb-3"><ListSearch placeholder={t("Search by customer, credit note or invoice number")} /></div>
       <BulkPrint kind="credit-notes">
       <Card padded={false}>
         <Table
           head={<tr><th className="w-8"><SelectAllBox ids={notes.filter((n) => n.status !== "DRAFT").map((n) => n.id)} /></th><th>{t("Credit note")}</th><th>{t("Invoice")}</th><th>{t("Customer")}</th><th>{t("Date")}</th><th>{t("Status")}</th><th>{t("E-invoice")}</th><th className="num">{t("Total (EGP)")}</th></tr>}
-          empty={t("No credit notes here.")}
+          empty={search ? t("No credit notes match “{text}”.", { text: search }) : t("No credit notes here.")}
         >
           {notes.map((n) => (
             <tr key={n.id} className="hover:bg-slate-50">
@@ -60,6 +70,7 @@ export default async function CreditNotesPage({ searchParams }: PageProps<"/cred
             </tr>
           ))}
         </Table>
+        <Pager total={total} page={page} size={PAGE_SIZE} />
       </Card>
       </BulkPrint>
     </>

@@ -1,4 +1,4 @@
-import type { PurchaseOrderStatus } from "@prisma/client";
+import type { Prisma, PurchaseOrderStatus } from "@prisma/client";
 import { BulkPrint, SelectAllBox, SelectBox } from "@/components/bulk-print";
 import { ButtonLink, Card, PageHeader, RowLink, Table, NameLink } from "@/components/ui";
 import { MonthFilter } from "@/components/month-filter";
@@ -7,6 +7,8 @@ import { monthRange, monthsSince } from "@/lib/dates";
 import { listHref, money, pct } from "@/lib/format";
 import { orderProgress } from "@/lib/services/orders";
 import { getT } from "@/i18n/server";
+import { ListSearch, Pager } from "@/components/list-tools";
+import { idsMatching, numberForms, PAGE_SIZE, pageParam, pageWindow, queryParam } from "@/lib/paging";
 import { OrderStatusBadge } from "./status";
 
 export async function generateMetadata() {
@@ -26,14 +28,18 @@ export default async function PurchaseOrdersPage({ searchParams }: PageProps<"/p
   const status = String(params.status ?? "");
   const month = String(params.month ?? "");
   const range = monthRange(month);
-  const where = { ...(status === "all" ? {} : { status: (status === "CLOSED" || status === "CANCELLED" ? status : "OPEN") as PurchaseOrderStatus }), ...(range ? { date: range } : {}) };
-  const first = await db.purchaseOrder.aggregate({ _min: { date: true } });
-  const orders = await db.purchaseOrder.findMany({
-    where,
-    include: { supplier: true, lines: { include: { shipmentLines: true } } },
-    orderBy: [{ date: "desc" }, { id: "desc" }],
-    take: 200,
-  });
+  const search = queryParam(params);
+  const page = pageParam(params);
+  const where: Prisma.PurchaseOrderWhereInput = { ...(status === "all" ? {} : { status: (status === "CLOSED" || status === "CANCELLED" ? status : "OPEN") as PurchaseOrderStatus }), ...(range ? { date: range } : {}) };
+  if (search) {
+    const suppliers = idsMatching(await db.supplier.findMany({ select: { id: true, name: true } }), search);
+    where.OR = [{ supplierId: { in: suppliers } }, ...numberForms(search).map((n) => ({ number: { contains: n } }))];
+  }
+  const [first, total, orders] = await Promise.all([
+    db.purchaseOrder.aggregate({ _min: { date: true } }),
+    db.purchaseOrder.count({ where }),
+    db.purchaseOrder.findMany({ where, include: { supplier: true, lines: { include: { shipmentLines: true } } }, orderBy: [{ date: "desc" }, { id: "desc" }], ...pageWindow(page) }),
+  ]);
 
   return (
     <>
@@ -46,7 +52,7 @@ export default async function PurchaseOrdersPage({ searchParams }: PageProps<"/p
         {FILTERS.map((f) => (
           <a
             key={f.key}
-            href={listHref("/purchase-orders", { status: f.key, month: range ? month : undefined })}
+            href={listHref("/purchase-orders", { status: f.key, month: range ? month : undefined, q: search || undefined })}
             className={`rounded-full px-3 py-1 text-sm ${status === f.key ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-200"}`}
           >
             {t(f.label)}
@@ -54,6 +60,7 @@ export default async function PurchaseOrdersPage({ searchParams }: PageProps<"/p
         ))}
         <div className="ms-auto"><MonthFilter months={monthsSince(first._min.date)} /></div>
       </div>
+      <div className="mb-3"><ListSearch placeholder={t("Search by supplier or order number")} /></div>
       <BulkPrint kind="purchase-orders">
       <Card padded={false}>
         <Table
@@ -69,7 +76,7 @@ export default async function PurchaseOrdersPage({ searchParams }: PageProps<"/p
               <th>{t("Status")}</th>
             </tr>
           }
-          empty={t("No purchase orders here.")}
+          empty={search ? t("No purchase orders match “{text}”.", { text: search }) : t("No purchase orders here.")}
         >
           {orders.map((o) => {
             const p = orderProgress(o);
@@ -87,6 +94,7 @@ export default async function PurchaseOrdersPage({ searchParams }: PageProps<"/p
             );
           })}
         </Table>
+        <Pager total={total} page={page} size={PAGE_SIZE} />
       </Card>
       </BulkPrint>
     </>

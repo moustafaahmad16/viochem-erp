@@ -8,6 +8,9 @@ import { money, pct } from "@/lib/format";
 import { customerSort } from "@/lib/reports/definitions";
 import { customerRanking } from "@/lib/services/rankings";
 import { getT } from "@/i18n/server";
+import { ListSearch, Pager } from "@/components/list-tools";
+import { listHref } from "@/lib/format";
+import { nameMatches, PAGE_SIZE, pageParam, queryParam, slicePage } from "@/lib/paging";
 import { createCustomer } from "./actions";
 import { CustomerFields } from "./fields";
 
@@ -25,8 +28,14 @@ const SORTS = [
 
 export default async function CustomersPage({ searchParams }: PageProps<"/customers">) {
   const t = await getT();
-  const sort = customerSort((await searchParams).sort);
-  const rows = await customerRanking(sort);
+  const params = await searchParams;
+  const sort = customerSort(params.sort);
+  const search = queryParam(params);
+  const page = pageParam(params);
+  // Each keeps its place in the whole ranking, so a search still shows where it stands.
+  const ranking = (await customerRanking(sort)).map((r, i) => ({ ...r, rank: i + 1 }));
+  const rows = search ? ranking.filter((r) => nameMatches(r.name, search)) : ranking;
+  const shown = slicePage(rows, page);
   const total = (k: "sales" | "margin" | "balance" | "overdue") => rows.reduce((s, r) => s.plus(r[k]), new Decimal(0));
   const pill = (on: boolean) => `rounded-full px-3 py-1 text-sm ${on ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-200"}`;
   const ranked = sort !== "name";
@@ -47,14 +56,15 @@ export default async function CustomersPage({ searchParams }: PageProps<"/custom
       <Card padded={false} className="mb-6">
         <div className="flex flex-wrap items-center gap-1 border-b border-slate-100 p-3">
           {SORTS.map((s) => (
-            <a key={s.key} href={s.key === "sales" ? "/customers" : `/customers?sort=${s.key}`} className={pill(sort === s.key)}>{t(s.label)}</a>
+            <a key={s.key} href={listHref("/customers", { sort: s.key === "sales" ? undefined : s.key, q: search || undefined })} className={pill(sort === s.key)}>{t(s.label)}</a>
           ))}
+          <div className="ms-2 w-full sm:w-auto"><ListSearch placeholder={t("Search customers by name")} /></div>
           <span className="ms-auto text-xs text-slate-500">{t("Sales over the last 12 months, balances today")}</span>
         </div>
         <Table
           head={
             <tr>
-              <th className="w-8"><SelectAllBox ids={rows.map((r) => r.id)} /></th>
+              <th className="w-8"><SelectAllBox ids={shown.map((r) => r.id)} /></th>
               {ranked && <th className="num">#</th>}
               <th>{t("Customer")}</th>
               <th className="num">{t("Sales (EGP)")}</th>
@@ -65,7 +75,7 @@ export default async function CustomersPage({ searchParams }: PageProps<"/custom
               <th className="num">{t("Overdue (EGP)")}</th>
             </tr>
           }
-          empty={t("No customers yet.")}
+          empty={search ? t("No customers match “{text}”.", { text: search }) : t("No customers yet.")}
           footer={rows.length > 0 && (
             <tr>
               <td />
@@ -83,10 +93,10 @@ export default async function CustomersPage({ searchParams }: PageProps<"/custom
             </tr>
           )}
         >
-          {rows.map((r, i) => (
+          {shown.map((r) => (
             <tr key={r.id}>
               <td><SelectBox id={r.id} label={r.name} /></td>
-              {ranked && <td className="num text-slate-500">{i + 1}</td>}
+              {ranked && <td className="num text-slate-500">{r.rank}</td>}
               <td><RowLink href={`/customers/${r.id}`}>{r.name}</RowLink></td>
               <td className="num">
                 {!r.sales.isZero() && money(r.sales, 0)}
@@ -107,6 +117,7 @@ export default async function CustomersPage({ searchParams }: PageProps<"/custom
             </tr>
           ))}
         </Table>
+        <Pager total={rows.length} page={page} size={PAGE_SIZE} />
       </Card>
       </BulkPrint>
       <div id="add" className="max-w-xl scroll-mt-6">

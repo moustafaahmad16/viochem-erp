@@ -2,6 +2,8 @@ import Decimal from "decimal.js";
 import { ActionForm, Field, Select, Submit } from "@/components/forms";
 import { Card, PageHeader, Table } from "@/components/ui";
 import { getT } from "@/i18n/server";
+import { Pager } from "@/components/list-tools";
+import { PAGE_SIZE, pageParam, slicePage } from "@/lib/paging";
 import { currentUser } from "@/lib/auth";
 import { parseInputDate, toInputDate, today } from "@/lib/dates";
 import { db } from "@/lib/db";
@@ -70,7 +72,7 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/expense
           </Card>
           <Card title={t("Each expense")} padded={false}>
             <Table head={<tr><th>{t("Date")}</th><th>{t("Expense")}</th><th>{t("Paid from")}</th><th className="num">{t("Amount")}</th><th className="num">{t("VAT")}</th><th /></tr>} empty={t("No expenses in these dates.")} footer={vat.gt(0) && <tr><td colSpan={4}>{t("VAT you can reclaim")}</td><td className="num">{money(vat)}</td><td /></tr>}>
-              {expenses.map((e) => (
+              {slicePage(expenses, pageParam(sp)).map((e) => (
                 <tr key={e.id}>
                   <td>{t.date(e.date)}</td>
                   <td>
@@ -90,6 +92,7 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/expense
                 </tr>
               ))}
             </Table>
+            <Pager total={expenses.length} page={pageParam(sp)} size={PAGE_SIZE} />
           </Card>
         </div>
         <div id="add" className="scroll-mt-6">

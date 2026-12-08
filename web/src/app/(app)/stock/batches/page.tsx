@@ -2,6 +2,8 @@ import { Badge, ButtonLink, Card, PageHeader, RowLink, Table } from "@/component
 import { db } from "@/lib/db";
 import { qty } from "@/lib/format";
 import { getT } from "@/i18n/server";
+import { ListSearch, Pager } from "@/components/list-tools";
+import { PAGE_SIZE, pageParam, slicePage } from "@/lib/paging";
 import { allBatches, batchName, expiresSoon, isExpired } from "@/lib/services/batches";
 
 export async function generateMetadata() {
@@ -32,11 +34,7 @@ export default async function BatchesPage({ searchParams }: PageProps<"/stock/ba
       />
       <Card padded={false}>
         <div className="flex flex-wrap items-center gap-3 border-b border-slate-100 p-3">
-          <form>
-            {all && <input type="hidden" name="show" value="all" />}
-            {itemId && <input type="hidden" name="item" value={itemId} />}
-            <input name="q" defaultValue={q} placeholder={t("Search by product, batch no. or supplier")} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm sm:w-80" />
-          </form>
+          <ListSearch placeholder={t("Search by product, batch no. or supplier")} />
           <div className="flex gap-1">
             <a href={link("stock")} className={pill(!all)}>{t("In stock")}</a>
             <a href={link("all")} className={pill(all)}>{t("All, including used up")}</a>
@@ -56,7 +54,7 @@ export default async function BatchesPage({ searchParams }: PageProps<"/stock/ba
           }
           empty={q ? t("No batches match.") : t("No batches yet. They appear here when a shipment is received.")}
         >
-          {rows.map((b) => {
+          {slicePage(rows, pageParam(sp)).map((b) => {
             const shipment = b.shipmentLine?.shipment;
             return (
               <tr key={b.id} className="hover:bg-slate-50">
@@ -98,6 +96,7 @@ export default async function BatchesPage({ searchParams }: PageProps<"/stock/ba
             );
           })}
         </Table>
+        <Pager total={rows.length} page={pageParam(sp)} size={PAGE_SIZE} />
       </Card>
     </>
   );

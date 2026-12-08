@@ -6,6 +6,8 @@ import { db } from "@/lib/db";
 import { money } from "@/lib/format";
 import { chequesDue, OPEN } from "@/lib/services/cheques";
 import { getT } from "@/i18n/server";
+import { ListSearch, Pager } from "@/components/list-tools";
+import { idsMatching, numberForms, PAGE_SIZE, pageParam, pageWindow, queryParam } from "@/lib/paging";
 import { ChequeStatusBadge } from "./status";
 
 export async function generateMetadata() {
@@ -38,14 +40,25 @@ export default async function ChequesPage({ searchParams }: PageProps<"/cheques"
   if (filter === "cleared") where.status = "CLEARED";
   if (filter === "bounced") where.status = "BOUNCED";
 
-  const [cheques, openReceived, openIssued, due] = await Promise.all([
-    db.cheque.findMany({ where, include: { customer: true, supplier: true }, orderBy: [{ dueDate: filter === "all" || filter === "cleared" || filter === "bounced" ? "desc" : "asc" }, { id: "desc" }], take: 300 }),
+  const search = queryParam(sp);
+  const page = pageParam(sp);
+  if (search) {
+    // Who it is from or to, its cheque number or our number for it.
+    const parties = direction === "RECEIVED"
+      ? { customerId: { in: idsMatching(await db.customer.findMany({ select: { id: true, name: true } }), search) } }
+      : { supplierId: { in: idsMatching(await db.supplier.findMany({ select: { id: true, name: true } }), search) } };
+    where.OR = [parties, ...numberForms(search).flatMap((n) => [{ number: { contains: n } }, { chequeNo: { contains: n } }])];
+  }
+
+  const [total, cheques, openReceived, openIssued, due] = await Promise.all([
+    db.cheque.count({ where }),
+    db.cheque.findMany({ where, include: { customer: true, supplier: true }, orderBy: [{ dueDate: filter === "all" || filter === "cleared" || filter === "bounced" ? "desc" : "asc" }, { id: "desc" }], ...pageWindow(page) }),
     db.cheque.findMany({ where: { direction: "RECEIVED", status: { in: OPEN } }, select: { amount: true } }),
     db.cheque.findMany({ where: { direction: "ISSUED", status: { in: OPEN } }, select: { amount: true } }),
     chequesDue(7),
   ]);
 
-  const href = (tab: string, f: string) => `/cheques?${new URLSearchParams({ ...(tab === "issued" ? { tab } : {}), ...(f ? { filter: f } : {}) })}`;
+  const href = (tab: string, f: string) => `/cheques?${new URLSearchParams({ ...(tab === "issued" ? { tab } : {}), ...(f ? { filter: f } : {}), ...(search ? { q: search } : {}) })}`;
   const tab = direction === "ISSUED" ? "issued" : "";
   const pill = (active: boolean) => `rounded-full px-3 py-1 text-sm ${active ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-200"}`;
 
@@ -80,6 +93,7 @@ export default async function ChequesPage({ searchParams }: PageProps<"/cheques"
             <a key={f.key} href={href(tab, f.key)} className={pill(filter === f.key)}>{t(f.label)}</a>
           ))}
         </div>
+        <div className="w-full sm:ms-auto sm:w-auto"><ListSearch placeholder={direction === "RECEIVED" ? t("Search by customer or cheque number") : t("Search by supplier or cheque number")} /></div>
       </div>
       <Card padded={false}>
         <Table
@@ -94,7 +108,7 @@ export default async function ChequesPage({ searchParams }: PageProps<"/cheques"
               <th>{t("Status")}</th>
             </tr>
           }
-          empty={t("No cheques here.")}
+          empty={search ? t("No cheques match “{text}”.", { text: search }) : t("No cheques here.")}
         >
           {cheques.map((c) => {
             const open = OPEN.includes(c.status);
@@ -113,6 +127,7 @@ export default async function ChequesPage({ searchParams }: PageProps<"/cheques"
             );
           })}
         </Table>
+        <Pager total={total} page={page} size={PAGE_SIZE} />
       </Card>
     </>
   );

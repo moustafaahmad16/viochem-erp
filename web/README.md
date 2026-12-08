@@ -15,6 +15,7 @@ Imports, stock by lot, sales invoices and margins for VIOCHEM, an importer of ar
 - **Excel import**: products, suppliers, customers (with opening balances) and opening stock, from downloadable templates. A file with any problem saves nothing.
 - **Printing**: every printed document and report is A4 portrait. In the lists of invoices, quotations, delivery notes, purchase orders, credit notes and customers (statements), tick several to print them together, or download them as one PDF or as a PDF each in a zip. PDF downloads are made by the Windows app, or by a Chromium through Playwright on a server that has one (`PDF_CHROMIUM_PATH`); elsewhere, Print and Save as PDF still gives one file.
 - **Reports**: profit and loss; margin by product, customer, shipment or lot; expiring lots; dashboard.
+- **Lists**: every list shows 50 rows a page with the pages under it, and has a search box: by customer or supplier name (in either Arabic spelling) and by document number (invoice, quotation, delivery note, shipment, cheque and so on). Filters and the search are kept when moving between pages.
 - **Dates** are stored as calendar days and always shown as `08 Oct 2026`, so day and month can't be swapped.
 
 ## Online preview
