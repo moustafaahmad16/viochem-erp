@@ -27,8 +27,8 @@ export function JournalLines({ accounts }: { accounts: Option[] }) {
   const input = "w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm";
 
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full min-w-[640px] text-sm">
+    <div>
+      <table data-cards className="w-full text-sm">
         <thead>
           <tr className="text-start text-xs uppercase tracking-wide text-slate-500">
             <th className="pb-2 font-medium">{t("Account")}</th>

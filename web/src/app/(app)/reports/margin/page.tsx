@@ -1,4 +1,5 @@
 import { ExportButtons } from "@/components/export-buttons";
+import { DateInput } from "@/components/date-input";
 import { SearchSelect } from "@/components/search-select";
 import { Card, PageHeader, Table } from "@/components/ui";
 import { parseInputDate, toInputDate, today } from "@/lib/dates";
@@ -42,11 +43,11 @@ export default async function MarginPage({ searchParams }: PageProps<"/reports/m
         <form className="flex flex-wrap items-end gap-3 text-sm">
           <label>
             <span className="mb-1 block text-slate-600">{t("From")}</span>
-            <input type="date" name="from" defaultValue={toInputDate(from)} className="rounded-lg border border-slate-300 px-3 py-2" />
+            <DateInput name="from" defaultValue={toInputDate(from)} compact />
           </label>
           <label>
             <span className="mb-1 block text-slate-600">{t("To")}</span>
-            <input type="date" name="to" defaultValue={toInputDate(to)} className="rounded-lg border border-slate-300 px-3 py-2" />
+            <DateInput name="to" defaultValue={toInputDate(to)} compact />
           </label>
           <label>
             <span className="mb-1 block text-slate-600">{t("Group by")}</span>

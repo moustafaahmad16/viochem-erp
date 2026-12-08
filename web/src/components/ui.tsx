@@ -67,19 +67,25 @@ const BADGE = {
 };
 
 export function Badge({ children, color = "gray" }: { children: ReactNode; color?: keyof typeof BADGE }) {
-  return <span data-badge className={`inline-flex items-center whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset ring-transparent ${BADGE[color]}`}>{children}</span>;
+  return <span data-badge className={`inline-flex max-w-full items-center rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset ring-transparent ${BADGE[color]}`}>{children}</span>;
 }
 
+/**
+ * A list table. It always fits the page: long text wraps inside its cell (numbers stay on one
+ * line), so there is never a sideways scroll. Its column titles stay at the top while the page
+ * scrolls. On a phone each row becomes a card, with each value labelled by its column title
+ * (see table[data-cards] in globals.css and CardLabels).
+ */
 export function Table({ head, children, empty, footer }: { head: ReactNode; children: ReactNode; empty?: ReactNode; footer?: ReactNode }) {
   const hasRows = Array.isArray(children) ? children.length > 0 : Boolean(children);
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full text-sm">
-        <thead className="border-b border-slate-200 bg-slate-50 text-start text-xs font-medium uppercase tracking-wide text-slate-500 [&_th]:px-4 [&_th]:py-2.5 [&_th]:font-medium">
+    <div>
+      <table data-cards className="w-full text-sm">
+        <thead className="sticky top-[var(--sticky-top,0px)] z-10 bg-slate-50 text-start text-xs font-medium uppercase tracking-wide text-slate-500 shadow-[inset_0_-1px_0_var(--color-slate-200)] [&_th]:px-3 [&_th]:py-2.5 [&_th]:font-medium">
           {head}
         </thead>
-        <tbody className="divide-y divide-slate-100 [&_td]:px-4 [&_td]:py-3">{children}</tbody>
-        {footer && <tfoot className="border-t border-slate-200 bg-slate-50 font-semibold [&_td]:px-4 [&_td]:py-3">{footer}</tfoot>}
+        <tbody className="divide-y divide-slate-100 [&_td]:px-3 [&_td]:py-3 [&_td]:[overflow-wrap:anywhere]">{children}</tbody>
+        {footer && <tfoot className="border-t border-slate-200 bg-slate-50 font-semibold [&_td]:px-3 [&_td]:py-3">{footer}</tfoot>}
       </table>
       {!hasRows && <div className="px-4 py-10 text-center text-sm text-slate-500">{empty ?? <Tr>Nothing here yet.</Tr>}</div>}
     </div>
@@ -88,7 +94,7 @@ export function Table({ head, children, empty, footer }: { head: ReactNode; chil
 
 export function RowLink({ href, children }: { href: string; children: ReactNode }) {
   return (
-    <Link href={href} className="whitespace-nowrap font-medium text-brand-700 hover:underline">
+    <Link href={href} className="font-medium text-brand-700 hover:underline">
       {children}
     </Link>
   );

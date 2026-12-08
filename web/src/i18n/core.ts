@@ -20,7 +20,7 @@ export type T = ((text: string, vars?: Vars) => string) & {
   message: (text: string) => string;
 };
 
-const MONTHS: Record<Lang, string[]> = {
+export const MONTHS: Record<Lang, string[]> = {
   en: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
   ar: ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"],
 };

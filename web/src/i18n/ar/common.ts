@@ -129,4 +129,10 @@ export const common: Record<string, string> = {
   "No cheques match “{text}”.": "لا توجد شيكات مطابقة لـ «{text}».",
   "No customers match “{text}”.": "لا يوجد عملاء مطابقون لـ «{text}».",
   "No suppliers match “{text}”.": "لا يوجد موردون مطابقون لـ «{text}».",
+  // Date boxes
+  Yesterday: "أمس",
+  Calendar: "التقويم",
+  "Previous month": "الشهر السابق",
+  "Next month": "الشهر التالي",
+  "Write the date like 07 Dec 2026": "اكتب التاريخ هكذا: 07 ديسمبر 2026",
 };

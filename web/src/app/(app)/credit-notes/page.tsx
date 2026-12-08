@@ -39,7 +39,7 @@ export default async function CreditNotesPage({ searchParams }: PageProps<"/cred
   return (
     <>
       <PageHeader title={t("Credit notes")} subtitle={t("Goods returned and prices reduced after an invoice. Start one from the invoice.")} />
-      <div className="mb-3 flex gap-1">
+      <div className="mb-3 flex flex-wrap gap-1">
         {FILTERS.map((f) => (
           <a
             key={f.key}

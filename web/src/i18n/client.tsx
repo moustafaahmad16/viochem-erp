@@ -13,3 +13,8 @@ export function useT() {
   const lang = useContext(LangContext);
   return useMemo(() => translator(lang), [lang]);
 }
+
+/** The language this person chose. */
+export function useLang(): Lang {
+  return useContext(LangContext);
+}

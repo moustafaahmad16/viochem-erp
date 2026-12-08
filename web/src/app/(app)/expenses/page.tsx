@@ -1,4 +1,5 @@
 import Decimal from "decimal.js";
+import { DateInput } from "@/components/date-input";
 import { ActionForm, Field, Select, Submit } from "@/components/forms";
 import { Card, PageHeader, Table } from "@/components/ui";
 import { getT } from "@/i18n/server";
@@ -51,11 +52,11 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/expense
         <form className="flex flex-wrap items-end gap-3 text-sm">
           <label>
             <span className="mb-1 block text-slate-600">{t("From")}</span>
-            <input type="date" name="from" defaultValue={toInputDate(from)} className="rounded-lg border border-slate-300 px-3 py-2" />
+            <DateInput name="from" defaultValue={toInputDate(from)} compact />
           </label>
           <label>
             <span className="mb-1 block text-slate-600">{t("To")}</span>
-            <input type="date" name="to" defaultValue={toInputDate(to)} className="rounded-lg border border-slate-300 px-3 py-2" />
+            <DateInput name="to" defaultValue={toInputDate(to)} compact />
           </label>
           <button className="rounded-lg bg-brand-600 px-4 py-2 font-medium text-white hover:bg-brand-700">{t("Show")}</button>
           <span className="ms-auto text-slate-600">{t.date(from)} {t("to")} {t.date(to)}: <strong className="text-slate-900">EGP {money(total)}</strong> {t("before VAT")}</span>

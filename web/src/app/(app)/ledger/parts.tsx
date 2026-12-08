@@ -1,4 +1,5 @@
 import type Decimal from "decimal.js";
+import { DateInput } from "@/components/date-input";
 import Link from "next/link";
 import type { T } from "@/i18n/core";
 import { getT } from "@/i18n/server";
@@ -40,17 +41,17 @@ export async function DateFilter({ from, to, asOf }: { from?: Date; to?: Date; a
       {asOf ? (
         <label>
           <span className="mb-1 block text-slate-600">{t("As of")}</span>
-          <input type="date" name="asOf" defaultValue={toInputDate(asOf)} className={input} />
+          <DateInput name="asOf" defaultValue={toInputDate(asOf)} compact />
         </label>
       ) : (
         <>
           <label>
             <span className="mb-1 block text-slate-600">{t("From")}</span>
-            <input type="date" name="from" defaultValue={toInputDate(from)} className={input} />
+            <DateInput name="from" defaultValue={toInputDate(from)} compact />
           </label>
           <label>
             <span className="mb-1 block text-slate-600">{t("To")}</span>
-            <input type="date" name="to" defaultValue={toInputDate(to)} className={input} />
+            <DateInput name="to" defaultValue={toInputDate(to)} compact />
           </label>
         </>
       )}
