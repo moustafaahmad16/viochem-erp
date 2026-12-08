@@ -6,9 +6,10 @@ import { useState } from "react";
 import { useT } from "@/i18n/client";
 import { LangSwitch } from "@/i18n/switch";
 import { QuickNew } from "./quick-new";
+import { FindBox } from "./find-box";
 import { BarChart3, Boxes, Building2, CalendarClock, FlaskConical, LayoutDashboard, Receipt, Settings, Ship, Upload, Users, FileCheck, Wallet, HandCoins, FileText, Undo2, ClipboardList, BadgeCheck, PackageMinus, Landmark, ReceiptText, TrendingUp, ListTree, NotebookPen, Scale, BookOpen, FileSearch, HardDrive, Trash2, Percent, Layers, Hash, Inbox, PackageSearch, type LucideIcon, Smartphone, Truck, Armchair, ArrowLeftRight, Calculator } from "lucide-react";
 
-const SECTIONS: { title: string; links: { href: string; label: string; icon: LucideIcon }[] }[] = [
+export const SECTIONS: { title: string; links: { href: string; label: string; icon: LucideIcon }[] }[] = [
   { title: "", links: [{ href: "/", label: "Dashboard", icon: LayoutDashboard }] },
   {
     title: "Sales",
@@ -71,6 +72,7 @@ export function Nav({ user, isAdmin, desktop, logout }: { user: string; isAdmin:
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/logo.png" alt="Viochem" className="h-8 w-auto" />
         <div className="flex items-center gap-2">
+          <FindBox compact />
           <QuickNew isAdmin={isAdmin} />
           <button onClick={() => setOpen(!open)} className="rounded-md border border-slate-300 px-2.5 py-1 text-sm" aria-label={t("Menu")}>
             ☰

@@ -35,7 +35,6 @@ export function Amount({ v, strong = false, className = "" }: { v: Decimal; stro
 
 export async function DateFilter({ from, to, asOf }: { from?: Date; to?: Date; asOf?: Date }) {
   const t = await getT();
-  const input = "rounded-lg border border-slate-300 px-3 py-2";
   return (
     <form className="flex flex-wrap items-end gap-3 text-sm">
       {asOf ? (
