@@ -78,6 +78,8 @@ function startServer() {
       DATABASE_URL: `file:${dbFile.replace(/\\/g, "/")}?connection_limit=1&socket_timeout=60`,
       SESSION_SECRET: sessionSecret,
       VIOCHEM_DATA_DIR: dataDir,
+      // Shown at the side of every page, so anyone can tell which update they're on.
+      VIOCHEM_VERSION: app.getVersion(),
       VIOCHEM_BACKUP_DIR: defaultBackupDir(),
       ETA_SIGNER_URL: `http://localhost:${signer.PORT}/sign`,
       ETA_SIGNER_TOKEN: signerToken,

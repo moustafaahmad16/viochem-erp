@@ -6,14 +6,14 @@ import { PageTabs } from "@/components/page-tabs";
 import { QuickNew } from "@/components/quick-new";
 import { FindBox } from "@/components/find-box";
 import { requireUser } from "@/lib/auth";
-import { isDesktop } from "@/lib/desktop/config";
+import { appVersion, isDesktop } from "@/lib/desktop/config";
 import { logout } from "../login/actions";
 
 export default async function AppLayout({ children }: LayoutProps<"/">) {
   const user = await requireUser();
   return (
     <div>
-      <Nav user={user.name} isAdmin={user.role === "ADMIN"} desktop={isDesktop()} logout={logout} />
+      <Nav user={user.name} isAdmin={user.role === "ADMIN"} desktop={isDesktop()} version={appVersion()} logout={logout} />
       <Suspense>
         <TrailRecorder />
       </Suspense>
