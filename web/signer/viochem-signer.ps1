@@ -91,6 +91,19 @@ Write-Host "Accepting:   $($AllowedOrigins -join ', ')"
 # Sign once now so Windows asks for the PIN straight away rather than in the middle of sending.
 [void](New-Signature 'VIOCHEM signer check' $cert)
 
+# Signs, and if the token was unplugged and plugged in again since, finds it again and retries once.
+# Windows may ask for the PIN again then.
+function Get-Signature([string]$serialized) {
+    try {
+        return New-Signature $serialized $script:cert
+    } catch {
+        Write-Host "Signing failed ($($_.Exception.Message)). Looking for the token again." -ForegroundColor Yellow
+        $script:cert = Get-SealCertificate
+        return New-Signature $serialized $script:cert
+    }
+}
+$script:cert = $cert
+
 $listener = New-Object System.Net.HttpListener
 $listener.Prefixes.Add("http://localhost:$Port/")
 $listener.Start()
@@ -123,12 +136,12 @@ while ($listener.IsListening) {
             $response.StatusCode = 204
             $response.Close()
         } elseif ($request.HttpMethod -eq 'GET' -and $path -eq '/status') {
-            Send-Json $response 200 @{ ok = $true; subject = $cert.Subject; issuer = $cert.Issuer; validUntil = $cert.NotAfter.ToString('yyyy-MM-dd') }
+            Send-Json $response 200 @{ ok = $true; subject = $script:cert.Subject; issuer = $script:cert.Issuer; validUntil = $script:cert.NotAfter.ToString('yyyy-MM-dd') }
         } elseif ($request.HttpMethod -eq 'POST' -and $path -eq '/sign') {
             $reader = New-Object System.IO.StreamReader -ArgumentList $request.InputStream, ([System.Text.Encoding]::UTF8)
             $body = $reader.ReadToEnd() | ConvertFrom-Json
             if (-not $body.serialized) { throw 'Nothing to sign.' }
-            $signature = New-Signature ([string]$body.serialized) $cert
+            $signature = Get-Signature ([string]$body.serialized)
             Write-Host "$(Get-Date -Format 'HH:mm:ss') Signed $(if ($body.label) { $body.label } else { 'a document' })"
             Send-Json $response 200 @{ signature = $signature }
         } else {

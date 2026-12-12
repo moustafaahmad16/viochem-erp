@@ -56,6 +56,7 @@ async function saveConnection(_: FormState, fd: FormData): Promise<FormState> {
       clientId: text(fd, "clientId") ?? "",
       // Left empty, the secret already saved stays.
       clientSecret: text(fd, "clientSecret") ?? before.clientSecret,
+      sealOn: text(fd, "sealOn") === "sender" ? "sender" : "here",
     },
   });
   revalidatePath("/settings/eta");
@@ -116,7 +117,7 @@ export default async function EtaSettingsPage() {
             <Detail label={t("Environment")}>{t(c.environment === "production" ? "Production (real invoices)" : "Pre-production (testing)")}</Detail>
             <Detail label={t("Client ID and secret")}><Yes on={Boolean(c.clientId && c.clientSecret)} /></Detail>
             <Detail label={t("Signing")}>
-              {t(mode === "none" ? "Not needed for version 0.9" : desktop ? "E-seal on the computer VIOCHEM is installed on" : mode === "server" ? "Signing service (ETA_SIGNER_URL)" : "E-seal on the computer that sends")}
+              {t(mode === "none" ? "Not needed for version 0.9" : mode === "browser" ? "E-seal on the computer that sends" : desktop ? "E-seal on the computer VIOCHEM is installed on" : "Signing service (ETA_SIGNER_URL)")}
             </Detail>
           </dl>
           {desktop ? (
@@ -128,6 +129,12 @@ export default async function EtaSettingsPage() {
                 options={[{ value: "preprod", label: t("Pre-production (testing)") }, { value: "production", label: t("Production (real invoices)") }]}
               />
               <Field label={t("Client ID")} name="clientId" defaultValue={c.clientId} dir="ltr" autoComplete="off" />
+              <Select
+                label={t("The e-seal USB token is plugged into")}
+                name="sealOn"
+                defaultValue={c.sealOn}
+                options={[{ value: "here", label: t("This computer, where VIOCHEM is installed") }, { value: "sender", label: t("The computer invoices are sent from (e.g. the accountant's laptop)") }]}
+              />
               <Field label={t("Client secret")} name="clientSecret" type="password" dir="ltr" autoComplete="new-password" placeholder={c.clientSecret ? "••••••••" : ""} hint={c.clientSecret ? t("Leave empty to keep the saved one") : t("From the ETA portal, under ERP system registration")} />
               <Submit>{t("Save connection")}</Submit>
             </ActionForm>
@@ -142,7 +149,7 @@ export default async function EtaSettingsPage() {
             </ActionForm>
           </div>
         </Card>
-        {desktop && mode !== "none" && (
+        {desktop && mode === "server" && (
           <Card title={t("E-seal signer")} className="lg:col-span-3">
             <ol className="list-decimal space-y-2 ps-5 text-sm text-slate-700">
               <li>{t("Plug the e-seal USB token into this computer, and install its driver from its supplier (Egypt Trust or MCDR) if it isn't already.")}</li>
@@ -151,7 +158,7 @@ export default async function EtaSettingsPage() {
             </ol>
           </Card>
         )}
-        {mode === "browser" && !desktop && (
+        {mode === "browser" && (
           <Card title={t("E-seal signer")} className="lg:col-span-3">
             <div className="grid gap-6 lg:grid-cols-2">
               <ol className="list-decimal space-y-2 ps-5 text-sm text-slate-700">

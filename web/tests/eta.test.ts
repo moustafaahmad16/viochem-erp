@@ -1,4 +1,7 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { db } from "@/lib/db";
 import { parseInputDate } from "@/lib/dates";
 import { buildDocument, issuedAt, problems, serialize, type Party } from "@/lib/eta/document";
@@ -140,5 +143,21 @@ describe("sending to ETA", () => {
     expect(signatures).toBeDefined();
     expect(serialize(unsigned)).toBe(serialized);
     await db.etaSettings.update({ where: { id: 1 }, data: { documentVersion: "0.9" } });
+  });
+
+  it("in the Windows app, signs where the e-seal is plugged in: there, or on the computer that sends", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "viochem-eta-"));
+    process.env.VIOCHEM_DATA_DIR = dir;
+    process.env.ETA_SIGNER_URL = "http://localhost:8765/sign";
+    try {
+      const { writeConfig, readConfig } = await import("@/lib/desktop/config");
+      expect(signingMode("1.0")).toBe("server");
+      writeConfig({ eta: { ...readConfig().eta, sealOn: "sender" } });
+      expect([signingMode("0.9"), signingMode("1.0")]).toEqual(["none", "browser"]);
+    } finally {
+      delete process.env.VIOCHEM_DATA_DIR;
+      delete process.env.ETA_SIGNER_URL;
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

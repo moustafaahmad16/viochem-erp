@@ -30,6 +30,9 @@ export const eta: Record<string, string> = {
   "VIOCHEM signer isn't running on this computer.": "برنامج VIOCHEM signer غير مشغّل على هذا الجهاز.",
   "The signer only signs for this website, and only while the token is plugged in. The invoice never leaves VIOCHEM's systems except to the tax authority.":
     "لا يوقّع البرنامج إلا لهذا الموقع، وفقط أثناء توصيل الفلاشة. ولا تخرج الفاتورة من أنظمة VIOCHEM إلا إلى مصلحة الضرائب.",
+  "The e-seal USB token is plugged into": "فلاشة الختم الإلكتروني متركّبة في",
+  "This computer, where VIOCHEM is installed": "هذا الجهاز، المثبّت عليه VIOCHEM",
+  "The computer invoices are sent from (e.g. the accountant's laptop)": "الجهاز الذي تُرسل منه الفواتير (مثل لابتوب المحاسب)",
   "This website may not use the e-seal.": "غير مسموح لهذا الموقع باستخدام الختم الإلكتروني.",
   "No e-seal certificate found. Plug in the USB token, make sure its driver is installed, and start the signer again.":
     "لم يُعثر على شهادة الختم الإلكتروني. وصّل الفلاشة وتأكد من تثبيت تعريفها، ثم شغّل البرنامج مرة أخرى.",
