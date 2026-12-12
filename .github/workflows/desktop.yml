@@ -1,16 +1,22 @@
 name: Windows app
 # Builds the VIOCHEM installer for Windows (web/desktop). Every run keeps the installer as a
-# download on the run's page. Pushing a tag like desktop-v1.0.0 also publishes it as a release.
+# download on the run's page. Every push to main also publishes it as a GitHub release named
+# v1.0.<run number>, with latest.yml beside it: the installed app reads that to update itself
+# (web/desktop/updater.js).
 on:
   pull_request:
     paths: ["web/**", ".github/workflows/desktop.yml"]
   push:
     branches: [main]
-    tags: ["desktop-v*"]
   workflow_dispatch:
 
 permissions:
   contents: write
+
+# One build of main at a time, so releases come out in order and the newest is always "latest".
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   installer:
@@ -18,6 +24,8 @@ jobs:
     defaults:
       run:
         working-directory: web
+    env:
+      VERSION: 1.0.${{ github.run_number }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -30,18 +38,41 @@ jobs:
       - run: npm ci
       - run: npm ci
         working-directory: web/desktop
-      - run: npm run dist
+      - run: npm run dist -- "-c.extraMetadata.version=${{ env.VERSION }}"
         working-directory: web/desktop
         env:
           # Not code-signed yet, so Windows shows "More info, Run anyway" the first time.
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      - name: Check the update files were made
+        shell: bash
+        working-directory: web/desktop/dist
+        run: |
+          ls -la
+          test -f "VIOCHEM-Setup-$VERSION.exe"
+          test -f "VIOCHEM-Setup-$VERSION.exe.blockmap"
+          grep -q "version: $VERSION" latest.yml
+          cat latest.yml
       - uses: actions/upload-artifact@v4
         with:
           name: VIOCHEM-Windows-installer
           path: web/desktop/dist/*.exe
           if-no-files-found: error
-      - if: startsWith(github.ref, 'refs/tags/desktop-v')
+      - name: Publish the update
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: bash
+        working-directory: web/desktop/dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v$VERSION" "VIOCHEM-Setup-$VERSION.exe" "VIOCHEM-Setup-$VERSION.exe.blockmap" latest.yml \
+            --target "$GITHUB_SHA" --latest \
+            --title "VIOCHEM for Windows $VERSION" \
+            --notes "Installed copies of VIOCHEM update to this by themselves. For a new computer, download VIOCHEM-Setup and run it on the computer that will hold the data."
+      - name: Keep only the last 15 releases
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" desktop/dist/*.exe --title "VIOCHEM for Windows ${GITHUB_REF_NAME#desktop-v}" --notes "Download VIOCHEM-Setup and run it on the computer that will hold the data."
+        run: |
+          gh release list --limit 200 --json tagName,createdAt --jq 'sort_by(.createdAt) | reverse | .[15:] | .[].tagName' |
+            grep '^v1\.0\.' | while read -r tag; do gh release delete "$tag" --cleanup-tag --yes; done || true

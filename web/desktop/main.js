@@ -8,6 +8,7 @@ const path = require("node:path");
 const lanName = require("./lan-name");
 const pdf = require("./pdf");
 const signer = require("./signer");
+const updater = require("./updater");
 
 const PORT = 3000;
 const LOCAL = `http://localhost:${PORT}`;
@@ -243,9 +244,13 @@ function buildMenu() {
       // Without an Edit menu, copy and paste shortcuts don't reach the page on every system.
       { label: "Edit", submenu: [{ role: "undo" }, { role: "redo" }, { type: "separator" }, { role: "cut" }, { role: "copy" }, { role: "paste" }, { role: "selectAll" }] },
       { label: "View", submenu: [{ role: "reload" }, { role: "zoomIn" }, { role: "zoomOut" }, { role: "resetZoom" }, { type: "separator" }, { role: "togglefullscreen" }] },
+      { label: "Help", submenu: [updater.menuItem(updateHooks)] },
     ]),
   );
 }
+
+// Before an update closes the app to install itself, skip the "Close VIOCHEM?" question.
+const updateHooks = { getWindow: () => win, beforeInstall: () => (quitting = true) };
 
 async function createWindow() {
   win = new BrowserWindow({
@@ -323,6 +328,7 @@ if (!app.requestSingleInstanceLock()) {
     announce();
     buildMenu();
     await createWindow();
+    updater.start({ ...updateHooks, changed: buildMenu });
     if (process.platform === "win32" && readSettings().startSigner) {
       await signer.start(serverDir, dataDir, secrets().signerToken, LOCAL);
       buildMenu();

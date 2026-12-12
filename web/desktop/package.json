@@ -12,7 +12,8 @@
     "dist": "node prepare.mjs && electron-builder --win --x64 --publish never"
   },
   "dependencies": {
-    "dns-packet": "5.6.1"
+    "dns-packet": "5.6.1",
+    "electron-updater": "6.8.11"
   },
   "devDependencies": {
     "electron": "43.7.7",
@@ -31,6 +32,7 @@
       "lan-name.js",
       "signer.js",
       "pdf.js",
+      "updater.js",
       "splash.html",
       "build/icon.png",
       "package.json",
@@ -57,6 +59,14 @@
         "filter": [
           "**/*"
         ]
+      }
+    ],
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "moustafaahmad16",
+        "repo": "viochem-erp",
+        "releaseType": "release"
       }
     ],
     "win": {
