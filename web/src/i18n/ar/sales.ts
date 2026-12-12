@@ -89,6 +89,8 @@ export const sales: Record<string, string> = {
   "Posting takes the stock out of the batches and fixes the invoice. You can cancel it later if needed.":
     "الترحيل يخصم الكميات من التشغيلات ويثبّت الفاتورة. يمكنك إلغاؤها لاحقًا عند الحاجة.",
   "Post {number} for EGP {amount}?": "ترحيل {number} بمبلغ {amount} ج.م؟",
+  "The customer deducts {rate}% withholding tax ({wht}), so they will pay EGP {due}. Record the tax on their payment.":
+    "سيخصم العميل ضريبة الخصم {rate}% ({wht})، فيدفع {due} ج.م. سجّل الضريبة المخصومة مع دفعته.",
   "VAT %": "ضريبة القيمة المضافة %",
   "Notes (printed on the invoice)": "ملاحظات (تُطبع على الفاتورة)",
   "Delete this draft": "حذف هذه المسودة",
