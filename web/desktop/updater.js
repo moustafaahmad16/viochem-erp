@@ -78,22 +78,46 @@ function install(beforeInstall) {
   setImmediate(() => updater.quitAndInstall(true, true));
 }
 
-/** The line for the menu, and what clicking it does. */
-function menuItem({ getWindow, beforeInstall }) {
-  const version = app.getVersion();
-  if (!app.isPackaged) return { label: `Version ${version} (not installed, no updates)`, enabled: false };
-  switch (state) {
-    case "checking":
-      return { label: `Version ${version}: checking for updates…`, enabled: false };
-    case "downloading":
-      return { label: `Version ${version}: downloading an update…`, enabled: false };
-    case "ready":
-      return { label: `Restart to update to ${readyVersion}`, click: () => ask(getWindow(), beforeInstall) };
-    case "error":
-      return { label: `Version ${version}: couldn't check, try again`, click: check };
-    default:
-      return { label: `Version ${version}: check for updates`, click: check };
+/**
+ * "Check for updates" from the menu: checks now and always says what it found, so after an update
+ * is published anyone can fetch it without waiting for the hourly check.
+ */
+async function checkNow({ getWindow, beforeInstall }) {
+  const win = getWindow();
+  const say = (message, detail = "") => dialog.showMessageBox(win, { type: "info", title: "VIOCHEM update", message, detail });
+  if (!load()) return say("Updates work only in the installed app.");
+  if (state === "ready") return ask(win, beforeInstall);
+  if (state === "downloading") return say("An update is downloading.", "You'll be asked to restart once it's ready.");
+  try {
+    set("checking");
+    const result = await updater.checkForUpdates();
+    if (result?.isUpdateAvailable) {
+      await say(`Version ${result.updateInfo.version} found, downloading it now.`, "You'll be asked to restart once it's ready. This takes a minute or two.");
+    } else {
+      set("idle");
+      await say(`You have the latest version (${app.getVersion()}).`);
+    }
+  } catch (e) {
+    set("error");
+    await say("Couldn't check for updates.", `Is the internet on? Details: ${e?.message || e}`);
   }
 }
 
-module.exports = { start, check, menuItem };
+/** The lines for the Help menu. */
+function menuItems(hooks) {
+  const version = app.getVersion();
+  const status = {
+    checking: "checking for updates…",
+    downloading: "downloading an update…",
+    ready: `update ${readyVersion} ready`,
+    error: "the last check failed",
+  }[state];
+  return [
+    { label: `Version ${version}${status ? `: ${status}` : ""}`, enabled: false },
+    state === "ready"
+      ? { label: `Restart to update to ${readyVersion}`, click: () => ask(hooks.getWindow(), hooks.beforeInstall) }
+      : { label: "Check for updates…", enabled: state !== "checking", click: () => checkNow(hooks) },
+  ];
+}
+
+module.exports = { start, check, checkNow, menuItems };
