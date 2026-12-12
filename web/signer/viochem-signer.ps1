@@ -5,6 +5,7 @@
 # Nothing leaves this computer except the signature, and only the VIOCHEM app may ask for one.
 #
 # Keep this window open while sending e-invoices. Windows asks for the token's PIN the first time.
+# After the first run, the VIOCHEM page starts it by itself when an invoice is sent and it isn't open.
 
 $ErrorActionPreference = 'Stop'
 
@@ -106,7 +107,14 @@ $script:cert = $cert
 
 $listener = New-Object System.Net.HttpListener
 $listener.Prefixes.Add("http://localhost:$Port/")
-$listener.Start()
+try {
+    $listener.Start()
+} catch {
+    # The VIOCHEM page may start the signer while one is already open: leave that one to it.
+    Write-Host "The signer is already running on this computer." -ForegroundColor Green
+    Start-Sleep -Seconds 2
+    exit 0
+}
 Write-Host "Ready on http://localhost:$Port. Keep this window open while sending e-invoices." -ForegroundColor Green
 
 while ($listener.IsListening) {

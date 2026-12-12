@@ -196,7 +196,8 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
                       ))}
                     </div>
                   )}
-                  <Submit confirm={isDraftNumber(inv.number) ? t("Post this invoice for EGP {amount}? It gets the next {kind} number.", { amount: money(totals.total), kind: taxed ? t("taxed") : t("non-taxed") }) : t("Post {number} for EGP {amount}?", { number: inv.number, amount: money(totals.total) })}>{t("Post invoice")}</Submit>
+                  {/* The amount the customer pays: after the withholding tax they deduct, when there is one. */}
+                  <Submit confirm={isDraftNumber(inv.number) ? t("Post this invoice for EGP {amount}? It gets the next {kind} number.", { amount: money(totals.due), kind: taxed ? t("taxed") : t("non-taxed") }) : t("Post {number} for EGP {amount}?", { number: inv.number, amount: money(totals.due) })}>{t("Post invoice")}</Submit>
                 </ActionForm>
               </NextStep>
               <Card title={t("Details")}>
