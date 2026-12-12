@@ -166,7 +166,7 @@ export default async function EtaSettingsPage() {
                 <li>{t("On that computer, download VIOCHEM signer and double-click it. If Windows warns about the file, choose More info, then Run anyway.")}</li>
                 <li>{t("Enter the token's PIN when Windows asks. Leave the black window open; it signs each invoice you send.")}</li>
                 <li>{t("Send e-invoices from that computer. If the browser asks to allow access to devices on your network, allow it.")}</li>
-                <li>{t("To start it with Windows, put a shortcut to the file in the Startup folder (press Win+R, type shell:startup).")}</li>
+                <li>{t("After that, Send to ETA starts it by itself when it isn't open. The first time, the browser asks to open VIOCHEM signer: tick Always allow, then Open. Keep the file where it is; if you move it, double-click it once again.")}</li>
               </ol>
               <div className="space-y-4">
                 <a href="/settings/eta/signer" download className={buttonClass("primary")}>{t("Download VIOCHEM signer")}</a>

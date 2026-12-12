@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import type { FormState } from "@/components/forms";
 import { fail } from "@/lib/actions";
 import { requireUser } from "@/lib/auth";
+import { today } from "@/lib/dates";
+import { redateInvoice } from "@/lib/services/inventory";
 import { sendCreditNote, sendInvoice, textToSign, type BrowserSignature, type EtaKind } from "@/lib/services/einvoice";
 
 /** The text the e-seal signer in the browser must sign, or why the document can't be sent yet. */
@@ -27,4 +29,16 @@ export async function etaSend(kind: EtaKind, id: number, signed: BrowserSignatur
   }
   revalidatePath(kind === "invoice" ? `/invoices/${id}` : `/credit-notes/${id}`);
   return status === "SUBMITTED" ? { ok: "Sent. The tax authority is checking it; check again in a minute." } : { error: "The tax authority refused it. The reasons are shown above." };
+}
+
+/** Move a posted invoice that ETA doesn't hold yet to today, so ETA accepts it. Its number stays. */
+export async function etaRedateToday(id: number): Promise<FormState> {
+  await requireUser();
+  try {
+    await redateInvoice(id, today());
+  } catch (e) {
+    return fail(e);
+  }
+  revalidatePath(`/invoices/${id}`);
+  return { ok: "Dated today." };
 }
