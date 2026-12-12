@@ -196,7 +196,8 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
                       ))}
                     </div>
                   )}
-                  <Submit confirm={isDraftNumber(inv.number) ? t("Post this invoice for EGP {amount}? It gets the next {kind} number.", { amount: money(totals.total), kind: taxed ? t("taxed") : t("non-taxed") }) : t("Post {number} for EGP {amount}?", { number: inv.number, amount: money(totals.total) })}>{t("Post invoice")}</Submit>
+                  {/* The amount the customer pays: after the withholding tax they deduct, when there is one. */}
+                  <Submit confirm={isDraftNumber(inv.number) ? t("Post this invoice for EGP {amount}? It gets the next {kind} number.", { amount: money(totals.due), kind: taxed ? t("taxed") : t("non-taxed") }) : t("Post {number} for EGP {amount}?", { number: inv.number, amount: money(totals.due) })}>{t("Post invoice")}</Submit>
                 </ActionForm>
               </NextStep>
               <Card title={t("Details")}>
@@ -244,7 +245,7 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
                       </details>
                     )}
                     {inv.status === "POSTED" && etaMissing.length === 0 && ["NOT_SENT", "REJECTED", "INVALID"].includes(inv.etaStatus) && (
-                      <EtaSend kind="invoice" id={inv.id} number={inv.number} again={inv.etaStatus !== "NOT_SENT"} mode={signingMode((await etaSettings()).documentVersion)} />
+                      <EtaSend kind="invoice" id={inv.id} number={inv.number} again={inv.etaStatus !== "NOT_SENT"} mode={signingMode((await etaSettings()).documentVersion)} oldDate={inv.date < today() ? { date: t.date(inv.date), today: t.date(today()) } : undefined} />
                     )}
                     {inv.etaUuid && ["SUBMITTED", "VALID", "INVALID"].includes(inv.etaStatus) && (
                       <ActionForm action={checkEta.bind(null, inv.id)}>
@@ -272,7 +273,7 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
                       </details>
                     )}
                     {inv.status === "POSTED" && etaMissing.length === 0 && ["NOT_SENT", "REJECTED", "INVALID"].includes(inv.etaStatus) && (
-                      <EtaSend kind="invoice" id={inv.id} number={inv.number} again={inv.etaStatus !== "NOT_SENT"} mode={signingMode((await etaSettings()).documentVersion)} />
+                      <EtaSend kind="invoice" id={inv.id} number={inv.number} again={inv.etaStatus !== "NOT_SENT"} mode={signingMode((await etaSettings()).documentVersion)} oldDate={inv.date < today() ? { date: t.date(inv.date), today: t.date(today()) } : undefined} />
                     )}
                     {inv.etaUuid && ["SUBMITTED", "VALID", "INVALID"].includes(inv.etaStatus) && (
                       <ActionForm action={checkEta.bind(null, inv.id)}>

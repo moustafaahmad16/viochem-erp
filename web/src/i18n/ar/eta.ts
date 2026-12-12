@@ -2,6 +2,9 @@
 export const eta: Record<string, string> = {
   "Preparing…": "جارٍ التجهيز…",
   "Signing with the e-seal…": "جارٍ التوقيع بالختم الإلكتروني…",
+  "Starting VIOCHEM signer… Type the e-seal PIN if it asks.": "جارٍ تشغيل VIOCHEM signer… اكتب الرقم السري للختم لو طلبه.",
+  "Start VIOCHEM signer": "تشغيل VIOCHEM signer",
+  "Works once VIOCHEM signer has been opened on this computer. Download it from E-invoice settings.": "يعمل بعد فتح VIOCHEM signer على هذا الجهاز مرة واحدة. نزّله من إعدادات الفاتورة الإلكترونية.",
   "Sending…": "جارٍ الإرسال…",
   "The e-seal signer isn't running on this computer. Start VIOCHEM signer, then send again.": "برنامج التوقيع غير مشغّل على هذا الجهاز. شغّل VIOCHEM signer ثم أرسل مرة أخرى.",
   "The e-seal signer couldn't sign it: {reason}": "لم يتمكن برنامج التوقيع من التوقيع: {reason}",
@@ -22,8 +25,8 @@ export const eta: Record<string, string> = {
     "أدخل الرقم السري للفلاشة عندما يطلبه ويندوز. اترك النافذة السوداء مفتوحة، فهي التي توقّع كل فاتورة ترسلها.",
   "Send e-invoices from that computer. If the browser asks to allow access to devices on your network, allow it.":
     "أرسل الفواتير الإلكترونية من هذا الجهاز. إذا طلب المتصفح السماح بالوصول إلى الأجهزة على شبكتك، اسمح بذلك.",
-  "To start it with Windows, put a shortcut to the file in the Startup folder (press Win+R, type shell:startup).":
-    "لتشغيله مع ويندوز، ضع اختصارًا للملف في مجلد بدء التشغيل (اضغط Win+R واكتب shell:startup).",
+  "After that, Send to ETA starts it by itself when it isn't open. The first time, the browser asks to open VIOCHEM signer: tick Always allow, then Open. Keep the file where it is; if you move it, double-click it once again.":
+    "بعد ذلك يشغّله زر الإرسال إلى مصلحة الضرائب تلقائيًا إذا لم يكن مفتوحًا. في المرة الأولى يسأل المتصفح عن فتح VIOCHEM signer: علّم على السماح دائمًا ثم اضغط فتح. اترك الملف في مكانه، وإذا نقلته فافتحه مرة أخرى بنقرتين.",
   "Download VIOCHEM signer": "تنزيل VIOCHEM signer",
   "Check the signer on this computer": "فحص برنامج التوقيع على هذا الجهاز",
   "Running. E-seal: {subject}, valid until {date}.": "يعمل. الختم: {subject}، صالح حتى {date}.",

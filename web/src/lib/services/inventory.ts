@@ -205,6 +205,34 @@ export async function cancelInvoice(invoiceId: number) {
 }
 
 /**
+ * Move a posted invoice to a later day, keeping its number. ETA refuses e-invoices issued too long
+ * before they are sent, so an invoice entered late is dated the day it goes to ETA. Only invoices ETA
+ * doesn't hold are moved. The books, VAT month and customer balance follow the new date on their
+ * own; the stock it took leaves on the new day too, and it falls due by the customer's terms from then.
+ */
+export async function redateInvoice(invoiceId: number, date: Date) {
+  return db.$transaction(async (tx) => {
+    const invoice = await tx.invoice.findUniqueOrThrow({
+      where: { id: invoiceId },
+      include: { customer: true, creditNotes: true, lines: { include: { moves: { include: { lot: true } } } } },
+    });
+    if (invoice.status !== "POSTED") throw new UserError("Only posted invoices can be moved to another date.");
+    if (!["NOT_SENT", "REJECTED", "INVALID"].includes(invoice.etaStatus)) throw new UserError("This invoice is with the tax authority, so its date can't change.");
+    if (date.getTime() === invoice.date.getTime()) return invoice;
+    if (date < invoice.date) throw new UserError(`An invoice can only be moved to a later date than ${formatDate(invoice.date)}.`);
+    if (date > today()) throw new UserError("An invoice can't be dated in the future.");
+    await assertOpen(tx, invoice.date, date);
+    const credit = invoice.creditNotes.find((c) => c.status !== "CANCELLED" && c.date < date);
+    if (credit) throw new UserError(`Credit note ${credit.number} is dated ${formatDate(credit.date)}, before ${formatDate(date)}. Cancel it or pick an earlier date.`);
+    for (const move of invoice.lines.flatMap((l) => l.moves)) {
+      if (isExpired(move.lot, date)) throw new UserError(`Batch ${batchName(move.lot)} expired on ${formatDate(move.lot.expiryDate)}, so it can't be sold on ${formatDate(date)}.`);
+    }
+    await tx.stockMove.updateMany({ where: { invoiceLineId: { in: invoice.lines.map((l) => l.id) } }, data: { date } });
+    return tx.invoice.update({ where: { id: invoiceId }, data: { date, dueDate: addDays(date, invoice.customer.paymentTermsDays) } });
+  });
+}
+
+/**
  * A draft invoice. Unless a number is typed in, it gets the next number of its kind when posted.
  * Non-taxed invoices carry no VAT or withholding tax.
  */
