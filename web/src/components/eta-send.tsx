@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { etaSend, etaTextToSign } from "@/app/(app)/eta-actions";
+import { etaRedateToday, etaSend, etaTextToSign } from "@/app/(app)/eta-actions";
 import { useT } from "@/i18n/client";
 import { LOCAL_SIGNER } from "@/lib/eta/local";
 import type { FormState } from "./forms";
@@ -12,7 +12,7 @@ import { buttonClass } from "./ui";
  * Sends an invoice or credit note to the tax authority. When the e-seal is plugged into this computer,
  * the VIOCHEM signer running here signs the document first; the server checks it signed the right one.
  */
-export function EtaSend({ kind, id, number, again, mode }: { kind: "invoice" | "credit"; id: number; number: string; again: boolean; mode: "none" | "server" | "browser" }) {
+export function EtaSend({ kind, id, number, again, mode, oldDate }: { kind: "invoice" | "credit"; id: number; number: string; again: boolean; mode: "none" | "server" | "browser"; oldDate?: { date: string; today: string } }) {
   const t = useT();
   const router = useRouter();
   const [state, setState] = useState<FormState>();
@@ -34,10 +34,26 @@ export function EtaSend({ kind, id, number, again, mode }: { kind: "invoice" | "
     return { serialized: prep.serialized, signature: body.signature };
   }
 
+  /**
+   * ETA refuses invoices issued too long before they are sent. An invoice dated before today is moved
+   * to today first, keeping its number, unless the user chooses to send it with its own date.
+   */
+  function choose(): "send" | "redate" | null {
+    if (!oldDate) return window.confirm(t("Send {number} to the tax authority?", { number })) ? "send" : null;
+    if (window.confirm(t("{number} is dated {date}. The tax authority refuses invoices with old dates. Change its date to today, {today}, and send it?", { number, ...oldDate }))) return "redate";
+    return window.confirm(t("Send {number} with its own date, {date}?", { number, date: oldDate.date })) ? "send" : null;
+  }
+
   async function send() {
-    if (!window.confirm(t("Send {number} to the tax authority?", { number }))) return;
+    const choice = choose();
+    if (!choice) return;
     setState(undefined);
     try {
+      if (choice === "redate") {
+        setStep("Changing the date…");
+        const moved = await etaRedateToday(id);
+        if (moved?.error) return setState(moved);
+      }
       let signed = null;
       if (mode === "browser") {
         const result = await sign();
@@ -46,11 +62,12 @@ export function EtaSend({ kind, id, number, again, mode }: { kind: "invoice" | "
       }
       setStep("Sending…");
       setState(await etaSend(kind, id, signed));
-      router.refresh();
     } catch {
       setState({ error: "Something went wrong. Please try again." });
     } finally {
       setStep(null);
+      // Shows the new date too when the invoice was moved but sending stopped.
+      router.refresh();
     }
   }
 

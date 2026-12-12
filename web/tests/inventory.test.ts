@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
-import { parseInputDate } from "@/lib/dates";
+import { parseInputDate, today } from "@/lib/dates";
+import { setClosedThrough } from "@/lib/services/lock";
 import {
   addOpeningStock,
   adjustLot,
@@ -9,6 +10,7 @@ import {
   createShipment,
   postInvoice,
   receiveShipment,
+  redateInvoice,
 } from "@/lib/services/inventory";
 import { addCharge } from "@/lib/services/shipment-costs";
 import { marginReport, stockSummary } from "@/lib/services/reports";
@@ -128,5 +130,41 @@ describe("invoice numbers", () => {
 
   it("refuses a number already used", async () => {
     await expect(createInvoice(customer, d("2026-05-02"), { number: "1450" })).rejects.toThrow("Invoice number 1450 is already used.");
+  });
+});
+
+describe("changing a posted invoice's date", () => {
+  it("moves it and the stock it took to a later day, keeping its number", async () => {
+    const c = await db.customer.create({ data: { name: "Late Entry Co", paymentTermsDays: 30 } });
+    await addOpeningStock({ itemId: linalool, qty: 10, unitCostEgp: 100, date: d("2026-01-01"), expiryDate: null, supplierBatchNo: null });
+    const inv = await createInvoice(c.id, d("2026-06-01"));
+    await db.invoiceLine.create({ data: { invoiceId: inv.id, itemId: linalool, qty: 2, unitPrice: 300 } });
+    const posted = await postInvoice(inv.id);
+
+    const moved = await redateInvoice(inv.id, today());
+    expect([moved.number, moved.date, moved.dueDate]).toEqual([posted.number, today(), new Date(today().getTime() + 30 * 86_400_000)]);
+    const moves = await db.stockMove.findMany({ where: { invoiceLine: { invoiceId: inv.id } } });
+    expect(moves.length).toBeGreaterThan(0);
+    expect(moves.every((m) => m.date.getTime() === today().getTime())).toBe(true);
+
+    await expect(redateInvoice(inv.id, d("2026-06-01"))).rejects.toThrow(/later date/);
+    await expect(redateInvoice(inv.id, new Date(today().getTime() + 86_400_000))).rejects.toThrow(/future/);
+  });
+
+  it("refuses an invoice ETA holds, or one in closed books", async () => {
+    const inv = await createInvoice(customer, d("2026-06-02"));
+    await db.invoiceLine.create({ data: { invoiceId: inv.id, itemId: linalool, qty: 1, unitPrice: 300 } });
+    await postInvoice(inv.id);
+    await db.invoice.update({ where: { id: inv.id }, data: { etaStatus: "VALID" } });
+    await expect(redateInvoice(inv.id, today())).rejects.toThrow(/with the tax authority/);
+
+    await db.invoice.update({ where: { id: inv.id }, data: { etaStatus: "REJECTED" } });
+    await setClosedThrough(d("2026-06-30"));
+    try {
+      await expect(redateInvoice(inv.id, today())).rejects.toThrow(/books are closed/);
+    } finally {
+      await setClosedThrough(null);
+    }
+    expect((await redateInvoice(inv.id, today())).date).toEqual(today());
   });
 });

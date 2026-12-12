@@ -244,7 +244,7 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
                       </details>
                     )}
                     {inv.status === "POSTED" && etaMissing.length === 0 && ["NOT_SENT", "REJECTED", "INVALID"].includes(inv.etaStatus) && (
-                      <EtaSend kind="invoice" id={inv.id} number={inv.number} again={inv.etaStatus !== "NOT_SENT"} mode={signingMode((await etaSettings()).documentVersion)} />
+                      <EtaSend kind="invoice" id={inv.id} number={inv.number} again={inv.etaStatus !== "NOT_SENT"} mode={signingMode((await etaSettings()).documentVersion)} oldDate={inv.date < today() ? { date: t.date(inv.date), today: t.date(today()) } : undefined} />
                     )}
                     {inv.etaUuid && ["SUBMITTED", "VALID", "INVALID"].includes(inv.etaStatus) && (
                       <ActionForm action={checkEta.bind(null, inv.id)}>
@@ -272,7 +272,7 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
                       </details>
                     )}
                     {inv.status === "POSTED" && etaMissing.length === 0 && ["NOT_SENT", "REJECTED", "INVALID"].includes(inv.etaStatus) && (
-                      <EtaSend kind="invoice" id={inv.id} number={inv.number} again={inv.etaStatus !== "NOT_SENT"} mode={signingMode((await etaSettings()).documentVersion)} />
+                      <EtaSend kind="invoice" id={inv.id} number={inv.number} again={inv.etaStatus !== "NOT_SENT"} mode={signingMode((await etaSettings()).documentVersion)} oldDate={inv.date < today() ? { date: t.date(inv.date), today: t.date(today()) } : undefined} />
                     )}
                     {inv.etaUuid && ["SUBMITTED", "VALID", "INVALID"].includes(inv.etaStatus) && (
                       <ActionForm action={checkEta.bind(null, inv.id)}>
