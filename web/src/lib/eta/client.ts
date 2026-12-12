@@ -14,7 +14,8 @@ import { serialize, type EtaDocument } from "./document";
  * browser instead, by the VIOCHEM signer running on the computer the token is plugged into.
  *
  * The Windows app keeps the environment, client ID and secret in its desktop.json instead, set from
- * Settings → E-invoice, and runs the signer itself on the computer it is installed on.
+ * Settings → E-invoice, and runs the signer itself on the computer it is installed on, unless the
+ * e-seal is plugged into the computer invoices are sent from; then that one signs in the browser.
  */
 
 const HOSTS = {
@@ -32,12 +33,14 @@ export function etaConfig() {
     clientSecret: saved?.clientSecret || process.env.ETA_CLIENT_SECRET || "",
     signerUrl: process.env.ETA_SIGNER_URL ?? "",
     signerToken: process.env.ETA_SIGNER_TOKEN ?? "",
+    sealOn: saved?.sealOn === "sender" ? "sender" : "here",
   } as const;
 }
 
 /** Where signatures come from: none for version 0.9, a service the server calls, or the signer next to the browser. */
 export function signingMode(version: string): "none" | "server" | "browser" {
   if (version === "0.9") return "none";
+  if (isDesktop() && readConfig().eta.sealOn === "sender") return "browser";
   return etaConfig().signerUrl ? "server" : "browser";
 }
 

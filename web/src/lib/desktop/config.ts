@@ -23,7 +23,17 @@ export type DesktopConfig = {
   keepBackups: number;
   /** A Google Drive or OneDrive folder each daily backup is also copied to. Empty means off. */
   offsiteDir: string;
-  eta: { environment: "preprod" | "production"; clientId: string; clientSecret: string };
+  eta: {
+    environment: "preprod" | "production";
+    clientId: string;
+    clientSecret: string;
+    /**
+     * Where the e-seal USB token is plugged in: "here", on the computer VIOCHEM is installed on, which
+     * signs for every device; or "sender", on the computer invoices are sent from (the accountant's
+     * laptop), which runs VIOCHEM signer itself and signs in the browser.
+     */
+    sealOn: "here" | "sender";
+  };
   /** The online inbox sales reps outside the office send customer requests to (see inbox.ts). */
   inbox: InboxConfig;
 };
@@ -35,7 +45,7 @@ const DEFAULTS: DesktopConfig = {
   backupDir: "",
   keepBackups: 30,
   offsiteDir: "",
-  eta: { environment: "preprod", clientId: "", clientSecret: "" },
+  eta: { environment: "preprod", clientId: "", clientSecret: "", sealOn: "here" },
   inbox: { url: "", key: "", reps: [] },
 };
 
