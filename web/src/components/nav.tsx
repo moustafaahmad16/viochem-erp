@@ -51,7 +51,7 @@ export const SECTIONS: { title: string; links: { href: string; label: string; ic
 /** Hidden while the wide-screen bar is slim, shown once it slides open. */
 const REVEAL = "lg:opacity-0 lg:transition-opacity lg:group-hover/nav:opacity-100 lg:group-focus-within/nav:opacity-100";
 
-export function Nav({ user, isAdmin, desktop, logout }: { user: string; isAdmin: boolean; desktop: boolean; logout: () => Promise<void> }) {
+export function Nav({ user, isAdmin, desktop, version, logout }: { user: string; isAdmin: boolean; desktop: boolean; version: string; logout: () => Promise<void> }) {
   const path = usePathname();
   const t = useT();
   const [open, setOpen] = useState(false);
@@ -89,6 +89,13 @@ export function Nav({ user, isAdmin, desktop, logout }: { user: string; isAdmin:
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/logo.png" alt="Viochem" className="h-14 w-auto max-w-none lg:mt-3 lg:h-auto lg:w-10 lg:group-hover/nav:mt-0 lg:group-hover/nav:h-14 lg:group-hover/nav:w-auto lg:group-focus-within/nav:mt-0 lg:group-focus-within/nav:h-14 lg:group-focus-within/nav:w-auto" />
           </Link>
+          {/* Always in sight, even in the slim bar, so anyone can say which version they're on. */}
+          {version && (
+            <div className="mt-1 whitespace-nowrap text-[10px] leading-tight text-slate-400 lg:text-center lg:group-hover/nav:text-start lg:group-focus-within/nav:text-start" dir="ltr" title={`${t("Version")} ${version}`}>
+              <span className={`lg:hidden lg:group-hover/nav:inline lg:group-focus-within/nav:inline`}>{t("Version")} </span>
+              {version}
+            </div>
+          )}
         </div>
         <nav className="flex-1 space-y-5 overflow-y-auto overflow-x-hidden px-3 pb-4">
           {sections.map((s) => (

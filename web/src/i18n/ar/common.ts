@@ -30,6 +30,7 @@ export const common: Record<string, string> = {
   Users: "المستخدمون",
   "E-invoice": "الفاتورة الإلكترونية",
   "Sign out": "تسجيل الخروج",
+  Version: "الإصدار",
   Menu: "القائمة",
 
   // Sign in

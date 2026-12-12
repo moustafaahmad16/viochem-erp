@@ -2,7 +2,8 @@ name: Windows app
 # Builds the VIOCHEM installer for Windows (web/desktop). Every run keeps the installer as a
 # download on the run's page. Every push to main also publishes it as a GitHub release named
 # v1.0.<run number>, with latest.yml beside it: the installed app reads that to update itself
-# (web/desktop/updater.js).
+# (web/desktop/updater.js). Each of those is also added to releases.csv on the "release-log" release,
+# which the "VIOCHEM updates log" Google Sheet reads with IMPORTDATA.
 on:
   pull_request:
     paths: ["web/**", ".github/workflows/desktop.yml"]
@@ -76,3 +77,32 @@ jobs:
         run: |
           gh release list --limit 200 --json tagName,createdAt --jq 'sort_by(.createdAt) | reverse | .[15:] | .[].tagName' |
             grep '^v1\.0\.' | while read -r tag; do gh release delete "$tag" --cleanup-tag --yes; done || true
+
+  # One line per update in releases.csv (newest first): version, date, what changed, its pull request.
+  release-log:
+    needs: installer
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VERSION: 1.0.${{ github.run_number }}
+    steps:
+      - shell: bash
+        run: |
+          set -euo pipefail
+          if ! gh release download release-log -p releases.csv; then
+            printf '%s\n' 'Version,Date (Cairo),What changed,Pull request,Download' > releases.csv
+            gh release view release-log >/dev/null 2>&1 || gh release create release-log --latest=false \
+              --title "VIOCHEM update log" --notes "releases.csv lists every update of the Windows app. Not an installer."
+          fi
+          pr=$(gh api "repos/$GH_REPO/commits/$GITHUB_SHA/pulls" --jq '.[0] // {}')
+          title=$(jq -r '.title // empty' <<<"$pr")
+          link=$(jq -r '.html_url // empty' <<<"$pr")
+          [ -n "$title" ] || title=$(gh api "repos/$GH_REPO/commits/$GITHUB_SHA" --jq '.commit.message | split("\n")[0]')
+          row=$(jq -rn --arg v "$VERSION" --arg d "$(TZ=Africa/Cairo date '+%Y-%m-%d %H:%M')" --arg t "$title" --arg p "$link" \
+            --arg dl "https://github.com/$GH_REPO/releases/tag/v$VERSION" '[$v, $d, $t, $p, $dl] | @csv')
+          { head -n 1 releases.csv; echo "$row"; tail -n +2 releases.csv; } > new.csv
+          mv new.csv releases.csv
+          cat releases.csv
+          gh release upload release-log releases.csv --clobber

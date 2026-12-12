@@ -14,6 +14,12 @@ export const isDesktop = () => Boolean(process.env.VIOCHEM_DATA_DIR);
  * SQLite file on the server's disk, open to the internet, so it has no first-run page, the session
  * cookie is https-only, and backups are downloaded and restored in the browser.
  */
+/**
+ * The version shown at the side of every page: the Windows app's (it passes VIOCHEM_VERSION, the
+ * same number as its release on GitHub), or on the website the commit it was built from.
+ */
+export const appVersion = () => process.env.VIOCHEM_VERSION || process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) || "";
+
 export const isCloud = () => isDesktop() && Boolean(process.env.VIOCHEM_CLOUD);
 
 export type DesktopConfig = {
