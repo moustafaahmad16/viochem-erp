@@ -32,7 +32,7 @@ export default async function NewRequestPage({ searchParams }: PageProps<"/reque
       ) : (
         <ActionForm action={createRequest} className="max-w-4xl space-y-4">
           <div className="grid max-w-xl gap-3 sm:grid-cols-2">
-            <Select label={t("Customer")} name="customerId" defaultValue={selected} options={customers.map((c) => ({ value: c.id, label: c.name }))} placeholder={t("Choose…")} required />
+            <Select label={t("Customer")} name="customerId" defaultValue={selected} options={customers.map((c) => ({ value: c.id, label: c.name, keywords: c.legalName ?? undefined }))} placeholder={t("Choose…")} required />
             <Field label={t("Date")} name="date" type="date" defaultValue={toInputDate(today())} required />
           </div>
           <Card padded={false}>

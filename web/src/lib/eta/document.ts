@@ -158,6 +158,7 @@ export function problems(d: { issuer: Party; activityCode: string; receiver: Par
   if (!i.governate || !i.city || !i.street || !i.buildingNo) out.push("VIOCHEM's address isn't complete in E-invoice settings.");
   const r = d.receiver;
   // A person buying less than EGP 50,000 needs no ID or address; everyone else does.
+  if (!r.name) out.push(`${r.label} needs a legal name (as on the tax card) before an e-invoice can be sent.`);
   const needsDetails = r.type !== "P" || new Decimal(d.total).gte(50000);
   if (r.type === "B" && !/^\d{9}$/.test(r.id)) out.push(`${r.label} needs a 9-digit tax registration number.`);
   if (r.type !== "B" && needsDetails && !r.id) out.push(`${r.label} needs a national ID or passport number for invoices of EGP 50,000 or more.`);

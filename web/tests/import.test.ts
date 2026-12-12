@@ -112,6 +112,14 @@ describe("importRows", () => {
     expect((await db.customer.findMany()).filter((c) => c.name.toLowerCase() === "import test co")).toHaveLength(1);
   });
 
+  it("reads known and legal names, and keeps a saved legal name when the cell is empty", async () => {
+    await importRows("customers", [["Known name", "Legal name"], ["Nile Aromas", "Nile Aromatic Chemicals Co. S.A.E."]]);
+    const r = await importRows("customers", [["Known name", "Legal name", "Phone"], ["nile aromas", "", "3"]]);
+    expect(r).toEqual({ errors: [], created: 0, updated: 1 });
+    const c = (await db.customer.findMany()).find((x) => x.name.toLowerCase() === "nile aromas")!;
+    expect([c.legalName, c.phone]).toEqual(["Nile Aromatic Chemicals Co. S.A.E.", "3"]);
+  });
+
   it("saves nothing when a stock row names an unknown product", async () => {
     const before = await db.lot.count();
     const r = await importRows("stock", [

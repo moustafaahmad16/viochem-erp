@@ -80,7 +80,11 @@ model Supplier {
 
 model Customer {
   id                 Int               @id @default(autoincrement())
+  // The name people at VIOCHEM call the customer by. It is what lists, searches and forms show.
   name               String            @unique
+  // The registered name, as on the tax card. E-invoices and printed tax invoices use it, and an
+  // e-invoice can't be sent until it is entered.
+  legalName          String?
   taxId              String?
   phone              String?
   email              String?

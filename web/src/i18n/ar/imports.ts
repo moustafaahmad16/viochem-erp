@@ -290,7 +290,7 @@ export const imports: Record<string, string> = {
     "نزّل القالب واملأه ثم ارفعه. إذا كان في أي صف مشكلة، لن يُحفظ شيء وستظهر لك كل المشاكل مرة واحدة.",
   "Adds new products and updates existing ones with the same code.": "يضيف منتجات جديدة ويحدّث المنتجات الموجودة بنفس الكود.",
   "Adds new suppliers and updates existing ones with the same name.": "يضيف موردين جددًا ويحدّث الموردين الموجودين بنفس الاسم.",
-  "Adds new customers and updates existing ones with the same name.": "يضيف عملاء جددًا ويحدّث العملاء الموجودين بنفس الاسم.",
+  "Adds new customers and updates existing ones with the same known name.": "يضيف عملاء جددًا ويحدّث العملاء الموجودين بنفس الاسم المتداول.",
   "Adds one batch per row for stock you already have. Import products first.": "يضيف تشغيلة لكل صف للمخزون الموجود لديك. استورد المنتجات أولًا.",
   "Download the products template (.xlsx)": "تنزيل قالب المنتجات (.xlsx)",
   "Download the suppliers template (.xlsx)": "تنزيل قالب الموردين (.xlsx)",

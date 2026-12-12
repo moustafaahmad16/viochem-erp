@@ -33,7 +33,7 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
     <>
       <PageHeader
         title={c.name}
-        subtitle={[c.taxId && t("Tax no. {taxId}", { taxId: c.taxId }), c.paymentTermsDays ? t("Pays within {n} days", { n: c.paymentTermsDays }) : t("Cash on delivery")].filter(Boolean).join(" · ")}
+        subtitle={[c.legalName ? t("Legal name: {name}", { name: c.legalName }) : t("No legal name yet: e-invoices can't be sent"), c.taxId && t("Tax no. {taxId}", { taxId: c.taxId }), c.paymentTermsDays ? t("Pays within {n} days", { n: c.paymentTermsDays }) : t("Cash on delivery")].filter(Boolean).join(" · ")}
         back={{ href: "/customers", label: t("Customers") }}
         actions={
           <>

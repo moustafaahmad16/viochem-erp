@@ -163,9 +163,17 @@ export const sales: Record<string, string> = {
   "{name} needs a national ID or passport number for invoices of EGP 50,000 or more.":
     "{name} يحتاج إلى رقم قومي أو رقم جواز سفر للفواتير بقيمة 50,000 ج.م أو أكثر.",
   "{name} needs an address.": "{name} يحتاج إلى عنوان.",
+  "{name} needs a legal name (as on the tax card) before an e-invoice can be sent.": "{name} يحتاج إلى الاسم القانوني (كما في البطاقة الضريبية) قبل إرسال فاتورة إلكترونية.",
   "{product} has no ETA item code.": "{product} ليس له كود صنف في منظومة الفاتورة الإلكترونية.",
 
   // Customers
+  "Known name": "الاسم المتداول",
+  "Legal name": "الاسم القانوني",
+  "What you call them inside VIOCHEM": "الاسم الذي تستخدمونه داخل VIOCHEM",
+  "As on their tax card. Sent on e-invoices and printed on tax invoices; needed before an e-invoice can be sent.":
+    "كما في البطاقة الضريبية. يُرسل في الفاتورة الإلكترونية ويُطبع على الفاتورة الضريبية، ولا يمكن إرسال فاتورة إلكترونية بدونه.",
+  "Legal name: {name}": "الاسم القانوني: {name}",
+  "No legal name yet: e-invoices can't be sent": "لا يوجد اسم قانوني بعد: لا يمكن إرسال فواتير إلكترونية",
   "{n} customers": "{n} عميل",
   "No customers yet.": "لا يوجد عملاء بعد.",
   "Tax no. {taxId}": "رقم التسجيل الضريبي {taxId}",

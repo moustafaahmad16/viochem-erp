@@ -37,7 +37,7 @@ function CreditNoteSheet({ cn }: { cn: Note }) {
       <section className="mt-6 grid grid-cols-2 gap-8">
         <div>
           <div className="text-xs uppercase text-slate-500">Customer · العميل</div>
-          <div className="mt-1 text-base font-semibold">{cn.customer.name}</div>
+          <div className="mt-1 text-base font-semibold">{cn.customer.legalName || cn.customer.name}</div>
           {customerAddress(cn.customer) && <div className="whitespace-pre-line text-slate-600">{customerAddress(cn.customer)}</div>}
           {cn.customer.taxId && <div className="text-slate-600">Tax no. · رقم التسجيل الضريبي: {cn.customer.taxId}</div>}
         </div>

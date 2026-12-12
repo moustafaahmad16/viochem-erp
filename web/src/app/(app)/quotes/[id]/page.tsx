@@ -256,7 +256,7 @@ export default async function QuotePage({ params }: PageProps<"/quotes/[id]">) {
               {isOpen && (
                 <Option title={t("Details")}>
                   <ActionForm action={updateQuote.bind(null, q.id)}>
-                    <Select label={t("Customer")} name="customerId" defaultValue={q.customerId} options={customers.map((c) => ({ value: c.id, label: c.name }))} />
+                    <Select label={t("Customer")} name="customerId" defaultValue={q.customerId} options={customers.map((c) => ({ value: c.id, label: c.name, keywords: c.legalName ?? undefined }))} />
                     <Field label={t("Quotation date")} name="date" type="date" defaultValue={toInputDate(q.date)} required />
                     <Field label={t("Valid until")} name="validUntil" type="date" defaultValue={toInputDate(q.validUntil)} />
                     <Select label={t("Quotation type")} name="kind" defaultValue={q.kind} options={[{ value: "TAXED", label: t("Taxed (adds 14% VAT)") }, { value: "NON_TAXED", label: t("Non-taxed (no VAT)") }]} />

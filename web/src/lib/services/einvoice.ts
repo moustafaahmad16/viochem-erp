@@ -16,7 +16,7 @@ export function describeError(error: unknown): string {
   return [head, ...details].filter(Boolean).join("\n") || JSON.stringify(error);
 }
 
-type EtaCustomer = { name: string; etaType: string | null; taxId: string | null; country: string | null; address: string | null; governate: string | null; city: string | null; street: string | null; buildingNo: string | null };
+type EtaCustomer = { name: string; legalName: string | null; etaType: string | null; taxId: string | null; country: string | null; address: string | null; governate: string | null; city: string | null; street: string | null; buildingNo: string | null };
 
 /**
  * The address parts ETA asks for. Most customers only have their address as one line, as other
@@ -49,7 +49,8 @@ async function buildFor(d: {
   const receiver: Party = {
     type: c.etaType === "P" || c.etaType === "F" ? c.etaType : "B",
     id: c.taxId ?? "",
-    name: c.name,
+    // The registered name; the name used inside VIOCHEM never goes to the tax authority.
+    name: c.legalName?.trim() ?? "",
     country: c.country || "EG",
     ...receiverAddress(c),
   };

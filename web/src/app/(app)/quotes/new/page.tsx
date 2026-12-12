@@ -26,7 +26,7 @@ export default async function NewQuotePage({ searchParams }: PageProps<"/quotes/
           </div>
         ) : (
           <ActionForm action={createQuote}>
-            <Select label={t("Customer")} name="customerId" defaultValue={selected} options={customers.map((c) => ({ value: c.id, label: c.name }))} placeholder={t("Choose…")} required />
+            <Select label={t("Customer")} name="customerId" defaultValue={selected} options={customers.map((c) => ({ value: c.id, label: c.name, keywords: c.legalName ?? undefined }))} placeholder={t("Choose…")} required />
             <div className="grid gap-3 sm:grid-cols-2">
               <Select label={t("Quotation type")} name="kind" defaultValue="TAXED" options={[{ value: "TAXED", label: t("Taxed (adds 14% VAT)") }, { value: "NON_TAXED", label: t("Non-taxed (no VAT)") }]} />
               <Field label={t("Quotation date")} name="date" type="date" defaultValue={toInputDate(day)} required />

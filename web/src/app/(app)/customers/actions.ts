@@ -9,7 +9,8 @@ import { db } from "@/lib/db";
 import { assertOpeningOpen } from "@/lib/services/lock";
 
 const data = (fd: FormData) => ({
-  name: required(fd, "name", "Name"),
+  name: required(fd, "name", "Known name"),
+  legalName: text(fd, "legalName"),
   taxId: text(fd, "taxId"),
   phone: text(fd, "phone"),
   email: text(fd, "email"),

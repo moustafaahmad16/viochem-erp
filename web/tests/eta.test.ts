@@ -2,7 +2,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { db } from "@/lib/db";
 import { parseInputDate } from "@/lib/dates";
 import { buildDocument, issuedAt, problems, serialize, type Party } from "@/lib/eta/document";
-import { receiverAddress, refreshStatus, sendInvoice, textToSign } from "@/lib/services/einvoice";
+import { prepare, receiverAddress, refreshStatus, sendInvoice, textToSign } from "@/lib/services/einvoice";
 import { signingMode } from "@/lib/eta/client";
 import { addOpeningStock, createInvoice, postInvoice } from "@/lib/services/inventory";
 
@@ -49,6 +49,7 @@ describe("ETA documents", () => {
       "Fragrance Co needs an address.",
       "Linalool has no ETA item code.",
     ]);
+    expect(problems({ ...base, receiver: { ...base.receiver, name: "" } })).toEqual(["Fragrance Co needs a legal name (as on the tax card) before an e-invoice can be sent."]);
     // A person buying under EGP 50,000 needs no ID or address.
     expect(problems({ ...base, receiver: { ...base.receiver, type: "P", id: "", street: "" }, total: 49999 })).toEqual([]);
   });
@@ -81,7 +82,7 @@ describe("sending to ETA", () => {
     await db.etaSettings.upsert({ where: { id: 1 }, create: {}, update: {} });
     await db.etaSettings.update({ where: { id: 1 }, data: { taxId: "100324932", activityCode: "4669", governate: "Cairo", city: "Nasr City", street: "Abbas El Akkad", buildingNo: "12", documentVersion: "0.9" } });
     const item = await db.item.create({ data: { code: "ETA-ITEM", name: "Geraniol", etaItemCode: "EG-100324932-GER" } });
-    const customer = await db.customer.create({ data: { name: "ETA Customer", taxId: "200111222", governate: "Giza", city: "Dokki", street: "Tahrir", buildingNo: "5" } });
+    const customer = await db.customer.create({ data: { name: "ETA Customer", legalName: "ETA Customer for Trading S.A.E.", taxId: "200111222", governate: "Giza", city: "Dokki", street: "Tahrir", buildingNo: "5" } });
     await addOpeningStock({ itemId: item.id, qty: 10, unitCostEgp: 100, date: d("2022-01-01"), expiryDate: null, supplierBatchNo: null });
     const inv = await createInvoice(customer.id, d("2022-02-01"));
     await db.invoiceLine.create({ data: { invoiceId: inv.id, itemId: item.id, qty: 2, unitPrice: 500 } });
@@ -95,6 +96,15 @@ describe("sending to ETA", () => {
       const key = Object.keys(routes).find((k) => url.includes(k));
       return new Response(JSON.stringify(routes[key!]), { status: key === "documentsubmissions" ? 202 : 200 });
     });
+
+  it("sends the legal name, and won't send without one", async () => {
+    const inv = await db.invoice.findUniqueOrThrow({ where: { id: invoiceId } });
+    await db.customer.update({ where: { id: inv.customerId }, data: { legalName: null } });
+    await expect(sendInvoice(invoiceId)).rejects.toThrow(/ETA Customer needs a legal name/);
+    await db.customer.update({ where: { id: inv.customerId }, data: { legalName: "ETA Customer for Trading S.A.E." } });
+    const { document } = await prepare(invoiceId);
+    expect(document.receiver.name).toBe("ETA Customer for Trading S.A.E.");
+  });
 
   it("keeps a rejection's reasons so they can be fixed", async () => {
     vi.stubGlobal("fetch", respond({ "connect/token": { access_token: "t" }, documentsubmissions: { acceptedDocuments: [], rejectedDocuments: [{ internalId: "x", error: { message: "Validation Error", details: [{ propertyPath: "receiver.id", message: "Invalid taxpayer" }] } }] } }));

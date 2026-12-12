@@ -7,7 +7,8 @@ export async function CustomerFields({ c }: { c?: Customer }) {
   const t = await getT();
   return (
     <>
-      <Field label={t("Name")} name="name" defaultValue={c?.name} required />
+      <Field label={t("Known name")} name="name" defaultValue={c?.name} required hint={t("What you call them inside VIOCHEM")} />
+      <Field label={t("Legal name")} name="legalName" defaultValue={c?.legalName ?? ""} hint={t("As on their tax card. Sent on e-invoices and printed on tax invoices; needed before an e-invoice can be sent.")} />
       <Field label={t("Tax registration number")} name="taxId" defaultValue={c?.taxId ?? ""} hint={t("9 digits; for a person, their national ID")} dir="ltr" />
       <div className="grid grid-cols-2 gap-3">
         <Field label={t("Phone")} name="phone" defaultValue={c?.phone ?? ""} dir="ltr" />

@@ -201,7 +201,7 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
               </NextStep>
               <Card title={t("Details")}>
                 <ActionForm action={updateInvoice.bind(null, inv.id)}>
-                  <Select label={t("Customer")} name="customerId" defaultValue={inv.customerId} options={customers.map((c) => ({ value: c.id, label: c.name }))} />
+                  <Select label={t("Customer")} name="customerId" defaultValue={inv.customerId} options={customers.map((c) => ({ value: c.id, label: c.name, keywords: c.legalName ?? undefined }))} />
                   <Field label={t("Invoice date")} name="date" type="date" defaultValue={toInputDate(inv.date)} required />
                   <Select label={t("Invoice type")} name="kind" defaultValue={inv.kind} options={[{ value: "TAXED", label: t("Taxed (with VAT, sent to ETA)") }, { value: "NON_TAXED", label: t("Non-taxed (NT, no VAT)") }]} />
                   <Field label={t("Invoice number")} name="number" defaultValue={isDraftNumber(inv.number) ? "" : inv.number} dir="ltr" hint={t("Leave empty to number it when it is posted")} />

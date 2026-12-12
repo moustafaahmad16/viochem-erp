@@ -47,9 +47,10 @@ export const KINDS: Record<KindName, { label: string; description: string; colum
   },
   customers: {
     label: "Customers",
-    description: "Adds new customers and updates existing ones with the same name.",
+    description: "Adds new customers and updates existing ones with the same known name.",
     columns: [
-      { key: "name", title: "Name", required: true, example: "Cairo Fragrance House" },
+      { key: "name", title: "Known name", aliases: ["Name"], required: true, example: "Cairo Fragrance", note: "What you call them inside VIOCHEM. A row with a known name already saved updates that customer." },
+      { key: "legalName", title: "Legal name", example: "Cairo Fragrance House for Trading S.A.E.", note: "As on their tax card. Needed before an e-invoice can be sent. Empty keeps what is saved." },
       { key: "taxId", title: "Tax registration number", example: "200111222" },
       { key: "phone", title: "Phone", example: "" },
       { key: "email", title: "Email", example: "" },
@@ -150,6 +151,7 @@ type Terms = { paymentTermsDays?: number; openingBalance?: string; openingBalanc
 export type SupplierRow = { name: string; country: string | null; currency: string; email: string | null; phone: string | null; notes: string | null; openingFxRate?: string } & Terms;
 export type CustomerRow = {
   name: string;
+  legalName?: string;
   taxId: string | null;
   phone: string | null;
   email: string | null;
@@ -209,6 +211,8 @@ const PARSERS = {
     street: text(r.street),
     buildingNo: text(r.buildingNo),
     name: text(r.name)!,
+    // Left out when empty, so a file without legal names never wipes the ones already saved.
+    ...(text(r.legalName) ? { legalName: text(r.legalName)! } : {}),
     taxId: text(r.taxId),
     phone: text(r.phone),
     email: text(r.email),

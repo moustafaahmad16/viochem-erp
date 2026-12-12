@@ -38,7 +38,7 @@ function InvoiceSheet({ inv }: { inv: Invoice }) {
       <section className="mt-6 grid grid-cols-2 gap-8">
         <div>
           <div className="text-xs uppercase text-slate-500">Bill to · العميل</div>
-          <div className="mt-1 text-base font-semibold">{inv.customer.name}</div>
+          <div className="mt-1 text-base font-semibold">{inv.customer.legalName || inv.customer.name}</div>
           {customerAddress(inv.customer) && <div className="whitespace-pre-line text-slate-600">{customerAddress(inv.customer)}</div>}
           {inv.customer.taxId && <div className="text-slate-600">Tax no. · رقم التسجيل الضريبي: {inv.customer.taxId}</div>}
         </div>

@@ -32,12 +32,12 @@ export async function findAnything(query: string): Promise<FindGroup[]> {
   const recent = { orderBy: { id: "desc" as const }, take: LIMIT };
 
   const [customers, suppliers, items] = await Promise.all([
-    db.customer.findMany({ select: { id: true, name: true } }),
+    db.customer.findMany({ select: { id: true, name: true, legalName: true } }),
     db.supplier.findMany({ select: { id: true, name: true } }),
     db.item.findMany({ select: { id: true, name: true, code: true, casNumber: true, active: true } }),
   ]);
   const groups: FindGroup[] = [
-    { title: "Customers", hits: best(customers, q, (c) => ({ label: c.name })).map((c) => ({ href: `/customers/${c.id}`, label: c.name })) },
+    { title: "Customers", hits: best(customers, q, (c) => ({ label: c.name, keywords: c.legalName ?? undefined })).map((c) => ({ href: `/customers/${c.id}`, label: c.name })) },
     { title: "Suppliers", hits: best(suppliers, q, (s) => ({ label: s.name })).map((s) => ({ href: `/suppliers/${s.id}`, label: s.name })) },
     {
       title: "Products",

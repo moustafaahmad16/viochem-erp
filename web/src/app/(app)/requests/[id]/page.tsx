@@ -145,7 +145,7 @@ export default async function RequestPage({ params }: PageProps<"/requests/[id]"
           {isOpen && (
             <Card title={t("Details")}>
               <ActionForm action={updateRequest.bind(null, r.id)}>
-                <Select label={t("Customer")} name="customerId" defaultValue={r.customerId} options={customers.map((c) => ({ value: c.id, label: c.name }))} />
+                <Select label={t("Customer")} name="customerId" defaultValue={r.customerId} options={customers.map((c) => ({ value: c.id, label: c.name, keywords: c.legalName ?? undefined }))} />
                 <Field label={t("Date")} name="date" type="date" defaultValue={toInputDate(r.date)} required />
                 <TextArea label={t("Notes")} name="notes" defaultValue={r.notes ?? ""} hint={t("Copied onto the quotation.")} />
                 <Submit variant="secondary">{t("Save")}</Submit>

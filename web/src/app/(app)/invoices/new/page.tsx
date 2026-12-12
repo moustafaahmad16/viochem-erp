@@ -24,7 +24,7 @@ export default async function NewInvoicePage({ searchParams }: PageProps<"/invoi
           </div>
         ) : (
           <ActionForm action={createInvoice}>
-            <Select label={t("Customer")} name="customerId" defaultValue={selected} options={customers.map((c) => ({ value: c.id, label: c.name }))} placeholder={t("Choose…")} required />
+            <Select label={t("Customer")} name="customerId" defaultValue={selected} options={customers.map((c) => ({ value: c.id, label: c.name, keywords: c.legalName ?? undefined }))} placeholder={t("Choose…")} required />
             <div className="grid gap-3 sm:grid-cols-2">
               <Select label={t("Invoice type")} name="kind" defaultValue="TAXED" options={[{ value: "TAXED", label: t("Taxed (with VAT, sent to ETA)") }, { value: "NON_TAXED", label: t("Non-taxed (NT, no VAT)") }]} />
               <Field label={t("Invoice date")} name="date" type="date" defaultValue={toInputDate(today())} required />
