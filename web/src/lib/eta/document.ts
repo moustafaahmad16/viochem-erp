@@ -139,13 +139,21 @@ export function withSignature(doc: EtaDocument, signature: string | null) {
 
 /**
  * When the invoice was issued, in UTC as ETA wants it. ETA refuses times in the future, so the
- * time of posting is used when it is on the invoice's day, otherwise 10:00 Cairo on that day.
+ * time of posting is used when it is on the invoice's day, otherwise 10:00 Cairo on that day, or
+ * earlier on that day if 10:00 hasn't come yet. Never the time now: the e-seal signs this text
+ * before it is sent, so it must come out the same both times.
  */
 export function issuedAt(invoiceDate: Date, postedAt: Date | null, now = new Date()): string {
   const day = invoiceDate.toISOString().slice(0, 10);
   const cairoDay = (t: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo" }).format(t);
-  let t = postedAt && cairoDay(postedAt) === day ? postedAt : new Date(`${day}T08:00:00Z`);
-  if (t > now) t = new Date(now.getTime() - 60_000);
+  const candidates = [
+    ...(postedAt && cairoDay(postedAt) === day ? [postedAt] : []),
+    new Date(`${day}T08:00:00Z`),
+    new Date(`${day}T00:00:00Z`),
+    // The start of that day in Cairo (01:00 in summer time).
+    new Date(`${day}T00:00:00+02:00`),
+  ];
+  const t = candidates.find((c) => c <= now) ?? candidates[candidates.length - 1];
   return t.toISOString().replace(/\.\d{3}Z$/, "Z");
 }
 
