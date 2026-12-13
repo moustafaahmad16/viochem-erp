@@ -150,6 +150,9 @@ export default async function CreditNotePage({ params }: PageProps<"/credit-note
                     {cn.etaUuid && cn.etaLongId && (
                       <p>
                         <a href={shareUrl(cn.etaUuid, cn.etaLongId)} target="_blank" rel="noreferrer" className="font-medium text-brand-700 hover:underline">{t("Open on the ETA portal")}</a>
+                        {cn.etaStatus === "VALID" && (
+                          <a href={`/eta-pdf/credit/${cn.id}`} target="_blank" rel="noreferrer" className="ms-4 font-medium text-brand-700 hover:underline">{t("E-invoice PDF")}</a>
+                        )}
                         <span className="block text-xs text-slate-500">{t("Sent {when}", { when: cn.etaSentAt?.toLocaleString(t.lang === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { timeZone: "Africa/Cairo", dateStyle: "medium", timeStyle: "short" }) ?? "" })}</span>
                       </p>
                     )}

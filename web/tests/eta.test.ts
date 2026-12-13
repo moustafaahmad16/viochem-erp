@@ -6,7 +6,7 @@ import { db } from "@/lib/db";
 import { parseInputDate } from "@/lib/dates";
 import { buildDocument, issuedAt, problems, serialize, type Party } from "@/lib/eta/document";
 import { receiverAddress, refreshStatus, sendInvoice, textToSign } from "@/lib/services/einvoice";
-import { signingMode } from "@/lib/eta/client";
+import { documentPdf, signingMode } from "@/lib/eta/client";
 import { addOpeningStock, createInvoice, postInvoice } from "@/lib/services/inventory";
 
 const issuer: Party = { type: "B", id: "100324932", name: "VIOCHEM", country: "EG", governate: "Cairo", city: "Nasr City", street: "Abbas El Akkad", buildingNo: "12", branchId: "0" };
@@ -122,6 +122,14 @@ describe("sending to ETA", () => {
 
     inv = await refreshStatus(invoiceId);
     expect(inv.etaStatus).toBe("VALID");
+
+    // The tax authority's own PDF, for the customer.
+    const pdf = vi.fn(async (url: string) =>
+      url.includes("connect/token") ? new Response(JSON.stringify({ access_token: "t" })) : url.endsWith("/documents/U1/pdf") ? new Response("%PDF-1.7") : new Response("", { status: 400 }),
+    );
+    vi.stubGlobal("fetch", pdf);
+    expect(new TextDecoder().decode(await documentPdf("U1"))).toBe("%PDF-1.7");
+    await expect(documentPdf("U2")).rejects.toThrow(/still checking it/);
   });
 
   it("sends a version 1.0 invoice with the signature made by the e-seal next to the browser", async () => {

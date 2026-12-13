@@ -36,6 +36,9 @@ export const eta: Record<string, string> = {
   "The e-seal USB token is plugged into": "فلاشة الختم الإلكتروني متركّبة في",
   "This computer, where VIOCHEM is installed": "هذا الجهاز، المثبّت عليه VIOCHEM",
   "The computer invoices are sent from (e.g. the accountant's laptop)": "الجهاز الذي تُرسل منه الفواتير (مثل لابتوب المحاسب)",
+  "E-invoice PDF": "الفاتورة الضريبية (PDF)",
+  "The tax authority is still checking it. Try again in a minute.": "مصلحة الضرائب ما زالت تراجعها. حاول مرة أخرى بعد دقيقة.",
+  "The tax authority didn't give the PDF ({status}).": "لم تُرسل مصلحة الضرائب ملف PDF ({status}).",
   "This website may not use the e-seal.": "غير مسموح لهذا الموقع باستخدام الختم الإلكتروني.",
   "No e-seal certificate found. Plug in the USB token, make sure its driver is installed, and start the signer again.":
     "لم يُعثر على شهادة الختم الإلكتروني. وصّل الفلاشة وتأكد من تثبيت تعريفها، ثم شغّل البرنامج مرة أخرى.",
