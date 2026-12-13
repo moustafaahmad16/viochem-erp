@@ -38,6 +38,7 @@ export async function recordCustomerPayment(customerId: number, p: Common & { in
     const inv = await db.invoice.findUnique({ where: { id: p.invoiceId } });
     if (!inv || inv.customerId !== customerId) throw new UserError("That invoice is for a different customer.");
     if (inv.status !== "POSTED") throw new UserError(`${inv.number} isn't posted, so it can't be paid.`);
+    if (wht.gt(0) && inv.whtAtPosting) throw new UserError(`The withholding tax on ${inv.number} was already booked when it was posted. Enter only the money received.`);
   }
   return db.$transaction(async (tx) => {
     await assertOpen(tx, p.date);

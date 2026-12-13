@@ -25,8 +25,8 @@ export type Account = {
 };
 
 /**
- * What a posted invoice adds to what the customer owes. Invoices posted before withholding tax moved
- * to payments took the tax off here; newer ones bill the full total and the payment records the tax.
+ * What a posted invoice adds to what the customer owes. Invoices with withholding tax booked when posted
+ * (whtAtPosting) take the tax off here; the others bill the full total and their payment records the tax.
  */
 export function receivable(inv: { lines: { qty: Decimal.Value; unitPrice: Decimal.Value }[]; vatRate: { toString(): string }; whtRate: { toString(): string }; whtAtPosting: boolean }) {
   const t = invoiceTotals(inv.lines, inv.vatRate.toString(), inv.whtRate.toString());

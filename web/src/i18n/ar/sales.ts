@@ -255,6 +255,8 @@ export const sales: Record<string, string> = {
   "Choose how it was paid.": "اختر طريقة السداد.",
   "That invoice is for a different customer.": "هذه الفاتورة لعميل آخر.",
   "{number} isn't posted, so it can't be paid.": "{number} غير مُرحّلة، لذا لا يمكن سدادها.",
+  "The withholding tax on {number} was already booked when it was posted. Enter only the money received.":
+    "ضريبة الخصم على {number} سُجّلت عند ترحيلها. أدخل المبلغ المستلم فقط.",
   "Choose a currency.": "اختر العملة.",
   "Exchange rate must be more than 0.": "سعر الصرف يجب أن يكون أكبر من 0.",
   "That shipment is from a different supplier.": "هذه الشحنة من مورد آخر.",

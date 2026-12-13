@@ -113,6 +113,8 @@ export const accounting: Record<string, string> = {
   "The money received": "المبلغ المحصل فعلًا",
   "Tax deducted (EGP)": "ضريبة مخصومة (جنيه)",
   "Withholding tax the customer kept back and pays for you": "ضريبة الخصم من المنبع التي خصمها العميل ويوردها عنك",
+  "Only for invoices posted before 13 Dec 2026. Newer invoices book the withholding tax when posted.":
+    "للفواتير المُرحّلة قبل 13 ديسمبر 2026 فقط. الفواتير الأحدث تُسجَّل ضريبة الخصم عليها عند الترحيل.",
   "Written off (EGP)": "مشطوب (جنيه)",
   "A small difference or a debt that won't be paid. Say why in the notes.": "فرق صغير أو دين لن يُحصَّل. اكتب السبب في الملاحظات.",
   "Tax kept back (EGP)": "ضريبة خصمتها (جنيه)",

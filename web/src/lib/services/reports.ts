@@ -81,7 +81,7 @@ export type WithholdingRow = { customerId: number; name: string; taxId: string |
  * gave back, per customer. VIOCHEM counts it against its own income tax.
  */
 export async function withholdingReport(from: Date, to: Date): Promise<{ rows: WithholdingRow[]; total: { net: Decimal; wht: Decimal } }> {
-  // Invoices posted before withholding moved to payments carry their own tax; since then the payment says what was deducted.
+  // Invoices that booked the tax when posted carry their own; for the others the payment says what was deducted.
   const where = { status: "POSTED" as const, whtRate: { gt: 0 }, date: { gte: from, lte: to } };
   const [invoices, notes, payments] = await Promise.all([
     db.invoice.findMany({ where: { ...where, whtAtPosting: true }, include: { customer: true, lines: true }, orderBy: [{ date: "asc" }, { id: "asc" }] }),

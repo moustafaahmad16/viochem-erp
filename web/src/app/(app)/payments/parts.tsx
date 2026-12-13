@@ -164,7 +164,7 @@ export async function ReceivePaymentForm({ action, bills, accounts }: { action: 
         <Field label={t("Date")} name="date" type="date" defaultValue={toInputDate(today())} required />
       </div>
       <div className="grid grid-cols-2 gap-3">
-        <Field label={t("Tax deducted (EGP)")} name="wht" inputMode="decimal" hint={t("Withholding tax the customer kept back and pays for you")} />
+        <Field label={t("Tax deducted (EGP)")} name="wht" inputMode="decimal" hint={t("Only for invoices posted before 13 Dec 2026. Newer invoices book the withholding tax when posted.")} />
         <Field label={t("Written off (EGP)")} name="writeOff" inputMode="decimal" hint={t("A small difference or a debt that won't be paid. Say why in the notes.")} />
       </div>
       <Select label={t("Paid by")} name="method" options={methodOptions(t)} />

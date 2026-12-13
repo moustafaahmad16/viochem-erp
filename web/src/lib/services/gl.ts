@@ -329,7 +329,7 @@ export async function generalLedger() {
   for (const inv of invoices) {
     add(inv.date, 4, inv.id, () => {
       const t = invoiceTotals(inv.lines, inv.vatRate.toString(), inv.whtRate.toString());
-      // Older invoices took the customer's withholding tax off here; newer ones bill the total and the payment records the tax.
+      // Invoices posted with withholding tax book it here, to 1430; invoices posted between Dec 4 and Dec 13 2026 left it to the payment.
       const wht = inv.whtAtPosting ? t.wht : ZERO;
       const cost = inv.lines.flatMap((l) => l.moves).reduce((s, m) => s.plus(dec(m.qty).neg().times(dec(m.unitCostEgp))), ZERO).toDecimalPlaces(2);
       return {
