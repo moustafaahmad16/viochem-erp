@@ -123,6 +123,14 @@ export async function documentStatus(uuid: string): Promise<{ status: string; er
   return { status: body.status, errors: body.validationResults };
 }
 
+/** The tax authority's own printout of a document, as PDF. Ready a few seconds after it was sent. */
+export async function documentPdf(uuid: string): Promise<ArrayBuffer> {
+  const res = await call(`${etaConfig().hosts.api}/api/v1.0/documents/${uuid}/pdf`, { headers: { Authorization: `Bearer ${await accessToken()}`, "Accept-Language": "ar" } });
+  if (res.status === 400) throw new UserError("The tax authority is still checking it. Try again in a minute.");
+  if (!res.ok) throw new UserError(`The tax authority didn't give the PDF (${res.status}).`);
+  return res.arrayBuffer();
+}
+
 export async function cancelDocument(uuid: string, reason: string) {
   const res = await call(`${etaConfig().hosts.api}/api/v1.0/documents/state/${uuid}/state`, {
     method: "PUT",

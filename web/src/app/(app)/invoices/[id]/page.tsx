@@ -233,6 +233,9 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
                     {inv.etaUuid && inv.etaLongId && (
                       <p>
                         <a href={shareUrl(inv.etaUuid, inv.etaLongId)} target="_blank" rel="noreferrer" className="font-medium text-brand-700 hover:underline">{t("Open on the ETA portal")}</a>
+                        {inv.etaStatus === "VALID" && (
+                          <a href={`/eta-pdf/invoice/${inv.id}`} target="_blank" rel="noreferrer" className="ms-4 font-medium text-brand-700 hover:underline">{t("E-invoice PDF")}</a>
+                        )}
                         <span className="block text-xs text-slate-500">{t("Sent {when}", { when: inv.etaSentAt?.toLocaleString(t.lang === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { timeZone: "Africa/Cairo", dateStyle: "medium", timeStyle: "short" }) ?? "" })}</span>
                       </p>
                     )}
@@ -261,6 +264,9 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
                     {inv.etaUuid && inv.etaLongId && (
                       <p>
                         <a href={shareUrl(inv.etaUuid, inv.etaLongId)} target="_blank" rel="noreferrer" className="font-medium text-brand-700 hover:underline">{t("Open on the ETA portal")}</a>
+                        {inv.etaStatus === "VALID" && (
+                          <a href={`/eta-pdf/invoice/${inv.id}`} target="_blank" rel="noreferrer" className="ms-4 font-medium text-brand-700 hover:underline">{t("E-invoice PDF")}</a>
+                        )}
                         <span className="block text-xs text-slate-500">{t("Sent {when}", { when: inv.etaSentAt?.toLocaleString(t.lang === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { timeZone: "Africa/Cairo", dateStyle: "medium", timeStyle: "short" }) ?? "" })}</span>
                       </p>
                     )}
