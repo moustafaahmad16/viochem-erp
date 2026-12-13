@@ -174,7 +174,9 @@ export async function postInvoice(invoiceId: number) {
         });
       }
     }
-    return tx.invoice.update({ where: { id: invoiceId }, data: { number, status: "POSTED", postedAt: new Date(), dueDate: addDays(invoice.date, invoice.customer.paymentTermsDays) } });
+    // The customer's withholding tax is booked when the invoice is posted: they owe the total less the tax,
+    // and the tax waits in 1430 for their certificate.
+    return tx.invoice.update({ where: { id: invoiceId }, data: { number, status: "POSTED", postedAt: new Date(), dueDate: addDays(invoice.date, invoice.customer.paymentTermsDays), whtAtPosting: dec(invoice.whtRate).gt(0) } });
   });
 }
 

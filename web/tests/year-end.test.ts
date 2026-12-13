@@ -53,12 +53,12 @@ beforeAll(async () => {
   // USD 10,000 owed at 18 (EGP 180,000), paid from dollars carried at 17.5 (EGP 175,000): a gain of 5,000.
   await recordSupplierPayment(supplier, { ...pay, date: d("2018-03-01"), amount: "10000", currency: "USD", fxRate: "18", shipmentId: sh.id, accountId: usd });
 
-  // 400 kg at 400: 160,000 + VAT 22,400 = 182,400 billed. The customer keeps back 1% (1,600) and pays 180,800.
+  // 400 kg at 400: 160,000 + VAT 22,400 = 182,400. The customer keeps back 1% (1,600), booked when posted, and pays 180,800.
   const inv = await createInvoice(customer, d("2018-04-01"), { whtRate: 1 });
   await db.invoiceLine.create({ data: { invoiceId: inv.id, itemId: item, qty: 400, unitPrice: 400 } });
   await postInvoice(inv.id);
   firstInvoice = inv.id;
-  firstPayment = (await recordCustomerPayment(customer, { ...pay, date: d("2018-04-20"), amount: "180800", wht: "1600", invoiceId: inv.id, accountId: egp })).id;
+  firstPayment = (await recordCustomerPayment(customer, { ...pay, date: d("2018-04-20"), amount: "180800", invoiceId: inv.id, accountId: egp })).id;
   // 100 kg at 400: 45,600 billed, 45,595 paid, 5 written off.
   const inv2 = await createInvoice(customer, d("2018-05-01"));
   await db.invoiceLine.create({ data: { invoiceId: inv2.id, itemId: item, qty: 100, unitPrice: 400 } });
@@ -96,12 +96,12 @@ describe("a year of books, by hand", () => {
     expect(acc.statement[0].date).toEqual(d("2018-02-01"));
   });
 
-  it("books withholding tax and write-offs when the customer pays", async () => {
+  it("books withholding tax when the invoice is posted, and write-offs when the customer pays", async () => {
     const gl = await generalLedger();
     const sale = gl.entries.find((e) => e.href === `/invoices/${firstInvoice}`)!;
-    expect(lines(sale)).toEqual([[CODES.customers, 182400], [CODES.sales, -160000], [CODES.vatOut, -22400], [CODES.cogs, 80000], [CODES.stock, -80000]]);
+    expect(lines(sale)).toEqual([[CODES.customers, 180800], [CODES.whtByCustomers, 1600], [CODES.sales, -160000], [CODES.vatOut, -22400], [CODES.cogs, 80000], [CODES.stock, -80000]]);
     const paid = gl.entries.find((e) => e.ref.startsWith("RCV") && e.date.getTime() === d("2018-04-20").getTime())!;
-    expect(lines(paid)).toEqual([[moneyCode({ id: egp, kind: "BANK" }), 180800], [CODES.whtByCustomers, 1600], [CODES.customers, -182400]]);
+    expect(lines(paid)).toEqual([[moneyCode({ id: egp, kind: "BANK" }), 180800], [CODES.customers, -180800]]);
     const [acc] = await customerAccounts({ id: customer });
     expect(n(acc.balance)).toBe(0);
   });
