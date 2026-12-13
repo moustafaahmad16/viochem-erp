@@ -38,7 +38,11 @@ describe("ETA documents", () => {
   it("never dates a document in the future", () => {
     const now = new Date("2026-10-08T06:00:00Z"); // 09:00 in Cairo
     expect(issuedAt(new Date("2026-10-07T00:00:00Z"), null, now)).toBe("2026-10-07T08:00:00Z");
-    expect(issuedAt(new Date("2026-10-08T00:00:00Z"), null, now)).toBe("2026-10-08T05:59:00Z");
+    // Before 10:00 Cairo on the invoice's day: earlier that day, the same whenever it is asked, as the
+    // e-seal signs it before it is sent.
+    expect(issuedAt(new Date("2026-10-08T00:00:00Z"), null, now)).toBe("2026-10-08T00:00:00Z");
+    expect(issuedAt(new Date("2026-10-08T00:00:00Z"), null, new Date(now.getTime() + 61_000))).toBe("2026-10-08T00:00:00Z");
+    expect(issuedAt(new Date("2026-12-13T00:00:00Z"), null, new Date("2026-12-12T23:30:00Z"))).toBe("2026-12-12T22:00:00Z");
     expect(issuedAt(new Date("2026-10-08T00:00:00Z"), new Date("2026-10-08T05:30:12.345Z"), now)).toBe("2026-10-08T05:30:12Z");
   });
 
