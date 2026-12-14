@@ -89,7 +89,7 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
                   <>
                     <tr className="font-normal"><td colSpan={3}>{t("Subtotal")}</td><td className="num">{money(totals.net)}</td>{!isDraft && <td />}<td /></tr>
                     {taxed && <tr className="font-normal"><td colSpan={3}>{t("VAT {rate}%", { rate: inv.vatRate.toString() })}</td><td className="num">{money(totals.vat)}</td>{!isDraft && <td />}<td /></tr>}
-                    <tr><td colSpan={3}>{t("Total (EGP)")}</td><td className="num">{money(totals.total)}</td>{!isDraft && <td />}<td /></tr>
+                    <tr className={totals.wht.gt(0) ? "font-normal" : undefined}><td colSpan={3}>{t("Total (EGP)")}</td><td className="num">{money(totals.total)}</td>{!isDraft && <td />}<td /></tr>
                     {totals.wht.gt(0) && (
                       <>
                         <tr className="font-normal"><td colSpan={3}>{t("Withholding tax {rate}% (deducted by the customer)", { rate: inv.whtRate.toString() })}</td><td className="num">-{money(totals.wht)}</td>{!isDraft && <td />}<td /></tr>
@@ -155,7 +155,7 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
                   customer={inv.customer.name}
                   items={items.map((i) => {
                     const a = free.get(i.id) ?? NOTHING;
-                    return { id: i.id, code: i.code, name: i.name, cas: i.casNumber, unit: i.unit, stock: t("{onHand} {unit} in stock · {reserved} reserved · {free} free", { onHand: qty(a.onHand), reserved: qty(a.reserved), free: qty(a.free), unit: t(i.unit) }), avgCost: a.avgCost ? a.avgCost.toString() : null, hint: hints.get(i.id) };
+                    return { id: i.id, code: i.code, name: i.name, otherNames: i.otherNames, cas: i.casNumber, unit: i.unit, stock: t("{onHand} {unit} in stock · {reserved} reserved · {free} free", { onHand: qty(a.onHand), reserved: qty(a.reserved), free: qty(a.free), unit: t(i.unit) }), avgCost: a.avgCost ? a.avgCost.toString() : null, hint: hints.get(i.id) };
                   })}
                   lots={lots.map((l) => ({
                     id: l.id,

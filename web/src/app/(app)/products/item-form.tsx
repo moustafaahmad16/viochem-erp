@@ -2,11 +2,12 @@ import type { Item } from "@prisma/client";
 import { CasField, Field, Select, Submit, TextArea } from "@/components/forms";
 import type { T } from "@/i18n/core";
 
-export function ItemFields({ item, t }: { item?: Item; t: T }) {
+export function ItemFields({ item, code, t }: { item?: Item; code?: string; t: T }) {
   return (
     <div className="grid gap-4 sm:grid-cols-2">
-      <Field label={t("Code")} name="code" defaultValue={item?.code} required placeholder={t("Your own short code, e.g. {value}", { value: "LIN-001" })} />
-      <Field label={t("Name")} name="name" defaultValue={item?.name} required placeholder={t("The product name, e.g. {value}", { value: "Linalool" })} />
+      <Field label={t("Code")} name="code" defaultValue={item?.code ?? code} required dir="ltr" placeholder={t("e.g. {value}", { value: "VIO-001" })} hint={item ? undefined : t("The next free VIO- number. You can change it.")} />
+      <Field label={t("Name")} name="name" defaultValue={item?.name} required placeholder={t("The product name, e.g. {value}", { value: "Linalool" })} hint={t("The main name. It goes on quotes and invoices.")} />
+      <TextArea label={t("Other names")} name="otherNames" defaultValue={item?.otherNames ?? ""} rows={3} placeholder={t("e.g. {value}", { value: "Cedryl Methyl Ether" })} hint={t("One per line. Search finds the product by any of them.")} className="sm:col-span-2" />
       <div className="grid gap-4 sm:col-span-2 sm:grid-cols-3">
         <CasField label={t("CAS number")} name="casNumber" defaultValue={item?.casNumber ?? ""} placeholder={t("e.g. {value}", { value: "78-70-6" })} dir="ltr" hint={t("Several? Separate them with commas. The first is the main one.")} />
         <Field label={t("HS code")} name="hsCode" defaultValue={item?.hsCode ?? ""} placeholder={t("e.g. {value}", { value: "2905.22.00" })} dir="ltr" hint={t("Several? Separate them with commas. The first is the main one.")} />

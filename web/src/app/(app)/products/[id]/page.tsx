@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { splitNames } from "@/lib/names";
 import { ActionForm } from "@/components/forms";
 import { ExportButtons } from "@/components/export-buttons";
 import { Badge, ButtonLink, Card, PageHeader, RowLink, Stat, Table } from "@/components/ui";
@@ -33,11 +34,12 @@ export default async function ProductPage({ params, searchParams }: PageProps<"/
   const unit = t(item.unit);
   const pill = (active: boolean) => `rounded-full px-3 py-1 text-sm ${active ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-200"}`;
 
+  const others = splitNames(item.otherNames);
   return (
     <>
       <PageHeader
         title={item.name}
-        subtitle={<>{item.code}{item.casNumber && <> · CAS {item.casNumber}</>}{item.hsCode && <> · HS {item.hsCode}</>} · {t("{qty} in stock", { qty: `${qty(onHand)} ${unit}` })}{held.reserved.gt(0) && <> · <span className="font-medium text-amber-700">{t("{qty} reserved", { qty: `${qty(held.reserved)} ${unit}` })}</span> · {t("{qty} free", { qty: `${qty(held.free)} ${unit}` })}</>}</>}
+        subtitle={<>{others.length > 0 && <div className="mb-1">{t("Also known as")}: {others.join(" · ")}</div>}{item.code}{item.casNumber && <> · CAS {item.casNumber}</>}{item.hsCode && <> · HS {item.hsCode}</>} · {t("{qty} in stock", { qty: `${qty(onHand)} ${unit}` })}{held.reserved.gt(0) && <> · <span className="font-medium text-amber-700">{t("{qty} reserved", { qty: `${qty(held.reserved)} ${unit}` })}</span> · {t("{qty} free", { qty: `${qty(held.free)} ${unit}` })}</>}</>}
         back={{ href: "/products", label: t("Products") }}
         actions={
           <>
@@ -127,7 +129,7 @@ async function Analysis({ itemId, unit, t }: { itemId: number; unit: string; t: 
         <Stat
           label={t("Stock cover")}
           value={a.coverMonths ? t("{n} months", { n: a.coverMonths.toDecimalPlaces(1).toString() }) : "—"}
-          hint={a.monthlyRate.gt(0) ? t("Selling about {qty} a month", { qty: `${qty(a.monthlyRate.toDecimalPlaces(1))} ${unit}` }) : t("Nothing sold in the last 6 months")}
+          hint={a.monthlyRate.gt(0) ? t("Selling about {qty} a month (last 6 full months ÷ 6)", { qty: `${qty(a.monthlyRate.toDecimalPlaces(1))} ${unit}` }) : t("Nothing sold in the last 6 full months")}
           tone={a.coverMonths && a.coverMonths.lt(2) ? "warn" : "default"}
         />
         <Stat label={t("Sales, last 12 months")} value={t.egp(money(a.sales.revenue, 0))} hint={t("{qty} sold", { qty: `${qty(a.sales.qty)} ${unit}` })} />

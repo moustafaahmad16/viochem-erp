@@ -34,7 +34,7 @@ export default async function NewRfqPage({ searchParams }: PageProps<"/rfqs/new"
       <ActionForm action={createRfq} className="max-w-4xl space-y-4">
         <Card padded={false}>
           <ProductRows
-            items={items.map((i) => ({ id: i.id, code: i.code, name: i.name, cas: i.casNumber, unit: i.unit }))}
+            items={items.map((i) => ({ id: i.id, code: i.code, name: i.name, otherNames: i.otherNames, cas: i.casNumber, unit: i.unit }))}
             initial={start.filter((r) => r.short.gt(0)).map((r) => ({ itemId: r.itemId, qty: r.short.toString() }))}
           />
         </Card>

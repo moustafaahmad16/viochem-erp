@@ -80,7 +80,33 @@ export type GlAccount = {
   ledgerAccountId?: number;
   moneyAccountId?: number;
   currency?: string;
+  /** The account this one sits under, for sub-accounts. */
+  parentCode?: string;
 };
+
+export type RolledLine = { account: GlAccount; amount: Decimal; children: { account: GlAccount; amount: Decimal }[] };
+
+/**
+ * Accounts with sub-accounts under them: each parent carries its own amount plus everything under
+ * it, with its sub-accounts listed beneath. Lines that come to nothing are left out.
+ */
+export function rollUp(accounts: GlAccount[], amountOf: (a: GlAccount) => Decimal): RolledLine[] {
+  const known = new Set(accounts.map((a) => a.code));
+  const out: RolledLine[] = [];
+  const byCode = new Map<string, RolledLine>();
+  for (const a of accounts.filter((x) => !x.parentCode || !known.has(x.parentCode))) {
+    const line = { account: a, amount: amountOf(a), children: [] };
+    byCode.set(a.code, line);
+    out.push(line);
+  }
+  for (const a of accounts.filter((x) => x.parentCode && known.has(x.parentCode))) {
+    const parent = byCode.get(a.parentCode!)!;
+    const amount = amountOf(a);
+    parent.amount = parent.amount.plus(amount);
+    if (!amount.isZero()) parent.children.push({ account: a, amount });
+  }
+  return out.filter((l) => !l.amount.isZero() || l.children.length);
+}
 
 export type GlLine = { code: string; debit: Decimal; credit: Decimal; memo?: string };
 /**
@@ -155,7 +181,7 @@ export async function generalLedger() {
   ]);
 
   const accounts: GlAccount[] = [
-    ...chart.map((a) => ({ code: a.code, name: a.name, section: a.section, system: a.system, active: a.active, ledgerAccountId: a.id })),
+    ...chart.map((a) => ({ code: a.code, name: a.name, section: a.section, system: a.system, active: a.active, ledgerAccountId: a.id, parentCode: a.parentId ? chart.find((p) => p.id === a.parentId)?.code : undefined })),
     ...moneyAccounts.map((m) => ({ code: moneyCode(m), name: m.name, section: "CURRENT_ASSETS" as const, system: false, active: m.active, moneyAccountId: m.id, currency: m.currency })),
   ].sort((a, b) => a.code.localeCompare(b.code));
 
@@ -715,10 +741,7 @@ export function balanceSheet(gl: Ledger, asOf: Date) {
   const profitThisYear = incomeStatement(gl, yearStart, asOf).netProfit;
   const earlierProfit = statementFrom(gl, balancesBefore(gl, yearStart)).netProfit;
   const section = (s: LedgerSection) => {
-    const lines = gl.accounts
-      .filter((a) => a.section === s)
-      .map((a) => ({ account: a, amount: normal(s, sums.get(a.code)) }))
-      .filter((l) => !l.amount.isZero());
+    const lines = rollUp(gl.accounts.filter((a) => a.section === s), (a) => normal(s, sums.get(a.code)));
     return { lines, total: lines.reduce((t, l) => t.plus(l.amount), ZERO) };
   };
   const currentAssets = section("CURRENT_ASSETS");

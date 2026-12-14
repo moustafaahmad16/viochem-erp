@@ -101,9 +101,19 @@ describe("received cheques", () => {
   it("refuse bad input", async () => {
     const base = { ...common, customerId: customer, invoiceId: null, chequeNo: "1", date: d("2033-07-01"), dueDate: d("2033-07-01"), amount: "10" };
     await expect(receiveCheque({ ...base, amount: "0" })).rejects.toThrow(/more than 0/);
-    await expect(receiveCheque({ ...base, dueDate: d("2033-06-30") })).rejects.toThrow(/can't be before/);
     const draft = await createInvoice(customer, d("2033-07-01"));
     await expect(receiveCheque({ ...base, invoiceId: draft.id })).rejects.toThrow(/isn't posted/);
+  });
+});
+
+describe("late cheques", () => {
+  it("a customer can hand over a cheque after the date written on it", async () => {
+    const c = await receiveCheque({ ...common, customerId: customer, invoiceId: null, chequeNo: "100003", date: d("2033-07-10"), dueDate: d("2033-07-01"), amount: "10" });
+    expect(c.dueDate).toEqual(d("2033-07-01"));
+  });
+
+  it("a cheque we write can't be dated before the day we write it", async () => {
+    await expect(issueCheque({ ...common, supplierId: supplier, shipmentId: null, accountId: bank, chequeNo: "900009", date: d("2033-07-10"), dueDate: d("2033-07-01"), amount: "10" })).rejects.toThrow(/can't be before/);
   });
 });
 

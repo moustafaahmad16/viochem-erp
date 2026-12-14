@@ -1,16 +1,17 @@
+import { Fragment } from "react";
 import type Decimal from "decimal.js";
 import { Card, PageHeader } from "@/components/ui";
 import type { T } from "@/i18n/core";
 import { getT } from "@/i18n/server";
 import { today } from "@/lib/dates";
-import { balanceSheet, generalLedger, type GlAccount } from "@/lib/services/gl";
+import { balanceSheet, generalLedger, type RolledLine } from "@/lib/services/gl";
 import { AccountLink, Amount, DateFilter, dateParam, Warnings } from "../parts";
 
 export async function generateMetadata() {
   return { title: (await getT())("Balance sheet") };
 }
 
-type Section = { lines: { account: GlAccount; amount: Decimal }[]; total: Decimal };
+type Section = { lines: RolledLine[]; total: Decimal };
 
 function Lines({ t, title, totalLabel, section }: { t: T; title: string; totalLabel: string; section: Section }) {
   if (!section.lines.length) return null;
@@ -18,10 +19,18 @@ function Lines({ t, title, totalLabel, section }: { t: T; title: string; totalLa
     <>
       <tr><td colSpan={2} className="pt-4 text-xs font-semibold uppercase tracking-wider text-brand-900/60">{t(title)}</td></tr>
       {section.lines.map((l) => (
-        <tr key={l.account.code}>
-          <td className="ps-4"><span className="me-2 inline-block font-mono text-xs text-slate-400">{l.account.code}</span><AccountLink code={l.account.code}>{t(l.account.name)}</AccountLink></td>
-          <Amount v={l.amount} />
-        </tr>
+        <Fragment key={l.account.code}>
+          <tr className={l.children.length ? "font-medium" : undefined}>
+            <td className="ps-4"><span className="me-2 inline-block font-mono text-xs text-slate-400">{l.account.code}</span><AccountLink code={l.account.code}>{t(l.account.name)}</AccountLink></td>
+            <Amount v={l.amount} />
+          </tr>
+          {l.children.map((c) => (
+            <tr key={c.account.code} className="text-slate-600">
+              <td className="ps-10"><span className="me-2 inline-block font-mono text-xs text-slate-400">{c.account.code}</span><AccountLink code={c.account.code}>{t(c.account.name)}</AccountLink></td>
+              <Amount v={c.amount} />
+            </tr>
+          ))}
+        </Fragment>
       ))}
       <tr className="border-t border-slate-100"><td className="ps-4 text-slate-600">{t(totalLabel)}</td><Amount v={section.total} /></tr>
     </>

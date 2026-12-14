@@ -8,7 +8,7 @@ const dec = (v: { toString(): string } | null | undefined) => new Decimal(v == n
 
 export type MarginGroup = "item" | "customer" | "shipment" | "lot";
 
-export type MarginRow = { key: string; label: string; sub?: string; qty: Decimal; revenue: Decimal; cost: Decimal; margin: Decimal; marginPct: Decimal };
+export type MarginRow = { key: string; label: string; sub?: string; unit?: string; qty: Decimal; revenue: Decimal; cost: Decimal; margin: Decimal; marginPct: Decimal };
 
 /**
  * Sales margin from posted invoices, using the real landed cost of the exact lots that were sold.
@@ -47,6 +47,7 @@ export async function marginReport(from: Date, to: Date, groupBy: MarginGroup): 
       : groupBy === "shipment" ? (shipment ? [`s${shipment.id}`, shipment.ref, shipment.supplier.name] : ["opening", "Opening stock"])
       : [`l${m.lotId}`, batchName(m.lot), m.lot.item.name];
     const row = groups.get(key) ?? blank(key, label, sub);
+    if (groupBy === "item") row.unit = m.lot.item.unit;
     row.qty = row.qty.plus(qty);
     row.revenue = row.revenue.plus(revenue);
     row.cost = row.cost.plus(cost);
@@ -171,6 +172,16 @@ export async function expiringLots(days: number) {
   });
 }
 
+export const BEST_SELLER_SORTS = ["amount", "margin", "qty"] as const;
+export type BestSellerSort = (typeof BEST_SELLER_SORTS)[number];
+export const bestSellerSort = (v: unknown): BestSellerSort => (BEST_SELLER_SORTS.includes(v as BestSellerSort) ? (v as BestSellerSort) : "amount");
+
+/** The top products this month by sales amount, margin earned (EGP) or quantity sold. */
+export function bestSellers(rows: MarginRow[], by: BestSellerSort, take = 5): MarginRow[] {
+  const value = (r: MarginRow) => (by === "margin" ? r.margin : by === "qty" ? r.qty : r.revenue);
+  return [...rows].sort((a, b) => value(b).comparedTo(value(a)) || b.revenue.comparedTo(a.revenue)).slice(0, take);
+}
+
 export async function dashboardStats() {
   const now = today();
   const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
@@ -186,7 +197,8 @@ export async function dashboardStats() {
     salesThisMonth: month.total.revenue,
     marginThisMonth: month.total.margin,
     marginPctThisMonth: month.total.marginPct,
-    topItems: month.rows.slice(0, 5),
+    // Every product sold this month; the dashboard ranks them by sales, margin or quantity.
+    monthItems: month.rows,
     openShipments,
     expiring,
     recentInvoices,

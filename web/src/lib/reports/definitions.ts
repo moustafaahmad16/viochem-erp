@@ -20,6 +20,7 @@ import {
   supplierRanking,
   type CustomerSort,
   type Movement,
+  type ProductMovementRow,
   type SupplierSort,
 } from "@/lib/services/rankings";
 import { expiringLots, marginReport, type MarginGroup } from "@/lib/services/reports";
@@ -33,7 +34,15 @@ import { batchName } from "@/lib/services/batches";
 
 type Build = (q: URLSearchParams, t: T) => Promise<Report>;
 
-export const MOVEMENT_LABEL: Record<Movement, string> = { fast: "Fast moving", medium: "Medium", slow: "Slow moving", none: "Not moving" };
+export const MOVEMENT_LABEL: Record<Movement, string> = { fast: "Fast moving", medium: "Medium moving", slow: "Slow moving", none: "Not moving" };
+/** What each movement means, for the explanation beside the filter. */
+export const MOVEMENT_MEANING: Record<Movement, string> = {
+  fast: "The best sellers that together make the first 80% of sales value over the last 12 months.",
+  medium: "The next 15% of sales value, from 80% to 95%. They sell, but much less than the fast ones.",
+  slow: "The last 5% of sales value: sold now and then, in small amounts.",
+  none: "Nothing sold in the last 6 months.",
+};
+export const MOVEMENTS: Movement[] = ["fast", "medium", "slow", "none"];
 export const EXPIRY_WINDOWS = [30, 90, 180, 365];
 export const MARGIN_GROUPS: { key: MarginGroup; label: string }[] = [
   { key: "item", label: "Product" },
@@ -53,7 +62,65 @@ export function dateParam(v: unknown, fallback: Date) {
 export const customerSort = (v: unknown): CustomerSort => (CUSTOMER_SORTS.includes(v as CustomerSort) ? (v as CustomerSort) : "sales");
 export const supplierSort = (v: unknown): SupplierSort => (SUPPLIER_SORTS.includes(v as SupplierSort) ? (v as SupplierSort) : "purchases");
 export const monthsLabel = (t: T, n: number) => (n === 1 ? t("1 month") : t("{n} months", { n }));
-export const productSort = (v: unknown) => (v === "movement" ? "movement" : "name");
+/** The product list's columns that sort it. Numbers start biggest first, words A to Z. */
+export const PRODUCT_SORTS = ["code", "name", "cas", "movement", "qty", "revenue", "rate", "lastSale", "stock"] as const;
+export type ProductSort = (typeof PRODUCT_SORTS)[number];
+const TEXT_SORTS: ProductSort[] = ["code", "name", "cas", "movement"];
+export const productSort = (v: unknown): ProductSort => (PRODUCT_SORTS.includes(v as ProductSort) ? (v as ProductSort) : "name");
+export const defaultDir = (sort: ProductSort): "asc" | "desc" => (TEXT_SORTS.includes(sort) ? "asc" : "desc");
+export const productDir = (v: unknown, sort: ProductSort): "asc" | "desc" => (v === "asc" || v === "desc" ? v : defaultDir(sort));
+export const movementFilter = (v: unknown): Movement | null => (MOVEMENTS.includes(v as Movement) ? (v as Movement) : null);
+
+const codeNumber = (code: string) => {
+  const m = /^(.*?)(\d+)$/.exec(code);
+  return m ? [m[1].toUpperCase(), Number(m[2])] as const : [code.toUpperCase(), -1] as const;
+};
+const byCode = (a: string, b: string) => {
+  const [pa, na] = codeNumber(a);
+  const [pb, nb] = codeNumber(b);
+  return pa.localeCompare(pb) || na - nb;
+};
+
+/**
+ * Search, filter by movement and sort the product list, the same on screen and in the export.
+ * An empty value (no CAS, never sold) goes last whichever way the column sorts.
+ */
+export function listProducts(rows: ProductMovementRow[], q: URLSearchParams | Record<string, unknown>) {
+  const get = (k: string) => (q instanceof URLSearchParams ? q.get(k) : q[k]);
+  const search = String(get("q") ?? "").trim().toLowerCase();
+  const sort = productSort(get("sort"));
+  const dir = productDir(get("dir"), sort);
+  const movement = movementFilter(get("m"));
+  let list = search ? rows.filter((r) => [r.name, r.otherNames ?? "", r.code, r.cas ?? ""].some((s) => s.toLowerCase().includes(search))) : rows;
+  const counts = list.reduce((c, r) => ({ ...c, [r.movement]: (c[r.movement] ?? 0) + 1 }), {} as Partial<Record<Movement, number>>);
+  if (movement) list = list.filter((r) => r.movement === movement);
+
+  type Key = string | number | null;
+  const key = (r: ProductMovementRow): Key => {
+    switch (sort) {
+      case "code": return r.code;
+      case "name": return r.name;
+      case "cas": return r.cas || null;
+      case "movement": return r.rank;
+      case "qty": return r.qty.isZero() ? null : r.qty.toNumber();
+      case "revenue": return r.revenue.isZero() ? null : r.revenue.toNumber();
+      case "rate": return r.monthlyRate.isZero() ? null : r.monthlyRate.toNumber();
+      case "lastSale": return r.lastSale?.getTime() ?? null;
+      case "stock": return r.onHand.toNumber();
+    }
+  };
+  // Movement sorts by rank, so A to Z puts the best seller (rank 1) first.
+  const sign = dir === "desc" ? -1 : 1;
+  const compare = (a: ProductMovementRow, b: ProductMovementRow) => {
+    const ka = key(a);
+    const kb = key(b);
+    if (ka === null || kb === null) return ka === kb ? 0 : ka === null ? 1 : -1;
+    const c = sort === "code" ? byCode(String(ka), String(kb)) : typeof ka === "number" ? ka - (kb as number) : String(ka).localeCompare(String(kb));
+    return sign * c;
+  };
+  list = [...list].sort((a, b) => compare(a, b) || a.name.localeCompare(b.name));
+  return { rows: list, sort, dir, movement, counts };
+}
 
 const stamp = (t: T) => t("As of {date}", { date: t.date(today()) });
 const neg = (v: Decimal) => v.neg();
@@ -93,10 +160,7 @@ const dashboard: Build = async (_, t) => {
 };
 
 const products: Build = async (q, t) => {
-  const search = (q.get("q") ?? "").trim().toLowerCase();
-  let rows = await productMovement();
-  if (search) rows = rows.filter((r) => [r.name, r.code, r.cas ?? ""].some((s) => s.toLowerCase().includes(search)));
-  if (productSort(q.get("sort")) === "movement") rows.sort((a, b) => (a.rank ?? 1e9) - (b.rank ?? 1e9) || a.name.localeCompare(b.name));
+  const { rows } = listProducts(await productMovement(), q);
   return {
     title: t("Products by movement"),
     subtitle: `${t("Last 12 months")} · ${stamp(t)}`,
@@ -104,11 +168,11 @@ const products: Build = async (q, t) => {
     sections: [
       {
         columns: [
-          { title: "#", kind: "int" }, { title: t("Product") }, { title: t("Code") }, { title: "CAS" }, { title: t("Movement") },
+          { title: "#", kind: "int" }, { title: t("Code") }, { title: t("Product") }, { title: t("Other names") }, { title: "CAS" }, { title: t("Movement") },
           { title: t("Qty sold"), kind: "qty" }, { title: t("Unit") }, { title: t("Sales (EGP)"), kind: "money0" }, { title: t("Share of sales"), kind: "pct" },
           { title: t("Invoices"), kind: "int" }, { title: t("Sold per month"), kind: "qty" }, { title: t("Last sale") }, { title: t("In stock"), kind: "qty" }, { title: t("Months of stock"), kind: "qty" },
         ],
-        rows: rows.map((r) => [r.rank, r.name, r.code, r.cas, t(MOVEMENT_LABEL[r.movement]), r.qty, t(r.unit), r.revenue, r.share, r.invoices, r.monthlyRate, r.lastSale, r.onHand, r.coverMonths?.toDecimalPlaces(1) ?? null]),
+        rows: rows.map((r) => [r.rank, r.code, r.name, r.otherNames?.split("\n").join("; ") ?? null, r.cas, t(MOVEMENT_LABEL[r.movement]), r.qty, t(r.unit), r.revenue, r.share, r.invoices, r.monthlyRate, r.lastSale, r.onHand, r.coverMonths?.toDecimalPlaces(1) ?? null]),
       },
     ],
   };

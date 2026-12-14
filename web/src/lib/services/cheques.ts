@@ -19,15 +19,19 @@ export const OPEN: ChequeStatus[] = ["PENDING", "DEPOSITED"];
 
 type Common = { chequeNo: string; bank: string | null; date: Date; dueDate: Date; amount: string; notes: string | null };
 
-function check(c: Common) {
+/**
+ * A cheque we write can't carry a date before the day we write it. One from a customer can: customers
+ * often hand a cheque over late, after the date written on it.
+ */
+function check(c: Common, direction: "RECEIVED" | "ISSUED") {
   if (!c.chequeNo.trim()) throw new UserError("Cheque number is required.");
   if (new Decimal(c.amount).lte(0)) throw new UserError("Amount must be more than 0.");
-  if (c.dueDate < c.date) throw new UserError("The date on the cheque can't be before the day it was received or written.");
+  if (direction === "ISSUED" && c.dueDate < c.date) throw new UserError("The date on the cheque can't be before the day it was written.");
 }
 
 /** A cheque from a customer, numbered CHQ-YYYY-0001. */
 export async function receiveCheque(c: Common & { customerId: number; invoiceId: number | null }) {
-  check(c);
+  check(c, "RECEIVED");
   const customer = await db.customer.findUnique({ where: { id: c.customerId } });
   if (!customer) throw new UserError("Choose a customer.");
   if (c.invoiceId) {
@@ -43,7 +47,7 @@ export async function receiveCheque(c: Common & { customerId: number; invoiceId:
 
 /** A cheque written to a supplier, in EGP, drawn on one of our EGP bank accounts. */
 export async function issueCheque(c: Common & { supplierId: number; shipmentId: number | null; accountId: number | null }) {
-  check(c);
+  check(c, "ISSUED");
   const supplier = await db.supplier.findUnique({ where: { id: c.supplierId } });
   if (!supplier) throw new UserError("Choose a supplier.");
   if (c.shipmentId) {

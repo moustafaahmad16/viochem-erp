@@ -86,7 +86,7 @@ export const cheques: Record<string, string> = {
   // Messages
   "Cheque number is required.": "رقم الشيك مطلوب.",
   "Date on the cheque is required.": "تاريخ الشيك مطلوب.",
-  "The date on the cheque can't be before the day it was received or written.": "لا يمكن أن يكون تاريخ الشيك قبل يوم استلامه أو تحريره.",
+  "The date on the cheque can't be before the day it was written.": "لا يمكن أن يكون تاريخ الشيك قبل يوم تحريره.",
   "{ref} is billed in {currency}. Pay it by bank transfer instead.": "{ref} مفوترة بعملة {currency}. سدِّدها بتحويل بنكي بدلًا من ذلك.",
   "Choose the bank account the cheque is drawn on.": "اختر الحساب البنكي المسحوب عليه الشيك.",
   "That cheque no longer exists.": "هذا الشيك لم يعد موجودًا.",

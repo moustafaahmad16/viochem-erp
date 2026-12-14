@@ -1,4 +1,5 @@
 import Decimal from "decimal.js";
+import { joinNames } from "@/lib/names";
 import { firstInvalid, isValidCas, isValidHsCode, normalizeCasList, normalizeHsList } from "@/lib/chemistry";
 
 /**
@@ -20,7 +21,8 @@ export const KINDS: Record<KindName, { label: string; description: string; colum
     description: "Adds new products and updates existing ones with the same code.",
     columns: [
       { key: "code", title: "Code", required: true, example: "LIN-001" },
-      { key: "name", title: "Name", required: true, example: "Linalool" },
+      { key: "name", title: "Name", required: true, example: "Linalool", note: "The main name, used on quotes and invoices" },
+      { key: "otherNames", title: "Other names", example: "Linalol; Linalyl alcohol", note: "Separate them with semicolons or put each on its own line" },
       { key: "casNumber", title: "CAS number", example: "78-70-6", note: "Several? Separate them with commas or slashes. The first is the main one." },
       { key: "hsCode", title: "HS code", example: "2905.22.00", note: "Several? Separate them with commas or slashes. The first is the main one." },
       { key: "unit", title: "Unit", example: "kg", note: "kg, L, g or pcs. Empty means kg." },
@@ -144,7 +146,7 @@ function number(v: Cell, label: string, { allowZero = false } = {}): string {
   return d.toString();
 }
 
-export type ProductRow = { code: string; name: string; casNumber: string | null; hsCode: string | null; unit: string; hazardClass: string | null; notes: string | null; etaItemCode: string | null };
+export type ProductRow = { code: string; name: string; otherNames: string | null; casNumber: string | null; hsCode: string | null; unit: string; hazardClass: string | null; notes: string | null; etaItemCode: string | null };
 // Left out when the cell is empty, so importing a file without them never wipes what is already saved.
 type Terms = { paymentTermsDays?: number; openingBalance?: string; openingBalanceDate?: Date };
 export type SupplierRow = { name: string; country: string | null; currency: string; email: string | null; phone: string | null; notes: string | null; openingFxRate?: string } & Terms;
@@ -194,7 +196,8 @@ const PARSERS = {
     const unit = text(r.unit) ?? "kg";
     const known = UNITS.find((u) => u.toLowerCase() === unit.toLowerCase());
     if (!known) throw new Error(`Unit "${unit}" should be one of ${UNITS.join(", ")}`);
-    return { code: text(r.code)!.toUpperCase(), name: text(r.name)!, casNumber: cas, hsCode: hs, unit: known, hazardClass: text(r.hazardClass), notes: text(r.notes), etaItemCode: text(r.etaItemCode) };
+    const name = text(r.name)!;
+    return { code: text(r.code)!.toUpperCase(), name, otherNames: joinNames(text(r.otherNames), name), casNumber: cas, hsCode: hs, unit: known, hazardClass: text(r.hazardClass), notes: text(r.notes), etaItemCode: text(r.etaItemCode) };
   },
   suppliers: (r: Record<string, Cell>): SupplierRow => {
     const currency = (text(r.currency) ?? "USD").toUpperCase();
@@ -232,7 +235,8 @@ export type ParsedRows = { products: ProductRow[]; suppliers: SupplierRow[]; cus
  * Check a sheet's rows (the first row being the headers) and return either the records or every problem found.
  * Row numbers in messages match what the user sees in Excel.
  */
-export function parseSheet<K extends KindName>(kind: K, rows: Cell[][]): { records: ParsedRows[K]; errors: RowError[]; rowNumbers: number[] } {
+/** `present` lists the columns the sheet has, by key, so an update can leave the others as they are. */
+export function parseSheet<K extends KindName>(kind: K, rows: Cell[][]): { records: ParsedRows[K]; errors: RowError[]; rowNumbers: number[]; present: string[] } {
   const { columns } = KINDS[kind];
   const errors: RowError[] = [];
   const header = (rows[0] ?? []).map((h) => text(h)?.toLowerCase().replace(/\s+/g, " ") ?? "");
@@ -242,7 +246,7 @@ export function parseSheet<K extends KindName>(kind: K, rows: Cell[][]): { recor
     if (i >= 0) index[col.key] = i;
     else if (col.required) errors.push({ row: 1, message: `The column "${col.title}" is missing. Use the template.` });
   }
-  if (errors.length) return { records: [] as unknown as ParsedRows[K], errors, rowNumbers: [] };
+  if (errors.length) return { records: [] as unknown as ParsedRows[K], errors, rowNumbers: [], present: [] };
 
   const records: unknown[] = [];
   const rowNumbers: number[] = [];
@@ -274,5 +278,5 @@ export function parseSheet<K extends KindName>(kind: K, rows: Cell[][]): { recor
     }
   });
   if (!records.length && !errors.length) errors.push({ row: 2, message: "The sheet has no rows to import" });
-  return { records: records as ParsedRows[K], errors, rowNumbers };
+  return { records: records as ParsedRows[K], errors, rowNumbers, present: Object.keys(index) };
 }

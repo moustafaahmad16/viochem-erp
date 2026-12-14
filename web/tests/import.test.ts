@@ -105,6 +105,14 @@ describe("importRows", () => {
     expect((await db.item.findUniqueOrThrow({ where: { code: "IMP-1" } })).name).toBe("Citral 95%");
   });
 
+  it("renames products from a sheet of codes and names, keeping the columns it doesn't have", async () => {
+    await importRows("products", [["Code", "Name", "CAS number", "Unit"], ["IMP-9", "Cedar Amber / Cedryl Methyl Ether / MCE", "19870-74-7", "L"]]);
+    const r = await importRows("products", [["Code", "Name", "Other names"], ["IMP-9", "Cedar Amber", "Cedryl Methyl Ether; MCE; cedar amber"]]);
+    expect(r).toEqual({ errors: [], created: 0, updated: 1 });
+    const item = await db.item.findUniqueOrThrow({ where: { code: "IMP-9" } });
+    expect(item).toMatchObject({ name: "Cedar Amber", otherNames: "Cedryl Methyl Ether\nMCE", casNumber: "19870-74-7", unit: "L" });
+  });
+
   it("updates customers by name regardless of case", async () => {
     await importRows("customers", [["Name", "Phone"], ["Import Test Co", "1"]]);
     const r = await importRows("customers", [["Name", "Phone"], ["IMPORT TEST CO", "2"]]);
