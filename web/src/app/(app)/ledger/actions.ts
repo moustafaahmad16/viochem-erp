@@ -7,21 +7,17 @@ import { date, decimal, fail, optionalDate, required, text } from "@/lib/actions
 import { formatDate, today } from "@/lib/dates";
 import { addAsset, deleteAsset, disposeAsset } from "@/lib/services/assets";
 import { setClosedThrough } from "@/lib/services/lock";
+import { addAccount } from "@/lib/services/chart";
 import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { UserError } from "@/lib/services/errors";
-import { SECTIONS } from "@/lib/services/gl";
 import { createJournal, deleteJournal } from "@/lib/services/journal";
-import type { LedgerSection } from "@prisma/client";
 
 export async function addLedgerAccount(_: FormState, fd: FormData): Promise<FormState> {
   await requireAdmin();
   try {
-    const code = required(fd, "code", "Code");
-    if (!/^\d{4}$/.test(code)) throw new UserError("Codes are four digits, like 6230.");
-    const section = required(fd, "section", "Section") as LedgerSection;
-    if (!(section in SECTIONS)) throw new UserError("Choose a section.");
-    await db.ledgerAccount.create({ data: { code, name: required(fd, "name", "Name"), section } });
+    const parentId = text(fd, "parentId");
+    await addAccount({ code: text(fd, "code"), name: required(fd, "name", "Name"), section: text(fd, "section"), parentId: parentId ? Number(parentId) : null });
   } catch (e) {
     return fail(e);
   }

@@ -3,7 +3,8 @@ import { Badge, ButtonLink, Card, PageHeader, Table } from "@/components/ui";
 import { getT } from "@/i18n/server";
 import { currentUser } from "@/lib/auth";
 import { toInputDate, today } from "@/lib/dates";
-import { generalLedger, normal, SECTIONS, totals } from "@/lib/services/gl";
+import Decimal from "decimal.js";
+import { generalLedger, normal, SECTIONS, totals, type GlAccount } from "@/lib/services/gl";
 import type { LedgerSection } from "@prisma/client";
 import { closedThrough } from "@/lib/services/lock";
 import { addLedgerAccount, closeBooks } from "./actions";
@@ -18,6 +19,12 @@ export default async function ChartPage() {
   const now = today();
   const sums = totals(gl, { to: now });
   const sections = Object.keys(SECTIONS) as LedgerSection[];
+  // A parent shows its own balance plus all its sub-accounts'.
+  const parents = new Map<string, number>();
+  for (const a of gl.accounts) if (a.parentCode) parents.set(a.parentCode, (parents.get(a.parentCode) ?? 0) + 1);
+  const balanceOf = (a: GlAccount) =>
+    gl.accounts.filter((c) => c.code === a.code || c.parentCode === a.code).reduce((s, c) => s.plus(normal(c.section, sums.get(c.code))), new Decimal(0));
+  const parentOptions = gl.accounts.filter((a) => a.ledgerAccountId && !a.system && !a.parentCode).map((a) => ({ value: a.ledgerAccountId!, label: `${a.code} ${t(a.name)}`, group: t(SECTIONS[a.section].label) }));
 
   return (
     <>
@@ -42,15 +49,16 @@ export default async function ChartPage() {
               <Card key={s} title={t(SECTIONS[s].label)} padded={false}>
                 <Table head={<tr><th className="w-20">{t("Code")}</th><th>{t("Account")}</th><th className="num">{t("Balance")}</th></tr>}>
                   {accounts.map((a) => (
-                    <tr key={a.code} className={a.active ? "" : "text-slate-400"}>
+                    <tr key={a.code} className={`${a.active ? "" : "text-slate-400"} ${parents.has(a.code) ? "font-medium" : ""}`}>
                       <td className="font-mono text-xs text-slate-500">{a.code}</td>
-                      <td>
+                      <td className={a.parentCode ? "ps-8" : undefined}>
                         <AccountLink code={a.code}>{t(a.name)}</AccountLink>
+                        {parents.has(a.code) && <span className="ms-2 text-xs font-normal text-slate-500">{t("{n} sub-accounts", { n: parents.get(a.code)! })}</span>}
                         {a.system && <span className="ms-2"><Badge color="blue">{t("Automatic")}</Badge></span>}
                         {a.currency && a.currency !== "EGP" && <span className="ms-2"><Badge>{a.currency}</Badge></span>}
                         {!a.active && <span className="ms-2"><Badge>{t("Not in use")}</Badge></span>}
                       </td>
-                      <Amount v={normal(a.section, sums.get(a.code))} />
+                      <Amount v={balanceOf(a)} />
                     </tr>
                   ))}
                 </Table>
@@ -74,10 +82,11 @@ export default async function ChartPage() {
             <Card title={t("Add an account")}>
               <ActionForm action={addLedgerAccount} resetOnSuccess>
                 <div className="grid grid-cols-3 gap-3">
-                  <Field label={t("Code")} name="code" required inputMode="numeric" maxLength={4} placeholder={t("4 digits, e.g. {value}", { value: "6230" })} />
+                  <Field label={t("Code")} name="code" inputMode="numeric" maxLength={4} placeholder={t("4 digits, e.g. {value}", { value: "6230" })} />
                   <Field label={t("Name")} name="name" required className="col-span-2" />
                 </div>
-                <Select label={t("Section")} name="section" required placeholder={t("Choose")} options={sections.map((s) => ({ value: s, label: t(SECTIONS[s].label) }))} />
+                <Select label={t("Under")} name="parentId" placeholder={t("Nothing: a main account")} options={parentOptions} hint={t("Pick an account to add a sub-account under it, like an investor under 2420 Investors. Its code and section come from that account.")} />
+                <Select label={t("Section")} name="section" placeholder={t("Choose")} options={sections.map((s) => ({ value: s, label: t(SECTIONS[s].label) }))} hint={t("For a main account.")} />
                 <p className="text-xs text-slate-500">{t("An account under selling, administrative or finance costs also shows up as an expense category.")}</p>
                 <Submit>{t("Add account")}</Submit>
               </ActionForm>

@@ -42,7 +42,7 @@ export const SECTIONS: { title: string; links: { href: string; label: string; ic
       { href: "/ledger/trial-balance", label: "Trial balance", icon: ListTree },
       { href: "/ledger/journal", label: "Journal", icon: NotebookPen },
       { href: "/ledger/assets", label: "Fixed assets", icon: Armchair },
-      { href: "/ledger/partners", label: "Capital & partners", icon: HandCoins },
+      { href: "/ledger/partners", label: "Partners & investors", icon: HandCoins },
       { href: "/ledger", label: "Chart of accounts", icon: BookOpen },
     ],
   },

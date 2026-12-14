@@ -1,7 +1,9 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import { parseInputDate } from "@/lib/dates";
-import { addPartner, ownerAccounts, recordOwnerMoney } from "@/lib/services/owners";
+import { addAccount } from "@/lib/services/chart";
+import { balanceSheet, generalLedger } from "@/lib/services/gl";
+import { addInvestor, addPartner, ownerAccounts, recordOwnerMoney } from "@/lib/services/owners";
 
 // Dates in 2041 keep these entries apart from the other test files.
 const d = (s: string) => parseInputDate(s)!;
@@ -47,5 +49,33 @@ describe("partner money", () => {
     const capital = (await ownerAccounts()).find((a) => a.name === "Capital - Ahmed")!;
     await expect(recordOwnerMoney({ ...base, moneyAccountId: bank, kind: "DRAWING", ledgerAccountId: capital.id, amount: "10" })).rejects.toThrow(/current account \(33xx\)/);
     await expect(recordOwnerMoney({ ...base, moneyAccountId: bank, kind: "DRAWING", ledgerAccountId: null, amount: "0" })).rejects.toThrow(/more than 0/);
+  });
+});
+
+describe("sub-accounts and investors", () => {
+  it("numbers sub-accounts under their main account and gives them its section", async () => {
+    const parent = await addAccount({ code: "6897", name: "Test travel", section: "ADMIN" });
+    const first = await addAccount({ name: "Flights", parentId: parent.id });
+    const second = await addAccount({ name: "Hotels", parentId: parent.id });
+    expect([first.code, first.section, second.code]).toEqual(["6897-01", "ADMIN", "6897-02"]);
+    await expect(addAccount({ name: "Too deep", parentId: first.id })).rejects.toThrow(/already a sub-account/);
+    const system = await db.ledgerAccount.findUniqueOrThrow({ where: { code: "1210" } });
+    await expect(addAccount({ name: "Nope", parentId: system.id })).rejects.toThrow(/kept from documents/);
+  });
+
+  it("keeps each investor under 2420 and shows them rolled up in the balance sheet", async () => {
+    const ali = await addInvestor("Ali");
+    const sara = await addInvestor("Sara");
+    expect([ali.code.startsWith("2420-"), ali.section]).toEqual([true, "CURRENT_LIABILITIES"]);
+    await recordOwnerMoney({ ...base, moneyAccountId: bank, kind: "INVESTOR_IN", ledgerAccountId: ali.id, amount: "100000" });
+    await recordOwnerMoney({ ...base, moneyAccountId: bank, kind: "INVESTOR_IN", ledgerAccountId: sara.id, amount: "50000" });
+    await recordOwnerMoney({ ...base, moneyAccountId: bank, kind: "INVESTOR_OUT", ledgerAccountId: sara.id, amount: "5000" });
+    await expect(recordOwnerMoney({ ...base, moneyAccountId: bank, kind: "INVESTOR_IN", ledgerAccountId: (await db.ledgerAccount.findUniqueOrThrow({ where: { code: "3300" } })).id, amount: "1" })).rejects.toThrow(/under 2420/);
+
+    const bs = balanceSheet(await generalLedger(), d("2041-12-31"));
+    const line = bs.currentLiabilities.lines.find((l) => l.account.code === "2420")!;
+    expect(n(line.amount)).toBe(145000);
+    expect(line.children.map((c) => [c.account.name, n(c.amount)])).toEqual([["Ali", 100000], ["Sara", 45000]]);
+    expect(n(bs.totalAssets)).toBe(n(bs.totalLiabilities.plus(bs.totalEquity)));
   });
 });

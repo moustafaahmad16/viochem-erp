@@ -6,7 +6,7 @@ import { date, decimal, fail, int, required, text } from "@/lib/actions";
 import { requireAdmin } from "@/lib/auth";
 import { getT } from "@/i18n/server";
 import { UserError } from "@/lib/services/errors";
-import { addPartner, OWNER_KINDS, recordOwnerMoney, type OwnerKind } from "@/lib/services/owners";
+import { addInvestor, addPartner, OWNER_KINDS, recordOwnerMoney, type OwnerKind } from "@/lib/services/owners";
 
 export async function recordPartnerMoney(_: FormState, fd: FormData): Promise<FormState> {
   const user = await requireAdmin();
@@ -41,4 +41,15 @@ export async function createPartner(_: FormState, fd: FormData): Promise<FormSta
   }
   revalidatePath("/ledger", "layout");
   return { ok: "Partner added." };
+}
+
+export async function createInvestor(_: FormState, fd: FormData): Promise<FormState> {
+  await requireAdmin();
+  try {
+    await addInvestor(required(fd, "name", "Name"));
+  } catch (e) {
+    return fail(e);
+  }
+  revalidatePath("/ledger", "layout");
+  return { ok: "Investor added." };
 }

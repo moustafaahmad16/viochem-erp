@@ -541,6 +541,11 @@ model LedgerAccount {
   system    Boolean       @default(false)
   active    Boolean       @default(true)
   createdAt DateTime      @default(now())
+  // A sub-account sits under a parent in the same section, like 2420-01 Investor - Ahmed under
+  // 2420 Investors. Reports show the parent with the total of everything under it.
+  parentId  Int?
+  parent    LedgerAccount?  @relation("SubAccounts", fields: [parentId], references: [id])
+  children  LedgerAccount[] @relation("SubAccounts")
   lines     JournalLine[]
   expenses  Expense[]
 }
