@@ -3,7 +3,8 @@ import { Badge, ButtonLink, Card, PageHeader, RowLink, Stat, Table, NameLink } f
 import { invoiceTotals } from "@/lib/costing";
 import { today } from "@/lib/dates";
 import { money, pct, qty } from "@/lib/format";
-import { dashboardStats } from "@/lib/services/reports";
+import { bestSellers, bestSellerSort, BEST_SELLER_SORTS, dashboardStats } from "@/lib/services/reports";
+import Link from "next/link";
 import { customerAccounts, supplierAccounts, totalsByCurrency } from "@/lib/services/accounts";
 import Decimal from "decimal.js";
 import { StatusBadge } from "./shipments/status";
@@ -16,8 +17,11 @@ import { batchName } from "@/lib/services/batches";
 import { isCloud, isDesktop } from "@/lib/desktop/config";
 import { offsiteStatus } from "@/lib/desktop/offsite";
 
-export default async function Dashboard() {
+const BEST_LABEL = { amount: "Amount", margin: "Margin", qty: "Quantity" } as const;
+
+export default async function Dashboard({ searchParams }: PageProps<"/">) {
   const t = await getT();
+  const best = bestSellerSort((await searchParams).best);
   const [s, customers, suppliers, due, low, budget] = await Promise.all([dashboardStats(), customerAccounts(), supplierAccounts(), chequesDue(7), lowStock(), dailyBudget()]);
   const sum = (cs: { amount: { toString(): string } }[]) => cs.reduce((total, c) => total.plus(c.amount.toString()), new Decimal(0));
   const dueCheques = [...due.received.map((c) => ({ ...c, party: c.customer?.name ?? "" })), ...due.issued.map((c) => ({ ...c, party: c.supplier?.name ?? "" }))].sort(
@@ -171,13 +175,35 @@ export default async function Dashboard() {
           </Table>
         </Card>
 
-        <Card title={t("Best sellers in {month}", { month })} actions={<RowLink href="/reports/margin">{t("Margins")}</RowLink>} padded={false}>
-          <Table head={<tr><th>{t("Product")}</th><th className="num">{t("Sales")}</th><th className="num">{t("Margin")}</th></tr>} empty={t("No sales this month yet.")}>
-            {s.topItems.map((r) => (
+        <Card
+          title={t("Best sellers in {month}", { month })}
+          actions={
+            <div className="flex items-center gap-2">
+              <div className="flex rounded-lg border border-slate-200 bg-white p-0.5 text-xs" role="group" aria-label={t("Rank by")}>
+                {BEST_SELLER_SORTS.map((k) => (
+                  <Link key={k} href={k === "amount" ? "/" : `/?best=${k}`} scroll={false} aria-pressed={best === k} className={`rounded-md px-2 py-1 ${best === k ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"}`}>
+                    {t(BEST_LABEL[k])}
+                  </Link>
+                ))}
+              </div>
+              <RowLink href="/reports/margin">{t("Margins")}</RowLink>
+            </div>
+          }
+          padded={false}
+        >
+          <Table
+            head={<tr><th>{t("Product")}</th><th className={`num ${best === "amount" ? "text-slate-900" : ""}`}>{t("Sales")}</th><th className={`num ${best === "margin" ? "text-slate-900" : ""}`}>{t("Margin")}</th><th className={`num ${best === "qty" ? "text-slate-900" : ""}`}>{t("Quantity")}</th></tr>}
+            empty={t("No sales this month yet.")}
+          >
+            {bestSellers(s.monthItems, best).map((r) => (
               <tr key={r.key}>
                 <td>{r.label}</td>
-                <td className="num">{money(r.revenue, 0)}</td>
-                <td className="num">{pct(r.marginPct)}</td>
+                <td className={`num ${best === "amount" ? "font-medium" : ""}`}>{money(r.revenue, 0)}</td>
+                <td className={`num ${best === "margin" ? "font-medium" : ""}`}>
+                  {money(r.margin, 0)}
+                  <div className="text-xs text-slate-500">{pct(r.marginPct)}</div>
+                </td>
+                <td className={`num whitespace-nowrap ${best === "qty" ? "font-medium" : ""}`}>{qty(r.qty)} {r.unit ? t(r.unit) : ""}</td>
               </tr>
             ))}
           </Table>

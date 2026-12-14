@@ -195,7 +195,8 @@ export async function productAnalysis(itemId: number, asOf: Date = today()) {
   const revenue = sum(months, "revenue");
   const cost = sum(months, "cost");
   const margin = revenue.minus(cost);
-  const recent = sum(months.slice(-6), "qty").div(6);
+  // The last six full months: the month under way is left out, so early in a month the rate doesn't read low.
+  const recent = Decimal.max(sum(months.slice(-7, -1), "qty"), 0).div(6);
 
   const onHand = item.lots.reduce((s, l) => s.plus(dec(l.qtyOnHand)), ZERO);
   const stockValue = item.lots.reduce((s, l) => s.plus(dec(l.qtyOnHand).times(dec(l.unitCostEgp))), ZERO);

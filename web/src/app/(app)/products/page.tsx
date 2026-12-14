@@ -1,7 +1,7 @@
 import { ExportButtons } from "@/components/export-buttons";
 import { Badge, Card, PageHeader, RowLink, Table } from "@/components/ui";
 import { money, qty } from "@/lib/format";
-import { MOVEMENT_LABEL, productSort } from "@/lib/reports/definitions";
+import { defaultDir, listProducts, MOVEMENT_LABEL, MOVEMENT_MEANING, MOVEMENTS, type ProductSort } from "@/lib/reports/definitions";
 import { productMovement, type Movement } from "@/lib/services/rankings";
 import { Share } from "@/components/share";
 import { getT } from "@/i18n/server";
@@ -13,18 +13,33 @@ export async function generateMetadata() {
 }
 
 const MOVEMENT_COLOR: Record<Movement, "green" | "blue" | "amber" | "gray"> = { fast: "green", medium: "blue", slow: "amber", none: "gray" };
+const MOVEMENT_DOT: Record<Movement, string> = { fast: "bg-emerald-500", medium: "bg-blue-500", slow: "bg-amber-500", none: "bg-slate-400" };
 
 export default async function ProductsPage({ searchParams }: PageProps<"/products">) {
   const t = await getT();
   const sp = await searchParams;
   const q = String(sp.q ?? "").trim();
-  const sort = productSort(sp.sort);
-  let items = await productMovement();
-  if (q) items = items.filter((r) => [r.name, r.code, r.cas ?? ""].some((s) => s.toLowerCase().includes(q.toLowerCase())));
-  if (sort === "movement") items.sort((a, b) => (a.rank ?? 1e9) - (b.rank ?? 1e9) || a.name.localeCompare(b.name));
-  const counts = items.reduce((c, r) => ({ ...c, [r.movement]: (c[r.movement] ?? 0) + 1 }), {} as Partial<Record<Movement, number>>);
-  const link = (s: string) => `/products?${new URLSearchParams({ ...(q ? { q } : {}), ...(s === "name" ? {} : { sort: s }) })}`;
-  const pill = (on: boolean) => `rounded-full px-3 py-1 text-sm ${on ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-200"}`;
+  const { rows: items, sort, dir, movement, counts } = listProducts(await productMovement(), sp);
+  const total = MOVEMENTS.reduce((n, m) => n + (counts[m] ?? 0), 0);
+  const query = { q: q || undefined, sort: sort === "name" ? undefined : sort, dir: dir === defaultDir(sort) ? undefined : dir, m: movement ?? undefined };
+  const link = (change: Partial<typeof query>) => {
+    const next = { ...query, ...change };
+    return `/products?${new URLSearchParams(Object.entries(next).filter(([, v]) => v) as [string, string][])}`;
+  };
+  // A column heading sorts by it; a second click turns the order round.
+  const heading = (key: ProductSort, label: string, num = false) => {
+    const on = sort === key;
+    const nextDir = on ? (dir === "asc" ? "desc" : "asc") : defaultDir(key);
+    return (
+      <th className={num ? "num" : undefined} aria-sort={on ? (dir === "asc" ? "ascending" : "descending") : undefined}>
+        <a href={link({ sort: key === "name" ? undefined : key, dir: nextDir === defaultDir(key) ? undefined : nextDir })} className={`inline-flex items-center gap-1 hover:text-slate-900 ${on ? "text-slate-900" : ""}`}>
+          {label}
+          <span aria-hidden className={on ? "" : "text-slate-300"}>{on ? (dir === "asc" ? "▲" : "▼") : "↕"}</span>
+        </a>
+      </th>
+    );
+  };
+  const chip = (on: boolean) => `inline-flex items-center gap-1 rounded-full px-3 py-1 text-sm ring-1 ring-inset ${on ? "bg-slate-900 text-white ring-slate-900" : "bg-white text-slate-700 ring-slate-200 hover:bg-slate-100"}`;
 
   return (
     <>
@@ -33,44 +48,57 @@ export default async function ProductsPage({ searchParams }: PageProps<"/product
         subtitle={t("{n} products", { n: items.length })}
         actions={
           <>
-            <ExportButtons report="products" query={{ q, sort: sort === "name" ? undefined : sort }} />
+            <ExportButtons report="products" query={query} />
           </>
         }
       />
       <Card padded={false}>
         <div className="flex flex-wrap items-center gap-3 border-b border-slate-100 p-3">
-          <ListSearch placeholder={t("Search by name, code or CAS number")} />
-          <div className="flex gap-1">
-            <a href={link("name")} className={pill(sort === "name")}>{t("A to Z")}</a>
-            <a href={link("movement")} className={pill(sort === "movement")}>{t("By movement")}</a>
-          </div>
-          <div className="ms-auto flex flex-wrap gap-1.5 text-xs">
-            {(["fast", "medium", "slow", "none"] as const).map((m) => counts[m] ? <Badge key={m} color={MOVEMENT_COLOR[m]}>{t(MOVEMENT_LABEL[m])} · {counts[m]}</Badge> : null)}
+          <ListSearch placeholder={t("Search by name, other name, code or CAS number")} />
+          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={t("Movement")}>
+            <a href={link({ m: undefined })} className={chip(!movement)}>{t("All")} · {total}</a>
+            {MOVEMENTS.map((m) => (
+              <a key={m} href={link({ m: movement === m ? undefined : m })} className={chip(movement === m)} title={t(MOVEMENT_MEANING[m])}>
+                <span className={`size-2 rounded-full ${MOVEMENT_DOT[m]}`} aria-hidden />
+                {t(MOVEMENT_LABEL[m])} · {counts[m] ?? 0}
+              </a>
+            ))}
           </div>
         </div>
+        <details className="border-b border-slate-100 px-4 py-2 text-sm text-slate-600">
+          <summary className="cursor-pointer text-brand-700">{t("What do fast, medium and slow mean?")}</summary>
+          <p className="mt-2">{t("Every product is ranked by its sales value over the last 12 months, best seller first, adding up each one's share of all sales.")}</p>
+          <ul className="mt-1 space-y-1">
+            {MOVEMENTS.map((m) => (
+              <li key={m}><Badge color={MOVEMENT_COLOR[m]}>{t(MOVEMENT_LABEL[m])}</Badge> {t(MOVEMENT_MEANING[m])}</li>
+            ))}
+          </ul>
+        </details>
         <Table
           head={
             <tr>
               {sort === "movement" && <th className="num">#</th>}
-              <th>{t("Product")}</th>
-              <th>CAS</th>
-              <th>{t("Movement")}</th>
-              <th className="num">{t("Sold in 12 months")}</th>
-              <th className="num">{t("Sales (EGP)")}</th>
-              <th className="num">{t("Sold per month")}</th>
-              <th>{t("Last sale")}</th>
-              <th className="num">{t("In stock")}</th>
+              {heading("code", t("Code"))}
+              {heading("name", t("Product"))}
+              {heading("cas", "CAS")}
+              {heading("movement", t("Movement"))}
+              {heading("qty", t("Sold in 12 months"), true)}
+              {heading("revenue", t("Sales (EGP)"), true)}
+              {heading("rate", t("Sold per month"), true)}
+              {heading("lastSale", t("Last sale"))}
+              {heading("stock", t("In stock"), true)}
             </tr>
           }
-          empty={q ? t("No products match.") : t("No products yet. Add your first product to get started.")}
+          empty={q || movement ? t("No products match.") : t("No products yet. Add your first product to get started.")}
         >
           {slicePage(items, pageParam(sp)).map((i) => (
             <tr key={i.itemId} className="hover:bg-slate-50">
               {sort === "movement" && <td className="num text-slate-500">{i.rank ?? ""}</td>}
+              <td className="whitespace-nowrap font-mono text-xs text-slate-600" dir="ltr">{i.code}</td>
               <td>
                 <RowLink href={`/products/${i.itemId}`}>{i.name}</RowLink>
-                <span className="ms-2 inline-block text-xs text-slate-500">{i.code}</span>
                 {!i.active && <span className="ms-2"><Badge>{t("Inactive")}</Badge></span>}
+                {i.otherNames && <div className="text-xs text-slate-500">{i.otherNames.split("\n").join(" · ")}</div>}
               </td>
               <td className="whitespace-nowrap text-slate-600">{i.cas}</td>
               <td><Badge color={MOVEMENT_COLOR[i.movement]}>{t(MOVEMENT_LABEL[i.movement])}</Badge></td>
@@ -90,7 +118,7 @@ export default async function ProductsPage({ searchParams }: PageProps<"/product
         </Table>
         <Pager total={items.length} page={pageParam(sp)} size={PAGE_SIZE} />
         <p className="border-t border-slate-100 px-4 py-3 text-xs text-slate-500">
-          {t("Fast moving products make the first 80% of sales over the last 12 months, medium the next 15%, slow the rest. Not moving: nothing sold in the last six months.")}
+          {t("Sold per month: the last 6 full months, divided by 6, net of returns.")}
         </p>
       </Card>
     </>

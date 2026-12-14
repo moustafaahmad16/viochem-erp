@@ -7,7 +7,7 @@ export type ImportResult = { errors: RowError[]; created: number; updated: numbe
 
 /** Check every row, then save all of them together, or nothing if any row has a problem. */
 export async function importRows(kind: KindName, rows: Cell[][]): Promise<ImportResult> {
-  const { records, errors, rowNumbers } = parseSheet(kind, rows);
+  const { records, errors, rowNumbers, present } = parseSheet(kind, rows);
   if (errors.length) return { errors, created: 0, updated: 0 };
 
   if (kind === "stock") {
@@ -48,7 +48,9 @@ export async function importRows(kind: KindName, rows: Cell[][]): Promise<Import
       if (kind === "products") {
         for (const r of records as ReturnType<typeof parseSheet<"products">>["records"]) {
           const exists = await tx.item.findUnique({ where: { code: r.code } });
-          await tx.item.upsert({ where: { code: r.code }, create: r, update: r });
+          // A column the sheet doesn't have keeps what is saved, so a sheet of just codes and names only renames.
+          const update = Object.fromEntries(Object.entries(r).filter(([key]) => present.includes(key)));
+          await tx.item.upsert({ where: { code: r.code }, create: r, update });
           if (exists) updated++;
           else created++;
         }

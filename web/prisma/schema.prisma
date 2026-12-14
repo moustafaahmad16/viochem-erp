@@ -31,7 +31,10 @@ model Counter {
 model Item {
   id            Int                   @id @default(autoincrement())
   code          String                @unique
+  // The main name, used on quotes, invoices and every other document.
   name          String
+  // Other names the product is known by, one per line. Search finds the product by any of them.
+  otherNames    String?
   casNumber     String?
   // Harmonized System customs code, e.g. 2905.22.
   hsCode        String?

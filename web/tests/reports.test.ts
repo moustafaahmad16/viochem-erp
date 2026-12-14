@@ -1,17 +1,21 @@
+import Decimal from "decimal.js";
 import ExcelJS from "exceljs";
 import { beforeAll, describe, expect, it } from "vitest";
 import { translator } from "@/i18n/core";
 import { db } from "@/lib/db";
 import { parseInputDate } from "@/lib/dates";
-import { buildReport } from "@/lib/reports/definitions";
+import { buildReport, listProducts } from "@/lib/reports/definitions";
 import { reportWorkbook } from "@/lib/reports/xlsx";
 import { addOpeningStock, createInvoice, createShipment, postInvoice } from "@/lib/services/inventory";
+import { bestSellers, bestSellerSort } from "@/lib/services/reports";
 import { cashPosition, customerRanking, productMovement, safetyStock, supplierRanking } from "@/lib/services/rankings";
 
 // Dates in 2039 keep these document numbers and sales apart from the other test files.
 const d = (s: string) => parseInputDate(s)!;
 const n = (v: { toString(): string } | null) => (v === null ? null : Number(v.toString()));
 const asOf = d("2039-12-31");
+// The first day of the next month, so July to December are the six full months behind the monthly rate.
+const nextMonth = d("2040-01-01");
 
 let fast: number, slow: number, idle: number, big: number, small: number, supplier: number;
 
@@ -41,7 +45,7 @@ beforeAll(async () => {
 
 describe("products by movement", () => {
   it("ranks by sales and sorts products into fast, slow and not moving", async () => {
-    const rows = await productMovement(asOf);
+    const rows = await productMovement(nextMonth);
     const of = (id: number) => rows.find((r) => r.itemId === id)!;
     expect([of(fast).rank, of(fast).movement, n(of(fast).qty), n(of(fast).revenue), of(fast).invoices]).toEqual([1, "fast", 600, 12000, 6]);
     expect(n(of(fast).share)).toBeCloseTo((12000 / 12600) * 100);
@@ -53,9 +57,26 @@ describe("products by movement", () => {
     expect(of(slow).lastSale?.toISOString().slice(0, 10)).toBe("2039-11-10");
   });
 
+  it("counts this month's sales as moving, but not in the monthly rate", async () => {
+    // Asked in the middle of December, the six full months are June to November: five sales of 100.
+    const of = (await productMovement(asOf)).find((r) => r.itemId === fast)!;
+    expect([of.movement, n(of.monthlyRate)]).toEqual(["fast", 500 / 6]);
+  });
+
+  it("sorts the product list by any column, and filters it by movement", async () => {
+    const rows = (await productMovement(nextMonth)).filter((r) => r.code.startsWith("RPT-"));
+    const codes = (q: Record<string, string>) => listProducts(rows, q).rows.map((r) => r.code);
+    expect(codes({ sort: "code" })).toEqual(["RPT-FAST", "RPT-IDLE", "RPT-SLOW"]);
+    expect(codes({ sort: "revenue" })).toEqual(["RPT-FAST", "RPT-SLOW", "RPT-IDLE"]); // never sold goes last
+    expect(codes({ sort: "revenue", dir: "asc" })).toEqual(["RPT-SLOW", "RPT-FAST", "RPT-IDLE"]);
+    expect(codes({ sort: "movement" })).toEqual(["RPT-FAST", "RPT-SLOW", "RPT-IDLE"]);
+    expect(codes({ m: "slow" })).toEqual(["RPT-SLOW"]);
+    expect(listProducts(rows, { m: "slow" }).counts).toEqual({ fast: 1, slow: 1, none: 1 });
+  });
+
   it("works out stock to keep for one, two and three months", async () => {
     // Pretend the fast product is nearly gone, to see what is short.
-    const rows = (await productMovement(asOf)).map((r) => (r.itemId === fast ? { ...r, onHand: r.onHand.minus(250) } : r));
+    const rows = (await productMovement(nextMonth)).map((r) => (r.itemId === fast ? { ...r, onHand: r.onHand.minus(250) } : r));
     const s = safetyStock(rows).find((r) => r.itemId === fast)!;
     expect(s.periods.map((p) => [p.months, n(p.need), n(p.short)])).toEqual([
       [1, 100, 0],
@@ -63,6 +84,18 @@ describe("products by movement", () => {
       [3, 300, 140],
     ]);
     expect(safetyStock(rows).some((r) => r.itemId === idle)).toBe(false);
+  });
+});
+
+describe("best sellers on the dashboard", () => {
+  it("rank by amount, margin or quantity", () => {
+    const row = (key: string, revenue: number, margin: number, qty: number) =>
+      ({ key, label: key, qty: new Decimal(qty), revenue: new Decimal(revenue), cost: new Decimal(revenue - margin), margin: new Decimal(margin), marginPct: new Decimal(0) });
+    const rows = [row("A", 1000, 100, 50), row("B", 800, 300, 20), row("C", 500, 50, 400)];
+    expect(bestSellers(rows, "amount").map((r) => r.key)).toEqual(["A", "B", "C"]);
+    expect(bestSellers(rows, "margin").map((r) => r.key)).toEqual(["B", "A", "C"]);
+    expect(bestSellers(rows, "qty").map((r) => r.key)).toEqual(["C", "A", "B"]);
+    expect(bestSellerSort("nonsense")).toBe("amount");
   });
 });
 
@@ -123,10 +156,10 @@ describe("exports", () => {
     const sheet = book.worksheets[0];
     expect(sheet.views[0].rightToLeft).toBe(true);
     const values = sheet.getSheetValues().filter(Boolean).map((r) => (r as unknown[]).slice(1));
-    const first = values.find((r) => r[1] === "Report Fast")!;
+    const first = values.find((r) => r[2] === "Report Fast")!;
     // The report runs to today, before these 2039 sales, so it shows the product as not moving.
-    expect([first[2], first[4], first[5], first[12]]).toEqual(["RPT-FAST", "راكد", 0, 400]);
-    expect(values.find((r) => r[1] === "Report Idle")![3]).toBe("64-17-5");
+    expect([first[1], first[5], first[6], first[13]]).toEqual(["RPT-FAST", "راكد", 0, 400]);
+    expect(values.find((r) => r[2] === "Report Idle")![4]).toBe("64-17-5");
   });
 
   it("exports one product's movements", async () => {

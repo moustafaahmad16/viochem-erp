@@ -26,6 +26,7 @@ export type ProductMovementRow = {
   itemId: number;
   code: string;
   name: string;
+  otherNames: string | null;
   cas: string | null;
   unit: string;
   active: boolean;
@@ -36,7 +37,7 @@ export type ProductMovementRow = {
   share: Decimal;
   invoices: number;
   lastSale: Date | null;
-  /** Average sold per month over the last six months. */
+  /** Average sold per month: the last six full months, divided by six. The month under way doesn't count. */
   monthlyRate: Decimal;
   onHand: Decimal;
   onOrder: Decimal;
@@ -44,11 +45,16 @@ export type ProductMovementRow = {
   coverMonths: Decimal | null;
   movement: Movement;
   rank: number | null;
+  /** Sold anything in the last six months, this month included. */
+  soldLately: boolean;
 };
 
 export async function productMovement(asOf: Date = today()): Promise<ProductMovementRow[]> {
   const from = monthsBack(asOf, 12);
   const recentFrom = monthsBack(asOf, 6);
+  // The last six full months: from the 1st, six months before this one, to the end of last month.
+  const rateFrom = new Date(Date.UTC(asOf.getUTCFullYear(), asOf.getUTCMonth() - 6, 1));
+  const rateTo = new Date(Date.UTC(asOf.getUTCFullYear(), asOf.getUTCMonth(), 1));
   const [items, moves, allowances, ordered] = await Promise.all([
     db.item.findMany({ orderBy: { name: "asc" }, include: { lots: { where: { qtyOnHand: { gt: 0 } }, select: { qtyOnHand: true } } } }),
     db.stockMove.findMany({
@@ -62,10 +68,10 @@ export async function productMovement(asOf: Date = today()): Promise<ProductMove
     onOrder(),
   ]);
 
-  const acc = new Map<number, { qty: Decimal; recent: Decimal; revenue: Decimal; invoices: Set<number>; lastSale: Date | null }>();
+  const acc = new Map<number, { qty: Decimal; recent: Decimal; fullMonths: Decimal; revenue: Decimal; invoices: Set<number>; lastSale: Date | null }>();
   const get = (id: number) => {
     let a = acc.get(id);
-    if (!a) acc.set(id, (a = { qty: ZERO, recent: ZERO, revenue: ZERO, invoices: new Set(), lastSale: null }));
+    if (!a) acc.set(id, (a = { qty: ZERO, recent: ZERO, fullMonths: ZERO, revenue: ZERO, invoices: new Set(), lastSale: null }));
     return a;
   };
   for (const m of moves) {
@@ -74,6 +80,7 @@ export async function productMovement(asOf: Date = today()): Promise<ProductMove
     const q = dec(m.qty).neg();
     a.qty = a.qty.plus(q);
     if (m.date >= recentFrom) a.recent = a.recent.plus(q);
+    if (m.date >= rateFrom && m.date < rateTo) a.fullMonths = a.fullMonths.plus(q);
     a.revenue = a.revenue.plus(q.times(dec(m.invoiceLine?.unitPrice ?? m.creditLine?.unitPrice)));
     if (m.invoiceLine) a.invoices.add(m.invoiceLine.invoiceId);
     if (m.kind === "SALE" && (!a.lastSale || m.date > a.lastSale)) a.lastSale = m.date;
@@ -87,11 +94,12 @@ export async function productMovement(asOf: Date = today()): Promise<ProductMove
   const rows: ProductMovementRow[] = items.map((i) => {
     const a = acc.get(i.id);
     const onHand = i.lots.reduce((s, l) => s.plus(dec(l.qtyOnHand)), ZERO);
-    const monthlyRate = a ? Decimal.max(a.recent, 0).div(6) : ZERO;
+    const monthlyRate = a ? Decimal.max(a.fullMonths, 0).div(6) : ZERO;
     return {
       itemId: i.id,
       code: i.code,
       name: i.name,
+      otherNames: i.otherNames,
       cas: i.casNumber,
       unit: i.unit,
       active: i.active,
@@ -106,6 +114,7 @@ export async function productMovement(asOf: Date = today()): Promise<ProductMove
       coverMonths: monthlyRate.gt(0) ? onHand.div(monthlyRate) : null,
       movement: "none",
       rank: null,
+      soldLately: Boolean(a?.recent.gt(0)),
     };
   });
 
@@ -118,7 +127,7 @@ export async function productMovement(asOf: Date = today()): Promise<ProductMove
     r.rank = ++rank;
     const before = cumulative;
     cumulative = cumulative.plus(r.share);
-    if (r.monthlyRate.isZero()) continue;
+    if (!r.soldLately) continue;
     r.movement = before.lt(80) ? "fast" : before.lt(95) ? "medium" : "slow";
   }
   return rows;

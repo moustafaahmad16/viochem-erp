@@ -65,8 +65,9 @@ describe("product analysis", () => {
     expect([n(a.onHand), a.months.length, a.months[11].month.toISOString().slice(0, 10)]).toEqual([60, 12, "2036-04-01"]);
     expect(n(a.months[9].revenue)).toBe(800); // February
     expect(n(a.months[11].revenue)).toBe(1750 - 250 - 10); // April, with the return and the allowance
-    expect(n(a.monthlyRate)).toBeCloseTo(100 / 6);
-    expect(n(a.coverMonths)).toBeCloseTo(3.6);
+    // Per month counts the last six full months; April is under way, so only February's 40 counts.
+    expect(n(a.monthlyRate)).toBeCloseTo(40 / 6);
+    expect(n(a.coverMonths)).toBeCloseTo(9); // 60 on hand at 6.7 a month
     expect(a.customers.map((c) => [c.name, n(c.revenue)])).toEqual([["Product Customer", 2290]]);
     expect(a.purchases.map((p) => n(p.landedCost))).toEqual([15, 10]);
     expect(n(a.purchases[0].change)).toBe(50);

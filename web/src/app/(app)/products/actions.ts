@@ -7,6 +7,7 @@ import { decimal, fail, required, text } from "@/lib/actions";
 import { requireUser } from "@/lib/auth";
 import { firstInvalid, isValidCas, isValidHsCode, normalizeCasList, normalizeHsList } from "@/lib/chemistry";
 import { db } from "@/lib/db";
+import { joinNames } from "@/lib/names";
 import { UserError } from "@/lib/services/errors";
 import { productHistory } from "@/lib/services/product";
 import { toMoveRows } from "@/components/movements-table";
@@ -21,9 +22,11 @@ function itemData(fd: FormData) {
   const hsCode = typedHs && (normalizeHsList(typedHs) || null);
   const badHs = hsCode && firstInvalid(hsCode, isValidHsCode);
   if (badHs) throw new UserError(`HS code ${badHs} isn't valid. It should be 4 to 12 digits, like 2905.22.00.`);
+  const name = required(fd, "name", "Name");
   return {
     code: required(fd, "code", "Code").toUpperCase(),
-    name: required(fd, "name", "Name"),
+    name,
+    otherNames: joinNames(text(fd, "otherNames"), name),
     casNumber,
     hsCode,
     unit: required(fd, "unit", "Unit"),
