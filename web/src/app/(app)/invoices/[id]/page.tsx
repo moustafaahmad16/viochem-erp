@@ -89,7 +89,7 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
                   <>
                     <tr className="font-normal"><td colSpan={3}>{t("Subtotal")}</td><td className="num">{money(totals.net)}</td>{!isDraft && <td />}<td /></tr>
                     {taxed && <tr className="font-normal"><td colSpan={3}>{t("VAT {rate}%", { rate: inv.vatRate.toString() })}</td><td className="num">{money(totals.vat)}</td>{!isDraft && <td />}<td /></tr>}
-                    <tr><td colSpan={3}>{t("Total (EGP)")}</td><td className="num">{money(totals.total)}</td>{!isDraft && <td />}<td /></tr>
+                    <tr className={totals.wht.gt(0) ? "font-normal" : undefined}><td colSpan={3}>{t("Total (EGP)")}</td><td className="num">{money(totals.total)}</td>{!isDraft && <td />}<td /></tr>
                     {totals.wht.gt(0) && (
                       <>
                         <tr className="font-normal"><td colSpan={3}>{t("Withholding tax {rate}% (deducted by the customer)", { rate: inv.whtRate.toString() })}</td><td className="num">-{money(totals.wht)}</td>{!isDraft && <td />}<td /></tr>

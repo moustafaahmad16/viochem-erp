@@ -1,0 +1,44 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import type { FormState } from "@/components/forms";
+import { date, decimal, fail, int, required, text } from "@/lib/actions";
+import { requireAdmin } from "@/lib/auth";
+import { getT } from "@/i18n/server";
+import { UserError } from "@/lib/services/errors";
+import { addPartner, OWNER_KINDS, recordOwnerMoney, type OwnerKind } from "@/lib/services/owners";
+
+export async function recordPartnerMoney(_: FormState, fd: FormData): Promise<FormState> {
+  const user = await requireAdmin();
+  try {
+    const kind = required(fd, "kind", "What happened") as OwnerKind;
+    if (!(kind in OWNER_KINDS)) throw new UserError("Choose what happened.");
+    await recordOwnerMoney({
+      kind,
+      ledgerAccountId: text(fd, "ledgerAccountId") ? int(fd, "ledgerAccountId", "Partner") : null,
+      moneyAccountId: int(fd, "moneyAccountId", "Bank or cash"),
+      amount: decimal(fd, "amount", "Amount"),
+      date: date(fd, "date", "Date"),
+      note: text(fd, "note"),
+      createdBy: user.name,
+    });
+  } catch (e) {
+    return fail(e);
+  }
+  revalidatePath("/ledger", "layout");
+  revalidatePath("/accounts", "layout");
+  return { ok: "Saved." };
+}
+
+export async function createPartner(_: FormState, fd: FormData): Promise<FormState> {
+  await requireAdmin();
+  try {
+    // The accounts are named in the language the form was filled in, as typed names usually are.
+    const t = await getT();
+    await addPartner(required(fd, "name", "Name"), { capital: (name) => t("Capital - {name}", { name }), current: (name) => t("Current account - {name}", { name }) });
+  } catch (e) {
+    return fail(e);
+  }
+  revalidatePath("/ledger", "layout");
+  return { ok: "Partner added." };
+}

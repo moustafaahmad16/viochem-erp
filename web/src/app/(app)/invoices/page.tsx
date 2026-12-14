@@ -91,7 +91,10 @@ export default async function InvoicesPage({ searchParams }: PageProps<"/invoice
               <td>{i.deliveryNoteNo}</td>
               <td><InvoiceStatusBadge status={i.status} /></td>
               <td>{i.status !== "DRAFT" && (i.kind === "TAXED" ? <EtaBadge status={i.etaStatus} /> : <span className="text-xs text-slate-400">—</span>)}</td>
-              <td className="num">{money(invoiceTotals(i.lines, i.vatRate.toString()).total)}</td>
+              <td className="num">
+                {money(invoiceTotals(i.lines, i.vatRate.toString(), i.whtRate.toString()).due)}
+                {i.whtRate.gt(0) && <div className="text-xs text-slate-500">{t("after {rate}% WHT", { rate: i.whtRate.toString() })}</div>}
+              </td>
             </tr>
           ))}
         </Table>

@@ -216,7 +216,7 @@ export default async function Dashboard({ searchParams }: PageProps<"/">) {
                 <td><RowLink href={`/invoices/${i.id}`}><InvoiceNumber number={i.number} /></RowLink></td>
                 <td><NameLink href={`/customers/${i.customerId}`}>{i.customer.name}</NameLink></td>
                 <td>{t.date(i.date)}</td>
-                <td className="num">{money(invoiceTotals(i.lines, i.vatRate.toString()).total, 0)}</td>
+                <td className="num">{money(invoiceTotals(i.lines, i.vatRate.toString(), i.whtRate.toString()).due, 0)}</td>
               </tr>
             ))}
           </Table>
