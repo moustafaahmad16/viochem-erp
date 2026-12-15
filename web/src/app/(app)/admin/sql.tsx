@@ -88,7 +88,7 @@ export function SqlConsole({ tables, history, canWrite, maxRows }: { tables: Tab
                 name="password"
                 required
                 autoComplete="current-password"
-                placeholder={t("Your password")}
+                placeholder={t("Admin page password")}
                 dir="ltr"
                 className="w-48 rounded-lg border border-red-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500/20"
               />
@@ -98,7 +98,7 @@ export function SqlConsole({ tables, history, canWrite, maxRows }: { tables: Tab
             {write
               ? t("Changes are on. A backup of the whole database is made just before, and the run is undone completely if any statement fails.")
               : canWrite
-                ? t("Read only: nothing you run can change data. To change data, tick Allow changes and enter your password.")
+                ? t("Read only: nothing you run can change data. To change data, tick Allow changes and enter the admin page password again.")
                 : t("Read only. Changes can only be made online and in the Windows app, where a backup is made first.")}
           </p>
         </form>

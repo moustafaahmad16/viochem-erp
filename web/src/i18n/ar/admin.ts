@@ -50,8 +50,8 @@ export const admin: Record<string, string> = {
   "Allow changes": "السماح بالتغييرات",
   "Changes are on. A backup of the whole database is made just before, and the run is undone completely if any statement fails.":
     "التغييرات مفعلة. تُعمل نسخة احتياطية كاملة لقاعدة البيانات قبل التشغيل مباشرة، ويُلغى التشغيل بالكامل إذا فشل أي أمر.",
-  "Read only: nothing you run can change data. To change data, tick Allow changes and enter your password.":
-    "قراءة فقط: لا يمكن لأي أمر هنا تغيير البيانات. لتغيير البيانات، اختر السماح بالتغييرات وأدخل كلمة المرور.",
+  "Read only: nothing you run can change data. To change data, tick Allow changes and enter the admin page password again.":
+    "قراءة فقط: لا يمكن لأي أمر هنا تغيير البيانات. لتغيير البيانات، اختر السماح بالتغييرات وأدخل كلمة مرور صفحة الإدارة مرة أخرى.",
   "Read only. Changes can only be made online and in the Windows app, where a backup is made first.":
     "قراءة فقط. التغييرات ممكنة أونلاين وفي برنامج ويندوز فقط، حيث تُعمل نسخة احتياطية أولًا.",
   "{n} rows changed": "تم تغيير {n} صف",
@@ -74,4 +74,12 @@ export const admin: Record<string, string> = {
   "The SQL history can't be changed from here.": "لا يمكن تغيير سجل أوامر SQL من هنا.",
   "That is too long to run from here.": "هذا أطول من أن يُشغّل من هنا.",
   "Run at most {n} statements at a time.": "شغّل {n} أوامر على الأكثر في المرة.",
+  "Admin page password": "كلمة مرور صفحة الإدارة",
+  "Enter the admin page password (ADMIN_PASSWORD) to open this page. It stays open for an hour.": "أدخل كلمة مرور صفحة الإدارة (ADMIN_PASSWORD) لفتح هذه الصفحة. تظل مفتوحة لمدة ساعة.",
+  "Enter your password to open this page. It stays open for an hour.": "أدخل كلمة المرور الخاصة بك لفتح هذه الصفحة. تظل مفتوحة لمدة ساعة.",
+  "Checking…": "جارٍ التحقق…",
+  Lock: "قفل",
+  "Open the admin page": "فتح صفحة الإدارة",
+  "Too many wrong passwords. Try again in 15 minutes.": "محاولات خاطئة كثيرة. حاول مرة أخرى بعد 15 دقيقة.",
+  "Enter the admin page password first.": "أدخل كلمة مرور صفحة الإدارة أولًا.",
 };

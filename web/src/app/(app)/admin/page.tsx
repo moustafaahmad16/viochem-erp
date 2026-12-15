@@ -2,12 +2,14 @@ import Link from "next/link";
 import { Badge, Card, Detail, PageHeader, Table, buttonClass } from "@/components/ui";
 import { getT } from "@/i18n/server";
 import type { T } from "@/i18n/core";
+import { adminPageOpen, usesAdminPassword } from "@/lib/admin-lock";
 import { requireAdmin } from "@/lib/auth";
 import { db, isSqlite } from "@/lib/db";
 import { isDesktop } from "@/lib/desktop/config";
 import { listTables, MAX_ROWS } from "@/lib/services/sql-console";
 import { appliedMigrations, migrationLabel, recentChanges, systemInfo } from "@/lib/services/updates";
-import { deleteSeenErrors, markErrorsSeen } from "./actions";
+import { deleteSeenErrors, lockAdmin, markErrorsSeen } from "./actions";
+import { UnlockForm } from "./unlock";
 import { SqlConsole } from "./sql";
 
 export async function generateMetadata() {
@@ -32,8 +34,16 @@ const size = (bytes: number | null) => (bytes === null ? "" : bytes < 1024 * 102
 
 /** For admins: errors the system met, what was updated and when, and the database itself through SQL. */
 export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
-  await requireAdmin();
+  const user = await requireAdmin();
   const t = await getT();
+  if (!(await adminPageOpen(user))) {
+    return (
+      <>
+        <PageHeader title={t("Admin")} subtitle={t("Errors, updates and direct access to the database")} />
+        <UnlockForm fromVariable={usesAdminPassword()} />
+      </>
+    );
+  }
   const sp = await searchParams;
   const tab: Tab = TABS.includes(sp.tab as Tab) ? (sp.tab as Tab) : "errors";
   const errors = await db.errorLog.findMany({ orderBy: { lastAt: "desc" } });
@@ -43,7 +53,15 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
 
   return (
     <>
-      <PageHeader title={t("Admin")} subtitle={t("Errors, updates and direct access to the database")} />
+      <PageHeader
+        title={t("Admin")}
+        subtitle={t("Errors, updates and direct access to the database")}
+        actions={
+          <form action={lockAdmin}>
+            <button className={buttonClass("secondary")}>{t("Lock")}</button>
+          </form>
+        }
+      />
       <div className="mb-4 flex flex-wrap gap-1">
         {TABS.map((k) => (
           <Link key={k} href={`/admin?tab=${k}`} className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm ${tab === k ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-200"}`}>

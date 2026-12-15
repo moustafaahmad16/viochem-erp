@@ -33,6 +33,8 @@ Drive folder, and the dashboard turns red after 2 days without a copy. The Windo
 1. Railway: New Project → Deploy from GitHub repo → `viochem-erp`. Leave Root Directory empty.
 2. Right-click the service → Attach volume, mount path `/data`.
 3. Variables: `ADMIN_EMAIL`, `ADMIN_PASSWORD` (8+ characters). `SESSION_SECRET` is optional.
+   `ADMIN_PASSWORD` also locks Settings → Admin (errors, updates and the SQL screen). It is only the first
+   admin's sign-in password while there are no users, so it can be changed to something else at any time.
 4. Settings → Networking → Generate Domain, target port 8080 (the `PORT` Railway gives the service).
 5. Sign in, then Settings → Sharing and backups → Restore from backup with the newest `.db` from the app.
 
