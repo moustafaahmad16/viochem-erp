@@ -1,6 +1,7 @@
-# VIOCHEM online on Railway (see cloud/README.md). The same server as the Windows app: data in a
-# SQLite file, here on a Railway volume. Built from the repository root (railway.json points here),
-# so paths start with web/. The website's Dockerfile (PostgreSQL) is separate and unchanged.
+# VIOCHEM online on Railway (see web/cloud/README.md). The same server as the Windows app: data in a
+# SQLite file, here on a Railway volume. It sits at the repository root so Railway always builds with
+# it (otherwise Railway guesses from pyproject.toml and tries to run the Python add-on), and paths
+# start with web/. The website's Dockerfile (web/Dockerfile, PostgreSQL) is separate and unchanged.
 FROM node:22-bookworm-slim AS build
 RUN apt-get update && apt-get install -y --no-install-recommends openssl && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
