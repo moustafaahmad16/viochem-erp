@@ -28,7 +28,14 @@ export async function stageRestore(file: Buffer): Promise<string> {
   return before.name;
 }
 
-/** Stops the server a moment after the page has its answer, so it starts again with the restored data. */
+/**
+ * Stops the server a moment after the page has its answer, so it starts again with the restored data.
+ * It exits as a failure on purpose: Railway restarts a service that fails, but may leave one that exits
+ * cleanly stopped (its restart policy then depends on the dashboard, not only on railway.json).
+ */
 export function restartSoon() {
-  setTimeout(() => process.exit(0), 1500).unref();
+  setTimeout(() => {
+    console.log("Restarting to load the restored backup.");
+    process.exit(1);
+  }, 1500).unref();
 }
