@@ -1,6 +1,6 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { readConfig } from "./config";
+import { bucketConfig, isCloud, readConfig } from "./config";
 
 /**
  * Off-site copies: each daily backup is also copied into a folder that Google Drive or OneDrive
@@ -70,12 +70,29 @@ export function cloudFolders(): { name: string; path: string }[] {
 type State = { lastCopyAt?: string; lastFile?: string; lastError?: string; lastErrorAt?: string };
 const stateFile = () => path.join(process.env.VIOCHEM_DATA_DIR ?? "", "offsite.json");
 
+/** Where off-site copies go: the Drive or OneDrive folder, or online the storage bucket. Empty means off. */
+export function offsiteTarget(): string {
+  if (isCloud()) {
+    const b = bucketConfig();
+    return b ? `${b.bucket} (${new URL(b.endpoint).host})` : "";
+  }
+  return readConfig().offsiteDir;
+}
+
 function readState(): State {
   try {
     return JSON.parse(readFileSync(stateFile(), "utf8"));
   } catch {
     return {};
   }
+}
+
+/** Notes a copy made, or a failed try, for the status on the dashboard. */
+export function recordCopy(file: string, now = new Date()) {
+  writeState({ lastCopyAt: now.toISOString(), lastFile: path.basename(file) });
+}
+export function recordFailure(message: string, now = new Date()) {
+  writeState({ ...readState(), lastError: message, lastErrorAt: now.toISOString() });
 }
 
 function writeState(s: State) {
@@ -105,13 +122,13 @@ export function copyOffsite(file: string, now = new Date()) {
     if (statSync(partial).size !== statSync(file).size) throw new Error("The copy came out a different size from the backup.");
     renameSync(partial, target);
     for (const old of toPrune(readdirSync(dir))) rmSync(path.join(dir, old), { force: true });
-    writeState({ lastCopyAt: now.toISOString(), lastFile: path.basename(file) });
+    recordCopy(file, now);
     return target;
   } catch (e) {
     // Our own messages are kept; a disk error (full, no permission) is summed up with its code.
     const err = e as NodeJS.ErrnoException;
     const message = err.code ? `Couldn't copy the backup into ${dir} (${err.code}).` : err.message;
-    writeState({ ...readState(), lastError: message, lastErrorAt: now.toISOString() });
+    recordFailure(message, now);
     throw new Error(message);
   }
 }
@@ -122,7 +139,7 @@ export type OffsiteStatus =
 
 /** Whether off-site copies are on, when the last one was made, and whether that is too long ago. */
 export function offsiteStatus(now = new Date()): OffsiteStatus {
-  const dir = readConfig().offsiteDir;
+  const dir = offsiteTarget();
   if (!dir) return { state: "off" };
   const s = readState();
   const lastCopyAt = s.lastCopyAt ? new Date(s.lastCopyAt) : null;
