@@ -29,11 +29,12 @@ const balance = (sums: Map<string, { debit: Decimal; credit: Decimal }>, code: s
   return t ? n(t.debit.minus(t.credit)) : 0;
 };
 
+let serial = 0;
 async function deliver(date: string, qty: string) {
   const q = await createQuote(customer, d("2017-12-01"), d("2099-12-31"));
   await addQuoteLine(q.id, { itemId: item, qty, unitPrice: "100" });
   await confirmQuote(q.id);
-  return createDeliveryNote(q.id, { date: d(date) });
+  return createDeliveryNote(q.id, { number: `CUT-${++serial}`, date: d(date) });
 }
 
 beforeAll(async () => {

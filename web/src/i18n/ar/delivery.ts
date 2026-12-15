@@ -38,4 +38,8 @@ export const delivery: Record<string, string> = {
   "The delivery note can't be dated before the quotation.": "لا يمكن أن يكون تاريخ إذن التسليم قبل تاريخ عرض السعر.",
   "A delivery note needs at least one product. Cancel it instead.": "يجب أن يحتوي إذن التسليم على منتج واحد على الأقل. ألغِه بدلًا من ذلك.",
   "This delivery note has already been invoiced or cancelled.": "إذن التسليم هذا صدرت فاتورته أو أُلغي بالفعل.",
+  "Delivery note number": "رقم إذن التسليم",
+  "The serial printed on your delivery note book.": "الرقم المسلسل المطبوع على دفتر أذون التسليم عندك.",
+  "Delivery note number is required.": "رقم إذن التسليم مطلوب.",
+  "Delivery note number {number} is already used.": "رقم إذن التسليم {number} مستخدم بالفعل.",
 };

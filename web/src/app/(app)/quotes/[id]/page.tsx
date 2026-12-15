@@ -189,6 +189,7 @@ export default async function QuotePage({ params }: PageProps<"/quotes/[id]">) {
                       : t("These products are reserved for {customer}.", { customer: q.customer.name })}{" "}
                   {t("When the goods go out, make the delivery note (إذن تسليم). The invoice is then made from it and carries its number.")}
                 </p>
+                <Field label={t("Delivery note number")} name="number" dir="ltr" required hint={t("The serial printed on your delivery note book.")} />
                 <Field label={t("Delivery date")} name="date" type="date" defaultValue={toInputDate(today())} required />
                 {expired && <p className="text-sm text-amber-800">{t("This quotation has expired. Check the prices are still right.")}</p>}
                 <Submit confirm={t("Make the delivery note for {number}?", { number: q.number })}>{t("Make delivery note")}</Submit>
@@ -226,6 +227,7 @@ export default async function QuotePage({ params }: PageProps<"/quotes/[id]">) {
                 <Option title={t("Make the delivery note now")}>
                   <ActionForm action={createDeliveryNote.bind(null, q.id)}>
                     <p className="text-sm text-slate-600">{t("When the customer accepts, make the delivery note (إذن تسليم) for the goods going out. The invoice is then made from it and carries its number.")}</p>
+                    <Field label={t("Delivery note number")} name="number" dir="ltr" required hint={t("The serial printed on your delivery note book.")} />
                     <Field label={t("Delivery date")} name="date" type="date" defaultValue={toInputDate(today())} required />
                     {short.length > 0 && (isAdmin ? (
                       <label className="flex items-center gap-2 text-sm font-medium text-red-800"><input type="checkbox" name="short" /> {t("Some products are short (see above). Make it anyway")}</label>

@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { FormState } from "@/components/forms";
-import { date, decimal, fail, optionalDate, text } from "@/lib/actions";
+import { date, decimal, fail, optionalDate, required, text } from "@/lib/actions";
 import { requireUser } from "@/lib/auth";
 import { UserError } from "@/lib/services/errors";
 import * as svc from "@/lib/services/delivery-notes";
@@ -19,6 +19,7 @@ export async function createDeliveryNote(quoteId: number, _: FormState, fd: Form
   let id: number;
   try {
     id = (await svc.createDeliveryNote(quoteId, {
+      number: required(fd, "number", "Delivery note number"),
       date: optionalDate(fd, "date") ?? undefined,
       deliverTo: text(fd, "deliverTo"),
       carrier: text(fd, "carrier"),
@@ -38,7 +39,7 @@ export async function createDeliveryNote(quoteId: number, _: FormState, fd: Form
 export async function updateDeliveryNote(id: number, _: FormState, fd: FormData): Promise<FormState> {
   await requireUser();
   try {
-    await svc.updateDeliveryNote(id, { date: date(fd, "date", "Delivery date"), deliverTo: text(fd, "deliverTo"), carrier: text(fd, "carrier"), notes: text(fd, "notes") });
+    await svc.updateDeliveryNote(id, { number: required(fd, "number", "Delivery note number"), date: date(fd, "date", "Delivery date"), deliverTo: text(fd, "deliverTo"), carrier: text(fd, "carrier"), notes: text(fd, "notes") });
   } catch (e) {
     return fail(e);
   }
