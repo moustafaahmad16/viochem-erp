@@ -987,3 +987,49 @@ model FixedAsset {
   notes             String?
   createdAt         DateTime      @default(now())
 }
+
+// Errors the server or a browser met, for the admin page. The same error again only counts up and
+// moves lastAt, so one fault that repeats all day is one row.
+model ErrorLog {
+  id      Int       @id @default(autoincrement())
+  // Where it came from and its first line, so repeats land on the same row.
+  key     String    @unique
+  // "server" (a page, an action or a background job such as backups) or "browser".
+  source  String
+  message String
+  // The stack, and what was being done when it happened.
+  detail  String?
+  path    String?
+  count   Int       @default(1)
+  firstAt DateTime  @default(now())
+  lastAt  DateTime  @default(now())
+  // When an admin marked it as dealt with. It shows again if it happens after that.
+  seenAt  DateTime?
+}
+
+// What happened to the system itself: it started, it was updated to a new version, database changes were applied.
+model SystemEvent {
+  id      Int      @id @default(autoincrement())
+  at      DateTime @default(now())
+  // "start", "update" or "migration".
+  kind    String
+  version String?
+  message String
+}
+
+// Every query run from the admin page's SQL screen, who ran it, and what came of it. Can't be changed from that screen.
+model SqlLog {
+  id       Int      @id @default(autoincrement())
+  at       DateTime @default(now())
+  userId   Int?
+  userName String
+  sql      String
+  // True when changes were allowed (password given, backup made first).
+  write    Boolean  @default(false)
+  // Rows returned, or rows changed.
+  rows     Int?
+  ms       Int?
+  error    String?
+  // The backup made just before a change.
+  backup   String?
+}

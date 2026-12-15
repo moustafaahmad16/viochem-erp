@@ -2,7 +2,8 @@ import path from "node:path";
 import bcrypt from "bcryptjs";
 import { db } from "@/lib/db";
 import { backupNow, scheduleBackups } from "./backup";
-import { isCloud } from "./config";
+import { recordEvent } from "@/lib/services/system-log";
+import { appVersion, isCloud } from "./config";
 import { scheduleInbox } from "./inbox";
 import { migrateSqlite, pendingMigrations } from "./migrate";
 
@@ -16,7 +17,10 @@ export async function startDesktop() {
   const fresh = !(await db.$queryRawUnsafe<unknown[]>(`SELECT 1 FROM "_viochem_migrations" LIMIT 1`)).length;
   if (pending.length && !fresh) await backupNow();
   const applied = await migrateSqlite(db, dir);
-  if (applied.length) console.log(`Database updated: ${applied.join(", ")}`);
+  if (applied.length) {
+    console.log(`Database updated: ${applied.join(", ")}`);
+    await recordEvent("migration", `Database updated: ${applied.join(", ")}`, appVersion());
+  }
   if (isCloud()) await firstCloudAdmin();
   scheduleBackups();
   scheduleInbox();
