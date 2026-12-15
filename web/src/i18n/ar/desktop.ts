@@ -113,8 +113,8 @@ export const desktop: Record<string, string> = {
   "Scan with the phone's camera to open VIOCHEM.": "امسح الكود بكاميرا الموبايل لفتح VIOCHEM.",
   "Everyone signs in with their own user and sees the same data. This copy is separate from the Windows app: enter each thing in one of them only.":
     "كل شخص يدخل بمستخدمه ويرى نفس البيانات. هذه النسخة منفصلة عن برنامج الويندوز: سجّل كل عملية في واحدة منهما فقط.",
-  "A full copy is saved on the server once a day, and before every update or restore. Download one now and then to keep a copy off the server too. Railway's own daily volume backups (in the service's Backups tab) also keep the whole disk.":
-    "تُحفظ نسخة كاملة على السيرفر مرة يوميًا، وقبل كل تحديث أو استرجاع. نزّل نسخة من وقت لآخر لتبقى لديك نسخة خارج السيرفر. كما أن النسخ اليومية من Railway (في تبويب Backups للخدمة) تحفظ القرص بالكامل.",
+  "A full copy is saved on the server once a day, and before every update or restore. The off-site copy below keeps one outside Railway too, and any backup can be downloaded.":
+    "تُحفظ نسخة كاملة على السيرفر مرة يوميًا، وقبل كل تحديث أو استرجاع. والنسخة الخارجية بالأسفل تحفظ نسخة خارج Railway أيضًا، ويمكن تنزيل أي نسخة.",
   "Restore from backup": "استرجاع من نسخة احتياطية",
   "A .db backup from the Windows app or from this page, up to 15 MB. All data here is replaced by the backup's; a copy of it as it is now is saved first.":
     "ملف نسخة احتياطية .db من برنامج الويندوز أو من هذه الصفحة، حتى 15 ميجا. كل البيانات هنا تُستبدل ببيانات النسخة، وتُحفظ نسخة من الوضع الحالي أولًا.",
@@ -126,4 +126,11 @@ export const desktop: Record<string, string> = {
   "Restoring. VIOCHEM restarts with the backup's data: wait a minute, then sign in again with a user from the backup.":
     "جارٍ الاسترجاع. سيُعاد تشغيل VIOCHEM ببيانات النسخة: انتظر دقيقة، ثم سجّل الدخول بمستخدم من النسخة.",
   "A backup is saved first, so it can be undone under Settings, Sharing and backups.": "تُحفظ نسخة احتياطية أولًا، ويمكن التراجع من الإعدادات، المشاركة والنسخ الاحتياطي.",
+  "If the server loses its disk, the data goes with it. Check the backup bucket settings in Railway.": "لو فقد السيرفر القرص تضيع البيانات معه. راجع إعدادات حاوية النسخ الاحتياطية في Railway.",
+  "Each daily backup is also uploaded to a storage bucket outside Railway (Cloudflare R2 or any S3-compatible storage), so a copy is safe even if Railway loses this server's disk. The last 14 days and one backup a month for a year are kept there.":
+    "تُرفع كل نسخة احتياطية يومية أيضًا إلى حاوية تخزين خارج Railway (Cloudflare R2 أو أي تخزين متوافق مع S3)، فتبقى نسخة آمنة حتى لو فقد Railway قرص هذا السيرفر. يُحتفظ هناك بآخر ١٤ يومًا ونسخة واحدة لكل شهر لمدة سنة.",
+  "Off. To turn it on, add BACKUP_S3_ENDPOINT, BACKUP_S3_BUCKET, BACKUP_S3_ACCESS_KEY_ID and BACKUP_S3_SECRET_ACCESS_KEY to the service's variables in Railway.":
+    "متوقفة. لتشغيلها أضف BACKUP_S3_ENDPOINT و BACKUP_S3_BUCKET و BACKUP_S3_ACCESS_KEY_ID و BACKUP_S3_SECRET_ACCESS_KEY إلى متغيرات الخدمة في Railway.",
+  "Bucket: {bucket}": "الحاوية: {bucket}",
+  "The backup bucket isn't set up.": "حاوية النسخ الاحتياطية غير مُعدّة.",
 };

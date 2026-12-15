@@ -1,8 +1,9 @@
 import { mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
 import { db } from "@/lib/db";
-import { backupDir, readConfig } from "./config";
-import { copyOffsite, offsiteDoneToday } from "./offsite";
+import { uploadToBucket } from "./bucket";
+import { backupDir, isCloud, readConfig } from "./config";
+import { copyOffsite, offsiteDoneToday, offsiteTarget } from "./offsite";
 
 export type Backup = { name: string; path: string; at: Date; size: number };
 
@@ -59,9 +60,9 @@ export function scheduleBackups() {
       }
     }
     const newest = listBackups()[0];
-    if (newest && readConfig().offsiteDir && !offsiteDoneToday()) {
+    if (newest && offsiteTarget() && !offsiteDoneToday()) {
       try {
-        console.log(`Copied off-site to ${copyOffsite(newest.path)}`);
+        console.log(`Copied off-site to ${isCloud() ? await uploadToBucket(newest.path) : copyOffsite(newest.path)}`);
       } catch (e) {
         console.error("Off-site copy failed", e);
       }

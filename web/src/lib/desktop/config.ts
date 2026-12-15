@@ -22,6 +22,19 @@ export const appVersion = () => process.env.VIOCHEM_VERSION || process.env.VERCE
 
 export const isCloud = () => isDesktop() && Boolean(process.env.VIOCHEM_CLOUD);
 
+/**
+ * Online, the off-site copy goes to a storage bucket (Cloudflare R2, or any S3-compatible one) instead of
+ * a Google Drive folder. Set in Railway's variables; null while any of the four is missing.
+ */
+export function bucketConfig() {
+  const endpoint = process.env.BACKUP_S3_ENDPOINT?.trim().replace(/\/+$/, "");
+  const bucket = process.env.BACKUP_S3_BUCKET?.trim();
+  const accessKeyId = process.env.BACKUP_S3_ACCESS_KEY_ID?.trim();
+  const secretAccessKey = process.env.BACKUP_S3_SECRET_ACCESS_KEY?.trim();
+  if (!endpoint || !bucket || !accessKeyId || !secretAccessKey) return null;
+  return { endpoint, bucket, accessKeyId, secretAccessKey, region: process.env.BACKUP_S3_REGION?.trim() || "auto" };
+}
+
 export type DesktopConfig = {
   /** Where daily backups go. Empty means the app's default, Documents\VIOCHEM Backups. */
   backupDir: string;

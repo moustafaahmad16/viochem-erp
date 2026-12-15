@@ -15,7 +15,7 @@ import { dailyBudget } from "@/lib/services/rankings";
 import { ExportButtons } from "@/components/export-buttons";
 import { batchName } from "@/lib/services/batches";
 import { isCloud, isDesktop } from "@/lib/desktop/config";
-import { offsiteStatus } from "@/lib/desktop/offsite";
+import { offsiteStatus, offsiteTarget } from "@/lib/desktop/offsite";
 
 const BEST_LABEL = { amount: "Amount", margin: "Margin", qty: "Quantity" } as const;
 
@@ -32,8 +32,8 @@ export default async function Dashboard({ searchParams }: PageProps<"/">) {
   const weOwe = totalsByCurrency(suppliers.flatMap((x) => x.accounts).filter((a) => a.balance.gt(0)));
   const now = today();
   const month = t(now.toLocaleString("en-US", { month: "long", timeZone: "UTC" }));
-  // Online, the backups stay on the server and Railway keeps its own copies, so there is no off-site folder to watch.
-  const offsite = isDesktop() && !isCloud() ? offsiteStatus() : null;
+  // Online, the off-site copy is the backup bucket; with none set up there is nothing to watch here (Sharing and backups says so).
+  const offsite = isDesktop() && (!isCloud() || offsiteTarget()) ? offsiteStatus() : null;
 
   return (
     <>
@@ -49,7 +49,7 @@ export default async function Dashboard({ searchParams }: PageProps<"/">) {
         }
       />
 
-      {offsite && <OffsiteLine status={offsite} t={t} />}
+      {offsite && <OffsiteLine status={offsite} cloud={isCloud()} t={t} />}
 
       <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {budget.periods.map((p) => (
@@ -240,7 +240,7 @@ export default async function Dashboard({ searchParams }: PageProps<"/">) {
 }
 
 /** The Windows app's off-site backup: a quiet line when it is fine, a red alert when it isn't. */
-function OffsiteLine({ status, t }: { status: ReturnType<typeof offsiteStatus>; t: Awaited<ReturnType<typeof getT>> }) {
+function OffsiteLine({ status, cloud, t }: { status: ReturnType<typeof offsiteStatus>; cloud: boolean; t: Awaited<ReturnType<typeof getT>> }) {
   const time = (d: Date) => `${t.date(d)} ${d.toTimeString().slice(0, 5)}`;
   if (status.state === "ok" && status.lastCopyAt) {
     return (
@@ -260,7 +260,11 @@ function OffsiteLine({ status, t }: { status: ReturnType<typeof offsiteStatus>; 
               ? t("No off-site backup since {when}", { when: time(status.lastCopyAt) })
               : t("No off-site backup made yet")}
         </p>
-        <p>{status.state === "stale" && status.error ? t.message(status.error) : t("If this computer is lost or broken, the data goes with it. Set up a Google Drive or OneDrive copy.")}</p>
+        <p>{status.state === "stale" && status.error
+            ? t.message(status.error)
+            : cloud
+              ? t("If the server loses its disk, the data goes with it. Check the backup bucket settings in Railway.")
+              : t("If this computer is lost or broken, the data goes with it. Set up a Google Drive or OneDrive copy.")}</p>
       </div>
       <ButtonLink href="/settings/desktop" variant="secondary">{t("Fix it")}</ButtonLink>
     </div>

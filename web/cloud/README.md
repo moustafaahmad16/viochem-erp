@@ -15,8 +15,18 @@ What runs it:
 `VIOCHEM_CLOUD` changes only this: no first-run page (the first admin comes from `ADMIN_EMAIL` and
 `ADMIN_PASSWORD`, only while there are no users), the sign-in cookie is https-only, no Wi-Fi sharing
 or Google Drive folder, and Settings → Sharing and backups downloads and restores backups instead.
-Daily backups go to `backups/` on the volume. Turn on Railway's own volume backups too (the
-service's Backups tab). The Windows app is unchanged.
+Daily backups go to `backups/` on the volume, and each is also uploaded to a storage bucket outside
+Railway when `BACKUP_S3_ENDPOINT`, `BACKUP_S3_BUCKET`, `BACKUP_S3_ACCESS_KEY_ID` and
+`BACKUP_S3_SECRET_ACCESS_KEY` are set (Cloudflare R2 or any S3-compatible storage; `BACKUP_S3_REGION`
+defaults to `auto`). The bucket keeps the last 14 days and one a month for a year, like the app's
+Drive folder, and the dashboard turns red after 2 days without a copy. The Windows app is unchanged.
+
+### Off-site bucket on Cloudflare R2 (free up to 10 GB)
+
+1. Cloudflare dashboard → R2 → Create bucket, e.g. `viochem-backups`.
+2. R2 → Manage API tokens → Create API token, permission Object Read & Write, only that bucket.
+3. Copy the S3 endpoint (`https://<account id>.r2.cloudflarestorage.com`), the access key ID and the
+   secret into the Railway variables above, with the bucket's name. Railway redeploys and uploads at once.
 
 ## Setting it up
 
