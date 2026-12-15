@@ -38,7 +38,9 @@ process.env.VIOCHEM_DATA_DIR = dir;
 process.env.VIOCHEM_CLOUD = "1";
 // One connection: a SQLite file takes one writer at a time, and this way requests queue instead of failing.
 process.env.DATABASE_URL ||= `file:${dbFile}?connection_limit=1&socket_timeout=60`;
-process.env.HOSTNAME ||= "0.0.0.0";
+// Every address, so Railway's proxy reaches it. Not ||=: the container already has
+// HOSTNAME set to its own name, and listening only there makes the site "fail to respond".
+process.env.HOSTNAME = "0.0.0.0";
 process.env.NODE_ENV = "production";
 
 await import(pathToFileURL(path.join(process.cwd(), "server.js")).href);
