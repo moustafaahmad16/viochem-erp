@@ -7,6 +7,7 @@ import { requireAdmin } from "@/lib/auth";
 import { db, isSqlite } from "@/lib/db";
 import { isDesktop } from "@/lib/desktop/config";
 import { listTables, MAX_ROWS } from "@/lib/services/sql-console";
+import { runHealthCheck } from "@/lib/services/health";
 import { appliedMigrations, migrationLabel, recentChanges, systemInfo } from "@/lib/services/updates";
 import { deleteSeenErrors, lockAdmin, markErrorsSeen } from "./actions";
 import { UnlockForm } from "./unlock";
@@ -16,7 +17,7 @@ export async function generateMetadata() {
   return { title: (await getT())("Admin") };
 }
 
-const TABS = ["errors", "updates", "sql"] as const;
+const TABS = ["errors", "check", "updates", "sql"] as const;
 type Tab = (typeof TABS)[number];
 
 /** A moment as "15 Dec 2026, 23:41", in Egypt's time whatever the server's clock says. */
@@ -49,7 +50,7 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
   const errors = await db.errorLog.findMany({ orderBy: { lastAt: "desc" } });
   const isNew = (e: { seenAt: Date | null; lastAt: Date }) => !e.seenAt || e.seenAt < e.lastAt;
   const newCount = errors.filter(isNew).length;
-  const labels: Record<Tab, string> = { errors: t("Errors"), updates: t("Updates"), sql: "SQL" };
+  const labels: Record<Tab, string> = { errors: t("Errors"), check: t("Check"), updates: t("Updates"), sql: "SQL" };
 
   return (
     <>
@@ -71,6 +72,7 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
         ))}
       </div>
       {tab === "errors" && <Errors t={t} errors={errors} isNew={isNew} newCount={newCount} all={sp.show === "all"} />}
+      {tab === "check" && <Health t={t} />}
       {tab === "updates" && <Updates t={t} />}
       {tab === "sql" && <Sql t={t} />}
     </>
@@ -128,6 +130,34 @@ function Errors({ t, errors, isNew, newCount, all }: { t: T; errors: ErrorRow[];
           </tr>
         ))}
       </Table>
+    </Card>
+  );
+}
+
+const STATE = { ok: { color: "green", label: "OK", mark: "✓" }, warn: { color: "amber", label: "Look at this", mark: "!" }, fail: { color: "red", label: "Problem", mark: "✕" } } as const;
+
+/** Is the database whole, does it have every table the system needs, does saving work, are backups recent. Run each time the tab opens. */
+async function Health({ t }: { t: T }) {
+  const checks = await runHealthCheck();
+  const worst = checks.some((c) => c.state === "fail") ? "fail" : checks.some((c) => c.state === "warn") ? "warn" : "ok";
+  return (
+    <Card
+      padded={false}
+      title={worst === "ok" ? t("Everything checks out") : worst === "warn" ? t("Working, with something to look at") : t("There is a problem")}
+      actions={<Link href="/admin?tab=check" className={buttonClass("secondary")}>{t("Check again")}</Link>}
+    >
+      <ul className="divide-y divide-slate-100">
+        {checks.map((c) => (
+          <li key={c.name} className="flex items-start gap-3 px-5 py-3 text-sm">
+            <span className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white ${c.state === "ok" ? "bg-emerald-600" : c.state === "warn" ? "bg-amber-500" : "bg-red-600"}`}>{STATE[c.state].mark}</span>
+            <div className="min-w-0 flex-1">
+              <div className="font-medium text-slate-900">{t(c.name)}</div>
+              <div className="text-slate-600">{t.message(c.detail)}</div>
+            </div>
+            <Badge color={STATE[c.state].color}>{t(STATE[c.state].label)}</Badge>
+          </li>
+        ))}
+      </ul>
     </Card>
   );
 }

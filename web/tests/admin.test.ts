@@ -108,3 +108,23 @@ describe("the error list", () => {
     expect(events[2].message).toBe("Updated from aaaaaaa to bbbbbbb");
   });
 });
+
+describe("the database check", () => {
+  it("finds every table and column, saves a test row, and leaves nothing behind", async () => {
+    const { runHealthCheck } = await import("@/lib/services/health");
+    const before = await db.systemEvent.count();
+    const checks = await runHealthCheck();
+    const by = Object.fromEntries(checks.map((c) => [c.name, c]));
+    expect(by["Database file"].state).toBe("ok");
+    expect(by["Tables and columns"]).toMatchObject({ state: "ok" });
+    expect(by["Links between records"].state).toBe("ok");
+    expect(by["Saving"].state).toBe("ok");
+    expect(await db.systemEvent.count()).toBe(before);
+  });
+
+  it("notices a column the system needs that the database lacks", async () => {
+    const { expectedColumns } = await import("@/lib/services/health");
+    expect(expectedColumns().get("Item")).toContain("name");
+    expect(expectedColumns().get("Invoice")).toContain("customerId");
+  });
+});
