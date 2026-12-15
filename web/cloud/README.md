@@ -6,8 +6,8 @@ the app's `viochem.db`, so a backup from either one restores into the other.
 
 What runs it:
 
-- `railway.json` (repository root): build with `web/Dockerfile.railway`, check `/api/health`, restart always.
-- `web/Dockerfile.railway`: builds the server with the SQLite Prisma client, like `desktop/prepare.mjs`.
+- `railway.json` (repository root): build with the root `Dockerfile`, check `/api/health`, restart always.
+- `Dockerfile` (repository root, so Railway never guesses Python from `pyproject.toml`): builds the server with the SQLite Prisma client, like `desktop/prepare.mjs`.
 - `web/cloud/start.mjs`: the start command. Uses the volume (`RAILWAY_VOLUME_MOUNT_PATH`) as the data
   folder and refuses to start without one, puts an uploaded backup in place, keeps a session key on the
   volume if `SESSION_SECRET` isn't set, and sets `VIOCHEM_CLOUD=1`.
@@ -23,7 +23,7 @@ service's Backups tab). The Windows app is unchanged.
 1. Railway: New Project → Deploy from GitHub repo → `viochem-erp`. Leave Root Directory empty.
 2. Right-click the service → Attach volume, mount path `/data`.
 3. Variables: `ADMIN_EMAIL`, `ADMIN_PASSWORD` (8+ characters). `SESSION_SECRET` is optional.
-4. Settings → Networking → Generate Domain (port 3000).
+4. Settings → Networking → Generate Domain, target port 8080 (the `PORT` Railway gives the service).
 5. Sign in, then Settings → Sharing and backups → Restore from backup with the newest `.db` from the app.
 
 Not available online: the e-seal signer (it needs the USB token on the office computer) and PDF
