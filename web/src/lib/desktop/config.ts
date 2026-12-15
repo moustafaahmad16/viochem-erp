@@ -16,9 +16,12 @@ export const isDesktop = () => Boolean(process.env.VIOCHEM_DATA_DIR);
  */
 /**
  * The version shown at the side of every page: the Windows app's (it passes VIOCHEM_VERSION, the
- * same number as its release on GitHub), or on the website the commit it was built from.
+ * same number as its release on GitHub), or online and on the website the commit it was built from.
  */
-export const appVersion = () => process.env.VIOCHEM_VERSION || process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) || "";
+export const appVersion = () => process.env.VIOCHEM_VERSION || deployedCommit()?.slice(0, 7) || "";
+
+/** The full commit this server was built from, when Railway or Vercel says (the Windows app has none). */
+export const deployedCommit = () => process.env.RAILWAY_GIT_COMMIT_SHA || process.env.VERCEL_GIT_COMMIT_SHA || null;
 
 export const isCloud = () => isDesktop() && Boolean(process.env.VIOCHEM_CLOUD);
 
