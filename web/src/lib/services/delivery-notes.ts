@@ -4,13 +4,13 @@ import { today } from "@/lib/dates";
 import { UserError } from "./errors";
 import { draftNumber } from "./invoice-numbers";
 import { assertOpen } from "./lock";
-import { nextNumber } from "./numbering";
 import { ShortError } from "./quotes";
 import { availability, shortages } from "./reservations";
 
 /**
  * Delivery notes (إذن تسليم). Once the customer accepts a quotation, a delivery note goes out with the
- * goods: numbered DN-2026-0001, with the quotation's products and quantities. The invoice is then made
+ * goods, with the quotation's products and quantities. Its number is typed in by the user, the serial
+ * printed on the paper note from their own book; the system never makes one up. The invoice is then made
  * from the delivery note and carries its number. Until it is invoiced the note's products stay reserved
  * for the customer; the stock itself leaves the batches when the invoice is posted, as before.
  *
@@ -25,12 +25,21 @@ async function openNote(id: number) {
   return n;
 }
 
+/** The serial on the paper delivery note, as typed. Required, and used by one note only (a cancelled one keeps it). */
+async function checkNumber(number: string | undefined | null, exceptId?: number) {
+  const n = number?.trim();
+  if (!n) throw new UserError("Delivery note number is required.");
+  const other = await db.deliveryNote.findUnique({ where: { number: n } });
+  if (other && other.id !== exceptId) throw new UserError(`Delivery note number ${n} is already used.`);
+  return n;
+}
+
 /**
  * Make the delivery note for an open or confirmed quotation, and mark the quotation accepted. A confirmed
  * quotation's reservation passes to the note. An open one is checked for free stock first, as when
  * confirming it, unless the caller allows a shortage (an admin).
  */
-export async function createDeliveryNote(quoteId: number, input: { date?: Date; deliverTo?: string | null; carrier?: string | null; notes?: string | null; allowShort?: boolean } = {}) {
+export async function createDeliveryNote(quoteId: number, input: { number: string; date?: Date; deliverTo?: string | null; carrier?: string | null; notes?: string | null; allowShort?: boolean }) {
   const q = await db.quote.findUniqueOrThrow({ where: { id: quoteId }, include: { customer: true, lines: { include: { item: true }, orderBy: { id: "asc" } } } });
   if (q.status !== "OPEN" && q.status !== "CONFIRMED") throw new UserError("Only open or confirmed quotations can get a delivery note.");
   if (!q.lines.length) throw new UserError("Add products to the quotation before making a delivery note.");
@@ -38,6 +47,7 @@ export async function createDeliveryNote(quoteId: number, input: { date?: Date; 
     const short = await shortages(q.lines, { quoteId });
     if (short.length && !input.allowShort) throw new ShortError(short);
   }
+  const number = await checkNumber(input.number);
   const date = input.date ?? today();
   if (date < q.date) throw new UserError("The delivery note can't be dated before the quotation.");
   const costs = await availability(q.lines.map((l) => l.itemId));
@@ -48,7 +58,7 @@ export async function createDeliveryNote(quoteId: number, input: { date?: Date; 
     if (count !== 1) throw new UserError("Only open or confirmed quotations can get a delivery note.");
     return tx.deliveryNote.create({
       data: {
-        number: await nextNumber(tx, "DN", date),
+        number,
         quoteId,
         customerId: q.customerId,
         date,
@@ -61,8 +71,9 @@ export async function createDeliveryNote(quoteId: number, input: { date?: Date; 
   });
 }
 
-export async function updateDeliveryNote(id: number, data: { date: Date; deliverTo: string | null; carrier: string | null; notes: string | null }) {
+export async function updateDeliveryNote(id: number, data: { number: string; date: Date; deliverTo: string | null; carrier: string | null; notes: string | null }) {
   const n = await openNote(id);
+  data = { ...data, number: await checkNumber(data.number, id) };
   const q = await db.quote.findUniqueOrThrow({ where: { id: n.quoteId } });
   if (data.date < q.date) throw new UserError("The delivery note can't be dated before the quotation.");
   await assertOpen(db, n.date, data.date);

@@ -97,6 +97,7 @@ export default async function DeliveryNotePage({ params }: PageProps<"/delivery-
           {isOpen ? (
             <Card title={t("Details")}>
               <ActionForm action={updateDeliveryNote.bind(null, n.id)}>
+                <Field label={t("Delivery note number")} name="number" dir="ltr" defaultValue={n.number} required hint={t("The serial printed on your delivery note book.")} />
                 <Field label={t("Delivery date")} name="date" type="date" defaultValue={toInputDate(n.date)} required />
                 <TextArea label={t("Deliver to")} name="deliverTo" defaultValue={n.deliverTo ?? ""} hint={t("Left empty, the customer's address is printed.")} />
                 <Field label={t("Driver or carrier")} name="carrier" defaultValue={n.carrier ?? ""} />
