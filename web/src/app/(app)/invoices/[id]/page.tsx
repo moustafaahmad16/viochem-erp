@@ -26,6 +26,7 @@ import { isDraftNumber } from "@/lib/services/invoice-numbers";
 import { availability, NOTHING, shortages } from "@/lib/services/reservations";
 import { stockOnDateProblems } from "@/lib/services/inventory";
 import { LineInput, LineSave } from "@/components/line-edit";
+import { RemoveIconButton } from "@/components/line-buttons";
 
 export default async function InvoicePage({ params }: PageProps<"/invoices/[id]">) {
   const t = await getT();
@@ -139,12 +140,12 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
                     )}
                     <td className="num">{money(amount)}</td>
                     {!isDraft && <td className={`num ${lm.lt(0) ? "text-red-700" : "text-slate-600"}`}>{amount.isZero() ? "" : pct(lm.div(amount).times(100))}</td>}
-                    <td className="text-end">
+                    <td className="whitespace-nowrap text-end">
                       {isDraft && (
-                        <div className="flex flex-col items-end gap-1">
+                        <div className="flex items-start justify-end gap-1">
                           <LineSave id={`line-${l.id}`} action={updateLine.bind(null, inv.id, l.id)} />
                           <form action={removeLine.bind(null, inv.id, l.id)}>
-                            <button className="text-xs text-slate-400 hover:text-red-600">{t("Remove")}</button>
+                            <RemoveIconButton label={t("Remove")} />
                           </form>
                         </div>
                       )}

@@ -6,6 +6,7 @@ import { productOption } from "@/lib/pick";
 import { useT } from "@/i18n/client";
 import { normalizeCas } from "@/lib/chemistry";
 import { ActionForm, Submit, type FormState } from "@/components/forms";
+import { RemoveIconButton } from "@/components/line-buttons";
 
 export type RequestItem = { id: number; code: string; name: string; otherNames?: string | null; cas: string | null; unit: string; free: string };
 type Row = { key: number; itemId: string; qty: string; name: string; cas: string; unit: string };
@@ -91,11 +92,9 @@ export function RequestRows({ items, start = 1 }: { items: RequestItem[]; start?
                     )}
                   </div>
                 </td>
-                <td className="text-end">
+                <td className="whitespace-nowrap text-end">
                   {rows.length > 1 && (
-                    <button type="button" onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))} className="pt-2 text-xs text-slate-400 hover:text-red-600">
-                      {t("Remove")}
-                    </button>
+                    <RemoveIconButton type="button" label={t("Remove")} onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))} className="mt-1" />
                   )}
                 </td>
               </tr>

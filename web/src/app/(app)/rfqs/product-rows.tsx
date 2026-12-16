@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { SearchSelect } from "@/components/search-select";
 import { productOption } from "@/lib/pick";
 import { useT } from "@/i18n/client";
+import { RemoveIconButton } from "@/components/line-buttons";
 
 export type PickItem = { id: number; code: string; name: string; otherNames?: string | null; cas: string | null; unit: string };
 type Row = { key: number; itemId: string; qty: string };
@@ -47,11 +48,9 @@ export function ProductRows({ items, initial }: { items: PickItem[]; initial: { 
                     <span className="text-xs text-slate-500">{item ? t(item.unit) : ""}</span>
                   </div>
                 </td>
-                <td className="text-end">
+                <td className="whitespace-nowrap text-end">
                   {rows.length > 1 && (
-                    <button type="button" onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))} className="text-xs text-slate-400 hover:text-red-600">
-                      {t("Remove")}
-                    </button>
+                    <RemoveIconButton type="button" label={t("Remove")} onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))} />
                   )}
                 </td>
               </tr>

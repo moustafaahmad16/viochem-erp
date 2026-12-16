@@ -22,6 +22,7 @@ import { MovementsButton } from "@/components/movements-button";
 import { priceHints } from "@/lib/services/price-history";
 import { customerAccounts } from "@/lib/services/accounts";
 import { MoreOptions, NextStep, Option, Steps } from "@/components/steps";
+import { RemoveIconButton } from "@/components/line-buttons";
 
 export async function generateMetadata({ params }: PageProps<"/quotes/[id]">) {
   const q = await db.quote.findUnique({ where: { id: Number((await params).id) || 0 } });
@@ -138,12 +139,12 @@ export default async function QuotePage({ params }: PageProps<"/quotes/[id]">) {
                       </>
                     )}
                     <td className="num">{money(new Decimal(l.qty.toString()).times(l.unitPrice.toString()))}</td>
-                    <td className="text-end">
+                    <td className="whitespace-nowrap text-end">
                       {isOpen && (
-                        <div className="flex flex-col items-end gap-1">
+                        <div className="flex items-start justify-end gap-1">
                           <LineSave id={`line-${l.id}`} action={updateLine.bind(null, q.id, l.id)} />
                           <form action={removeLine.bind(null, q.id, l.id)}>
-                            <button className="text-xs text-slate-400 hover:text-red-600">{t("Remove")}</button>
+                            <RemoveIconButton label={t("Remove")} />
                           </form>
                         </div>
                       )}

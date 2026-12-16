@@ -12,6 +12,7 @@ import { CURRENCIES } from "../../suppliers/fields";
 import { StatusBadge } from "../../shipments/status";
 import { addLine, cancelOrder, closeOrder, deleteOrder, removeLine, reopenOrder, shipFromOrder, updateLine, updateOrder } from "../actions";
 import { OrderStatusBadge } from "../status";
+import { RemoveIconButton } from "@/components/line-buttons";
 
 export async function generateMetadata({ params }: PageProps<"/purchase-orders/[id]">) {
   const t = await getT();
@@ -106,10 +107,10 @@ export default async function PurchaseOrderPage({ params }: PageProps<"/purchase
                     <td className={`num ${p.remaining.gt(0) ? "font-medium" : "text-slate-400"}`}>{qty(p.remaining)}</td>
                     <td className="num">{money(l.unitPrice, 2)}</td>
                     <td className="num">{money(new Decimal(l.qty.toString()).times(l.unitPrice.toString()))}</td>
-                    <td className="text-end">
+                    <td className="whitespace-nowrap text-end">
                       {!locked && (
                         <form action={removeLine.bind(null, order.id, l.id)}>
-                          <button className="text-xs text-slate-400 hover:text-red-600">{t("Remove")}</button>
+                          <RemoveIconButton label={t("Remove")} />
                         </form>
                       )}
                     </td>

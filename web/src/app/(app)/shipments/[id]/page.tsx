@@ -17,6 +17,7 @@ import { accountOptions, AccountSelect } from "../../payments/parts";
 import { addCharge, addLine, receiveShipment, removeCharge, removeDocument, removeLine, setShipmentStatus, settleCharge, splitLine, updateBatch, updateShipment, uploadDocument } from "../actions";
 import { StatusBadge } from "../status";
 import { DocumentUpload } from "./documents";
+import { RemoveIconButton } from "@/components/line-buttons";
 
 /** How each kind of cost looks in "Add a cost": green once its actual invoice is paid, yellow while only estimated, white when not added. */
 const COST_STATE = {
@@ -238,9 +239,9 @@ export default async function ShipmentPage({ params, searchParams }: PageProps<"
                     )}
                   </td>
                   <td className="num">{money(c.amountEgp)}</td>
-                  <td className="text-end">
+                  <td className="whitespace-nowrap text-end">
                     <ActionForm action={removeCharge.bind(null, s.id, c.id)} className="">
-                      <button className="text-xs text-slate-400 hover:text-red-600">{t("Remove")}</button>
+                      <RemoveIconButton label={t("Remove")} />
                     </ActionForm>
                   </td>
                 </tr>
