@@ -25,6 +25,13 @@ input, select, textarea {
   font: inherit;
 }
 
+/* Column titles sit over their values (browsers centre them otherwise); number columns keep .num. */
+@layer base {
+  th {
+    text-align: start;
+  }
+}
+
 /* Numbers line up in columns. In a layer so utilities like text-start can override it. */
 @layer components {
   .num {
@@ -75,6 +82,7 @@ input, select, textarea {
     color: #64748b;
   }
   table[data-cards] > tbody > tr > td:empty,
+  table[data-cards] > tbody > tr > td[data-blank],
   table[data-cards] > tfoot > tr > td:empty {
     display: none;
   }
