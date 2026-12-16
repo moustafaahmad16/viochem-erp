@@ -148,6 +148,9 @@ export const sales: Record<string, string> = {
   "Not enough {product} in stock on that date: {available} available.": "لا يوجد ما يكفي من {product} في المخزون في هذا التاريخ: المتاح {available}.",
   "Not enough {product} in stock in the chosen batch on that date: {available} available.":
     "لا يوجد ما يكفي من {product} في التشغيلة المختارة في هذا التاريخ: المتاح {available}.",
+  "More came in after that date: {qty} by {date}.": "ووصلت كميات بعد هذا التاريخ: {qty} بحلول {date}.",
+  "Change the invoice date to that day or later to sell it.": "غيّر تاريخ الفاتورة إلى ذلك اليوم أو بعده لبيعها.",
+  "Not enough stock on the invoice's date:": "لا يوجد مخزون كافٍ في تاريخ الفاتورة:",
   "Only posted invoices can be cancelled.": "لا يمكن إلغاء إلا الفواتير المُرحّلة.",
 
   // E-invoice

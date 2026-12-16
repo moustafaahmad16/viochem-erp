@@ -24,6 +24,7 @@ import { InvoiceCreditNotes } from "../../credit-notes/invoice-card";
 import { creditTotals } from "@/lib/services/credits";
 import { isDraftNumber } from "@/lib/services/invoice-numbers";
 import { availability, NOTHING, shortages } from "@/lib/services/reservations";
+import { stockOnDateProblems } from "@/lib/services/inventory";
 import { LineInput, LineSave } from "@/components/line-edit";
 
 export default async function InvoicePage({ params }: PageProps<"/invoices/[id]">) {
@@ -38,15 +39,19 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
   const taxed = inv.kind === "TAXED";
   const totals = invoiceTotals(inv.lines, inv.vatRate.toString(), inv.whtRate.toString());
 
+  // What the stock on the invoice's date can't cover. Posting refuses it, so it is shown first, and those
+  // products aren't listed again as reserved for others.
+  const missing = isDraft ? await stockOnDateProblems(inv.lines, inv.date) : [];
+  const missingIds = new Set(missing.map((m) => m.itemId));
   const [items, lots, customers, free, short] = isDraft
     ? await Promise.all([
         db.item.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
-        // Batches already expired on the invoice date can't be sold, so they aren't offered.
-        db.lot.findMany({ where: { qtyOnHand: { gt: 0 }, OR: [{ expiryDate: null }, { expiryDate: { gte: inv.date } }] }, include: { item: true }, orderBy: [{ expiryDate: "asc" }, { receivedDate: "asc" }] }),
+        // Batches not yet in, or already expired, on the invoice date can't be sold, so they aren't offered.
+        db.lot.findMany({ where: { qtyOnHand: { gt: 0 }, receivedDate: { lte: inv.date }, OR: [{ expiryDate: null }, { expiryDate: { gte: inv.date } }] }, include: { item: true }, orderBy: [{ expiryDate: "asc" }, { receivedDate: "asc" }] }),
         db.customer.findMany({ orderBy: { name: "asc" } }),
         // What is free to sell, leaving out what this draft itself holds.
         availability(undefined, { invoiceId: inv.id }, inv.date),
-        shortages(inv.lines, { invoiceId: inv.id }, inv.date),
+        shortages(inv.lines.filter((l) => !missingIds.has(l.itemId)), { invoiceId: inv.id }, inv.date),
       ])
     : [[], [], [], new Map(), []];
   const hints = isDraft ? await priceHints(items.map((i) => i.id), inv.customerId) : new Map();
@@ -175,6 +180,12 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
               <NextStep title={t("Next: post the invoice")}>
                 <ActionForm action={postInvoice.bind(null, inv.id)}>
                   <p className="text-sm text-slate-600">{t("Posting takes the stock out of the batches and fixes the invoice. You can cancel it later if needed.")}</p>
+                  {missing.length > 0 && (
+                    <div className="rounded-lg bg-red-50 p-3 text-sm text-red-800">
+                      <p className="font-medium">{t("Not enough stock on the invoice's date:")}</p>
+                      {missing.map((m) => <p key={m.message}>{t.message(m.message)}</p>)}
+                    </div>
+                  )}
                   {short.length > 0 && (
                     <div className="rounded-lg bg-red-50 p-3 text-sm text-red-800">
                       <p className="font-medium">{t("Some of this stock is reserved for other customers:")}</p>

@@ -13,7 +13,7 @@ import { batchName, isExpired } from "@/lib/services/batches";
 import { UserError } from "@/lib/services/errors";
 import { cancelOnEta, refreshStatus } from "@/lib/services/einvoice";
 import { draftNumber } from "@/lib/services/invoice-numbers";
-import { cancelInvoice as cancel, createInvoice as create, postInvoice as post, uniqueInvoiceNumber } from "@/lib/services/inventory";
+import { cancelInvoice as cancel, createInvoice as create, postInvoice as post, stockOnDateProblems, uniqueInvoiceNumber } from "@/lib/services/inventory";
 import { shortages } from "@/lib/services/reservations";
 import { releaseDeliveryNote } from "@/lib/services/delivery-notes";
 import type { InvoiceKind } from "@prisma/client";
@@ -113,6 +113,9 @@ export async function postInvoice(id: number, _: FormState, fd: FormData): Promi
   const user = await requireUser();
   try {
     const inv = await db.invoice.findUniqueOrThrow({ where: { id }, include: { lines: { include: { item: true } } } });
+    // Stock that wasn't in yet on the invoice's date can't be sold on it, not even by an admin.
+    const missing = await stockOnDateProblems(inv.lines, inv.date);
+    if (missing.length) throw new UserError(missing.map((m) => m.message).join("\n"));
     // Stock held for other customers (confirmed quotations, other drafts) isn't free to sell.
     const short = await shortages(inv.lines, { invoiceId: id }, inv.date);
     if (short.length && !(user.role === "ADMIN" && fd.get("overReserved") === "on")) {
