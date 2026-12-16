@@ -28,6 +28,8 @@ export type ProductMovementRow = {
   name: string;
   otherNames: string | null;
   cas: string | null;
+  /** The code registered with the tax authority (EGS or GS1), for e-invoices. */
+  egsCode: string | null;
   unit: string;
   active: boolean;
   /** Net of returns, over the last 12 months. */
@@ -101,6 +103,7 @@ export async function productMovement(asOf: Date = today()): Promise<ProductMove
       name: i.name,
       otherNames: i.otherNames,
       cas: i.casNumber,
+      egsCode: i.etaItemCode,
       unit: i.unit,
       active: i.active,
       qty: a?.qty ?? ZERO,

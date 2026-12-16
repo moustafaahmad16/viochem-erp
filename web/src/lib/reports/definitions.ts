@@ -168,11 +168,11 @@ const products: Build = async (q, t) => {
     sections: [
       {
         columns: [
-          { title: "#", kind: "int" }, { title: t("Code") }, { title: t("Product") }, { title: t("Other names") }, { title: "CAS" }, { title: t("Movement") },
+          { title: "#", kind: "int" }, { title: t("Code") }, { title: t("Product") }, { title: t("Other names") }, { title: "CAS" }, { title: t("EGS code") }, { title: t("Movement") },
           { title: t("Qty sold"), kind: "qty" }, { title: t("Unit") }, { title: t("Sales (EGP)"), kind: "money0" }, { title: t("Share of sales"), kind: "pct" },
           { title: t("Invoices"), kind: "int" }, { title: t("Sold per month"), kind: "qty" }, { title: t("Last sale") }, { title: t("In stock"), kind: "qty" }, { title: t("Months of stock"), kind: "qty" },
         ],
-        rows: rows.map((r) => [r.rank, r.code, r.name, r.otherNames?.split("\n").join("; ") ?? null, r.cas, t(MOVEMENT_LABEL[r.movement]), r.qty, t(r.unit), r.revenue, r.share, r.invoices, r.monthlyRate, r.lastSale, r.onHand, r.coverMonths?.toDecimalPlaces(1) ?? null]),
+        rows: rows.map((r) => [r.rank, r.code, r.name, r.otherNames?.split("\n").join("; ") ?? null, r.cas, r.egsCode, t(MOVEMENT_LABEL[r.movement]), r.qty, t(r.unit), r.revenue, r.share, r.invoices, r.monthlyRate, r.lastSale, r.onHand, r.coverMonths?.toDecimalPlaces(1) ?? null]),
       },
     ],
   };

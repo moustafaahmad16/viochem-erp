@@ -28,7 +28,7 @@ async function sell(customerId: number, itemId: number, date: string, qty: numbe
 beforeAll(async () => {
   fast = (await db.item.create({ data: { code: "RPT-FAST", name: "Report Fast" } })).id;
   slow = (await db.item.create({ data: { code: "RPT-SLOW", name: "Report Slow" } })).id;
-  idle = (await db.item.create({ data: { code: "RPT-IDLE", name: "Report Idle", casNumber: "64-17-5" } })).id;
+  idle = (await db.item.create({ data: { code: "RPT-IDLE", name: "Report Idle", casNumber: "64-17-5", etaItemCode: "EG-100324932-RPT001" } })).id;
   big = (await db.customer.create({ data: { name: "Report Big Customer", paymentTermsDays: 0 } })).id;
   small = (await db.customer.create({ data: { name: "Report Small Customer", paymentTermsDays: 365 } })).id;
   for (const item of [fast, slow, idle]) {
@@ -158,8 +158,9 @@ describe("exports", () => {
     const values = sheet.getSheetValues().filter(Boolean).map((r) => (r as unknown[]).slice(1));
     const first = values.find((r) => r[2] === "Report Fast")!;
     // The report runs to today, before these 2039 sales, so it shows the product as not moving.
-    expect([first[1], first[5], first[6], first[13]]).toEqual(["RPT-FAST", "راكد", 0, 400]);
-    expect(values.find((r) => r[2] === "Report Idle")![4]).toBe("64-17-5");
+    expect([first[1], first[6], first[7], first[14]]).toEqual(["RPT-FAST", "راكد", 0, 400]);
+    const idleRow = values.find((r) => r[2] === "Report Idle")!;
+    expect([idleRow[4], idleRow[5]]).toEqual(["64-17-5", "EG-100324932-RPT001"]);
   });
 
   it("exports one product's movements", async () => {
