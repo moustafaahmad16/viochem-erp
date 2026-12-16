@@ -125,10 +125,29 @@ export async function documentStatus(uuid: string): Promise<{ status: string; er
 
 /** The tax authority's own printout of a document, as PDF. Ready a few seconds after it was sent. */
 export async function documentPdf(uuid: string): Promise<ArrayBuffer> {
-  const res = await call(`${etaConfig().hosts.api}/api/v1.0/documents/${uuid}/pdf`, { headers: { Authorization: `Bearer ${await accessToken()}`, "Accept-Language": "ar" } });
+  const c = etaConfig();
+  const auth = { Authorization: `Bearer ${await accessToken()}` };
+  const pdf = (version: string) => call(`${c.hosts.api}/api/${version}/documents/${uuid}/pdf`, { headers: { ...auth, "Accept-Language": "ar" } });
+  let res = await pdf("v1.0");
+  // ETA's own Postman collection asks for the printout on /api/v1/, so try that before giving up.
+  if (res.status === 404) res = await pdf("v1");
+  if (res.ok) return res.arrayBuffer();
   if (res.status === 400) throw new UserError("The tax authority is still checking it. Try again in a minute.");
-  if (!res.ok) throw new UserError(`The tax authority didn't give the PDF (${res.status}).`);
-  return res.arrayBuffer();
+  console.error(`ETA printout of ${uuid} failed (${res.status}): ${(await res.text().catch(() => "")).slice(0, 500)}`);
+  if (res.status === 404) {
+    // Say why: ETA answers 404 when it has no such document for this taxpayer, usually because the
+    // document was sent while VIOCHEM was connected to the other ETA system (test or live).
+    const details = await call(`${c.hosts.api}/api/v1.0/documents/${uuid}/details`, { headers: auth });
+    if (details.status === 404) {
+      throw new UserError(
+        c.environment === "production"
+          ? "The tax authority's live system has no document with this ID. It was probably sent while VIOCHEM was connected to the test system. Send it again from the live system."
+          : "The tax authority's test system has no document with this ID. VIOCHEM is connected to the test system: switch the e-invoice environment to live (production).",
+      );
+    }
+    if (details.ok) throw new UserError("The tax authority has this document but didn't give its PDF. Open it on the ETA portal and print it from there.");
+  }
+  throw new UserError(`The tax authority didn't give the PDF (${res.status}).`);
 }
 
 export async function cancelDocument(uuid: string, reason: string) {

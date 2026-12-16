@@ -39,6 +39,14 @@ export const eta: Record<string, string> = {
   "E-invoice PDF": "الفاتورة الضريبية (PDF)",
   "The tax authority is still checking it. Try again in a minute.": "مصلحة الضرائب ما زالت تراجعها. حاول مرة أخرى بعد دقيقة.",
   "The tax authority didn't give the PDF ({status}).": "لم تُرسل مصلحة الضرائب ملف PDF ({status}).",
+  "The tax authority's live system has no document with this ID. It was probably sent while VIOCHEM was connected to the test system. Send it again from the live system.":
+    "لا يوجد مستند بهذا الرقم على منظومة مصلحة الضرائب الفعلية. غالبًا أُرسل وVIOCHEM متصل بالمنظومة التجريبية. أرسله مرة أخرى من المنظومة الفعلية.",
+  "The tax authority's test system has no document with this ID. VIOCHEM is connected to the test system: switch the e-invoice environment to live (production).":
+    "لا يوجد مستند بهذا الرقم على منظومة مصلحة الضرائب التجريبية. VIOCHEM متصل بالمنظومة التجريبية: غيّر بيئة الفاتورة الإلكترونية إلى الفعلية (production).",
+  "The tax authority has this document but didn't give its PDF. Open it on the ETA portal and print it from there.":
+    "المستند موجود لدى مصلحة الضرائب لكنها لم تُرسل ملف PDF. افتحه على بوابة مصلحة الضرائب واطبعه من هناك.",
+  "Couldn't get the e-invoice PDF": "تعذّر الحصول على ملف الفاتورة الإلكترونية (PDF)",
+  "Couldn't get the PDF from the tax authority. Try again in a few minutes.": "تعذّر الحصول على ملف PDF من مصلحة الضرائب. حاول مرة أخرى بعد بضع دقائق.",
   "This website may not use the e-seal.": "غير مسموح لهذا الموقع باستخدام الختم الإلكتروني.",
   "No e-seal certificate found. Plug in the USB token, make sure its driver is installed, and start the signer again.":
     "لم يُعثر على شهادة الختم الإلكتروني. وصّل الفلاشة وتأكد من تثبيت تعريفها، ثم شغّل البرنامج مرة أخرى.",
