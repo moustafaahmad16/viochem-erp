@@ -13,7 +13,7 @@ export function CardLabels() {
       for (const table of document.querySelectorAll<HTMLTableElement>("table[data-cards]")) {
         const titles: string[] = [];
         const head = table.tHead?.rows[table.tHead.rows.length - 1];
-        for (const th of head?.cells ?? []) for (let i = 0; i < th.colSpan; i++) titles.push(th.textContent?.trim() ?? "");
+        for (const th of head?.cells ?? []) for (let i = 0; i < th.colSpan; i++) titles.push(th.textContent?.replace(/[↕▲▼]/g, "").trim() ?? ""); // without a sort arrow
         for (const body of [...table.tBodies, ...(table.tFoot ? [table.tFoot] : [])]) {
           for (const row of body.rows) {
             let col = 0;

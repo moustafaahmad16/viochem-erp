@@ -13,6 +13,9 @@ export async function generateMetadata() {
 }
 
 const MOVEMENT_COLOR: Record<Movement, "green" | "blue" | "amber" | "gray"> = { fast: "green", medium: "blue", slow: "amber", none: "gray" };
+/** Nothing to show: a faint dash, so the row still reads across. Its cell is marked with blank(), so a phone leaves the line out. */
+const Blank = () => <span className="text-slate-300">—</span>;
+const blank = (nothing: boolean) => (nothing ? { "data-blank": "" } : {});
 const MOVEMENT_DOT: Record<Movement, string> = { fast: "bg-emerald-500", medium: "bg-blue-500", slow: "bg-amber-500", none: "bg-slate-400" };
 
 export default async function ProductsPage({ searchParams }: PageProps<"/products">) {
@@ -31,7 +34,7 @@ export default async function ProductsPage({ searchParams }: PageProps<"/product
     const on = sort === key;
     const nextDir = on ? (dir === "asc" ? "desc" : "asc") : defaultDir(key);
     return (
-      <th className={num ? "num" : undefined} aria-sort={on ? (dir === "asc" ? "ascending" : "descending") : undefined}>
+      <th className={num ? "num whitespace-normal" : undefined} aria-sort={on ? (dir === "asc" ? "ascending" : "descending") : undefined}>
         <a href={link({ sort: key === "name" ? undefined : key, dir: nextDir === defaultDir(key) ? undefined : nextDir })} className={`inline-flex items-center gap-1 hover:text-slate-900 ${on ? "text-slate-900" : ""}`}>
           {label}
           <span aria-hidden className={on ? "" : "text-slate-300"}>{on ? (dir === "asc" ? "▲" : "▼") : "↕"}</span>
@@ -95,20 +98,23 @@ export default async function ProductsPage({ searchParams }: PageProps<"/product
             <tr key={i.itemId} className="hover:bg-slate-50">
               {sort === "movement" && <td className="num text-slate-500">{i.rank ?? ""}</td>}
               <td className="whitespace-nowrap font-mono text-xs text-slate-600" dir="ltr">{i.code}</td>
-              <td>
-                <RowLink href={`/products/${i.itemId}`}>{i.name}</RowLink>
+              <td className="[overflow-wrap:normal]! lg:min-w-40 xl:min-w-56">
+                <RowLink href={`/products/${i.itemId}`}><bdi>{i.name}</bdi></RowLink>
                 {!i.active && <span className="ms-2"><Badge>{t("Inactive")}</Badge></span>}
                 {i.otherNames && <div className="text-xs text-slate-500">{i.otherNames.split("\n").join(" · ")}</div>}
               </td>
-              <td className="whitespace-nowrap text-slate-600">{i.cas}</td>
-              <td><Badge color={MOVEMENT_COLOR[i.movement]}>{t(MOVEMENT_LABEL[i.movement])}</Badge></td>
-              <td className="num whitespace-nowrap">{i.qty.isZero() ? "" : `${qty(i.qty)} ${t(i.unit)}`}</td>
-              <td className="num">
-                {!i.revenue.isZero() && money(i.revenue, 0)}
+              <td className="text-slate-600">
+                {/* A product with more than one CAS number: one under the other, each kept whole. */}
+                {i.cas?.split(/,\s*/).map((c) => <div key={c} className="whitespace-nowrap">{c}</div>)}
+              </td>
+              <td className="whitespace-nowrap"><Badge color={MOVEMENT_COLOR[i.movement]}>{t(MOVEMENT_LABEL[i.movement])}</Badge></td>
+              <td className="num" {...blank(i.qty.isZero())}>{i.qty.isZero() ? <Blank /> : `${qty(i.qty)} ${t(i.unit)}`}</td>
+              <td className="num" {...blank(i.revenue.isZero())}>
+                {i.revenue.isZero() ? <Blank /> : money(i.revenue, 0)}
                 {!i.share.isZero() && <Share value={i.share} />}
               </td>
-              <td className="num">{i.monthlyRate.isZero() ? "" : qty(i.monthlyRate.toDecimalPlaces(1))}</td>
-              <td className="whitespace-nowrap">{t.date(i.lastSale)}</td>
+              <td className="num" {...blank(i.monthlyRate.isZero())}>{i.monthlyRate.isZero() ? <Blank /> : `${qty(i.monthlyRate.toDecimalPlaces(1))} ${t(i.unit)}`}</td>
+              <td className="whitespace-nowrap" {...blank(!i.lastSale)}>{i.lastSale ? t.date(i.lastSale) : <Blank />}</td>
               <td className="num whitespace-nowrap">
                 {qty(i.onHand)} {t(i.unit)}
                 {i.coverMonths && <div className={`text-xs ${i.coverMonths.lt(1) ? "font-medium text-amber-700" : "text-slate-500"}`}>{i.coverMonths.toDecimalPlaces(1).eq(1) ? t("1 month") : t("{n} months", { n: qty(i.coverMonths.toDecimalPlaces(1)) })}</div>}
