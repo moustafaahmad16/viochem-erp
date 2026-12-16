@@ -13,6 +13,7 @@ import { EtaBadge, InvoiceStatusBadge } from "../../invoices/status";
 import { addLine, cancelCreditNote, checkEta, deleteDraft, postCreditNote, removeLine } from "../actions";
 import { CreditLineForm } from "./line-form";
 import { batchName } from "@/lib/services/batches";
+import { RemoveIconButton } from "@/components/line-buttons";
 
 export async function generateMetadata({ params }: PageProps<"/credit-notes/[id]">) {
   const note = await db.creditNote.findUnique({ where: { id: Number((await params).id) } });
@@ -92,10 +93,10 @@ export default async function CreditNotePage({ params }: PageProps<"/credit-note
                   <td className="num">{money(l.unitPrice)}</td>
                   <td className="num">{money(new Decimal(l.qty.toString()).times(l.unitPrice.toString()))}</td>
                   <td>{l.restock ? t("Yes") : t("No, price only")}</td>
-                  <td className="text-end">
+                  <td className="whitespace-nowrap text-end">
                     {isDraft && (
                       <form action={removeLine.bind(null, cn.id, l.id)}>
-                        <button className="text-xs text-slate-400 hover:text-red-600">{t("Remove")}</button>
+                        <RemoveIconButton label={t("Remove")} />
                       </form>
                     )}
                   </td>

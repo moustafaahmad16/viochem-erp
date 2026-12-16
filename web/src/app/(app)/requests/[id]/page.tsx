@@ -11,6 +11,7 @@ import { addLines, cancelRequest, convertRequest, deleteRequest, removeLine, reo
 import { requestItems } from "../items";
 import { AddLinesForm } from "../request-rows";
 import { LineBadge, RequestStatusBadge } from "../status";
+import { RemoveIconButton } from "@/components/line-buttons";
 
 export async function generateMetadata({ params }: PageProps<"/requests/[id]">) {
   const r = await db.customerRequest.findUnique({ where: { id: Number((await params).id) || 0 } });
@@ -94,12 +95,12 @@ export default async function RequestPage({ params }: PageProps<"/requests/[id]"
                         </div>
                       )}
                     </td>
-                    <td className="text-end">
+                    <td className="whitespace-nowrap text-end">
                       {isOpen && (
-                        <div className="flex flex-col items-end gap-1">
+                        <div className="flex items-start justify-end gap-1">
                           <LineSave id={`line-${l.id}`} action={updateLine.bind(null, r.id, l.id)} />
                           <form action={removeLine.bind(null, r.id, l.id)}>
-                            <button className="text-xs text-slate-400 hover:text-red-600">{t("Remove")}</button>
+                            <RemoveIconButton label={t("Remove")} />
                           </form>
                         </div>
                       )}

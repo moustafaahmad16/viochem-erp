@@ -9,6 +9,7 @@ import { getT } from "@/i18n/server";
 import { InvoiceNumber } from "../../invoices/status";
 import { cancelDeliveryNote, removeLine, toInvoice, updateDeliveryNote, updateLine } from "../actions";
 import { DeliveryNoteStatusBadge } from "../status";
+import { RemoveIconButton } from "@/components/line-buttons";
 
 export async function generateMetadata({ params }: PageProps<"/delivery-notes/[id]">) {
   const n = await db.deliveryNote.findUnique({ where: { id: Number((await params).id) || 0 } });
@@ -57,13 +58,13 @@ export default async function DeliveryNotePage({ params }: PageProps<"/delivery-
                       {isOpen ? <><LineInput form={`line-${l.id}`} name="qty" defaultValue={l.qty.toString()} label={t("Qty")} /> {t(l.item.unit)}</> : <>{qty(l.qty)} {t(l.item.unit)}</>}
                     </td>
                     <td className="num text-slate-500">{quoted ? `${qty(quoted.qty)} ${t(l.item.unit)}` : ""}</td>
-                    <td className="text-end">
+                    <td className="whitespace-nowrap text-end">
                       {isOpen && (
-                        <div className="flex flex-col items-end gap-1">
+                        <div className="flex items-start justify-end gap-1">
                           <LineSave id={`line-${l.id}`} action={updateLine.bind(null, n.id, l.id)} />
                           {n.lines.length > 1 && (
                             <form action={removeLine.bind(null, n.id, l.id)}>
-                              <button className="text-xs text-slate-400 hover:text-red-600">{t("Remove")}</button>
+                              <RemoveIconButton label={t("Remove")} />
                             </form>
                           )}
                         </div>

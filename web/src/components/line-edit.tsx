@@ -3,6 +3,7 @@
 import { startTransition, useActionState } from "react";
 import type { FormState } from "./forms";
 import { useT } from "@/i18n/client";
+import { SaveIconButton } from "./line-buttons";
 
 /**
  * Change a line's quantity and price in place. The inputs sit in the table's own cells and point at
@@ -21,10 +22,10 @@ export function LineSave({ id, action }: { id: string; action: (s: FormState, fd
         const fd = new FormData(e.currentTarget);
         startTransition(() => run(fd));
       }}
-      className="inline"
+      className="inline-flex flex-col items-end"
     >
-      <button disabled={pending} className="text-xs font-medium text-brand-700 hover:underline disabled:opacity-50">{pending ? t("Saving…") : t("Save")}</button>
-      {state?.error && <span role="alert" className="block whitespace-pre-line text-xs text-red-700">{t.message(state.error)}</span>}
+      <SaveIconButton disabled={pending} label={pending ? t("Saving…") : t("Save")} />
+      {state?.error && <span role="alert" className="block whitespace-pre-line text-xs text-red-700 [overflow-wrap:normal]">{t.message(state.error)}</span>}
     </form>
   );
 }
