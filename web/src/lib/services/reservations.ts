@@ -23,11 +23,14 @@ export const reservingQuote = (on: Date = today(), quoteId?: number) => ({
   ...(quoteId ? { id: { not: quoteId } } : {}),
 });
 
-/** On hand (batches not yet expired), reserved, and free for each product, leaving out the given quotation or invoice. */
+/**
+ * On hand (batches already in and not yet expired on the date), reserved, and free for each product,
+ * leaving out the given quotation or invoice.
+ */
 export async function availability(itemIds?: number[], except: Except = {}, on: Date = today()): Promise<Map<number, Availability>> {
   const itemId = itemIds ? { in: itemIds } : undefined;
   const [stock, quoted, delivered, drafts] = await Promise.all([
-    db.lot.findMany({ where: { itemId, qtyOnHand: { gt: 0 }, OR: [{ expiryDate: null }, { expiryDate: { gte: on } }] }, select: { itemId: true, qtyOnHand: true, unitCostEgp: true } }),
+    db.lot.findMany({ where: { itemId, qtyOnHand: { gt: 0 }, receivedDate: { lte: on }, OR: [{ expiryDate: null }, { expiryDate: { gte: on } }] }, select: { itemId: true, qtyOnHand: true, unitCostEgp: true } }),
     db.quoteLine.groupBy({ by: ["itemId"], where: { itemId, quote: reservingQuote(on, except.quoteId) }, _sum: { qty: true } }),
     db.deliveryNoteLine.groupBy({ by: ["itemId"], where: { itemId, note: { status: "OPEN" } }, _sum: { qty: true } }),
     db.invoiceLine.groupBy({ by: ["itemId"], where: { itemId, invoice: { status: "DRAFT", ...(except.invoiceId ? { id: { not: except.invoiceId } } : {}) } }, _sum: { qty: true } }),

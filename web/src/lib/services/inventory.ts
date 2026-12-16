@@ -124,6 +124,52 @@ export async function adjustLot(lotId: number, countedQty: Decimal.Value, note: 
  * Post a draft invoice: take the stock out of batches, earliest expiry first, and lock in the cost of
  * what was sold. Batches already expired on the invoice date are never sold.
  */
+type StockLot = { id: number; qtyOnHand: Decimal.Value; expiryDate: Date | null; receivedDate: Date };
+
+const sum = (lots: StockLot[]) => lots.reduce((s, l) => s.plus(l.qtyOnHand), new Decimal(0));
+
+/** Batches that can be sold on a date: already in by then, and not expired. */
+const sellableOn = <L extends StockLot>(lots: L[], on: Date) => lots.filter((l) => l.receivedDate <= on && !isExpired(l, on));
+
+/**
+ * Why the stock on an invoice's date can't cover a quantity, in words. Stock that came in after the
+ * date can't be sold on it, so when that is the reason, it says from which day enough was in.
+ */
+function notEnough(item: { name: string; unit: string }, lots: StockLot[], need: Decimal, on: Date, inBatch: boolean) {
+  const available = sum(sellableOn(lots, on));
+  const expired = sum(lots.filter((l) => isExpired(l, on)));
+  let text = `Not enough ${item.name} in stock${inBatch ? " in the chosen batch" : ""} on that date: ${available.toString()} ${item.unit} available.`;
+  if (expired.gt(0)) text += ` Another ${expired.toString()} ${item.unit} has expired and can't be sold.`;
+  let later = new Decimal(0);
+  for (const lot of lots.filter((l) => l.receivedDate > on && !isExpired(l, l.receivedDate)).sort((a, b) => a.receivedDate.getTime() - b.receivedDate.getTime())) {
+    later = later.plus(lot.qtyOnHand);
+    if (available.plus(later).gte(need)) {
+      text += ` More came in after that date: ${later.toString()} ${item.unit} by ${formatDate(lot.receivedDate)}. Change the invoice date to that day or later to sell it.`;
+      break;
+    }
+  }
+  return text;
+}
+
+/**
+ * The products an invoice needs more of than the stock on its date holds, with the reason in words.
+ * Posting refuses these whoever posts, so the invoice shows them first. Lines of the same product are
+ * added up; a line on a chosen batch is checked against that batch.
+ */
+export async function stockOnDateProblems(lines: { itemId: number; lotId: number | null; qty: Decimal.Value | { toString(): string }; item: { name: string; unit: string } }[], on: Date) {
+  const groups = new Map<string, { itemId: number; lotId: number | null; qty: Decimal; item: { name: string; unit: string } }>();
+  for (const l of lines) {
+    const key = `${l.itemId}:${l.lotId ?? ""}`;
+    const g = groups.get(key) ?? { itemId: l.itemId, lotId: l.lotId, qty: new Decimal(0), item: l.item };
+    groups.set(key, { ...g, qty: g.qty.plus(l.qty.toString()) });
+  }
+  const stock = await db.lot.findMany({ where: { itemId: { in: [...new Set(lines.map((l) => l.itemId))] }, qtyOnHand: { gt: 0 } } });
+  return [...groups.values()].flatMap((g) => {
+    const lots = stock.filter((l) => (g.lotId ? l.id === g.lotId : l.itemId === g.itemId)).map((l) => ({ ...l, qtyOnHand: dec(l.qtyOnHand) }));
+    return pickLots(sellableOn(lots, on), g.qty) ? [] : [{ itemId: g.itemId, message: notEnough(g.item, lots, g.qty, on, !!g.lotId) }];
+  });
+}
+
 export async function postInvoice(invoiceId: number) {
   return db.$transaction(async (tx) => {
     const invoice = await tx.invoice.findUniqueOrThrow({
@@ -148,16 +194,8 @@ export async function postInvoice(invoiceId: number) {
       if (chosen && isExpired(chosen, invoice.date)) {
         throw new UserError(`Batch ${batchName(chosen)} of ${line.item.name} expired on ${formatDate(chosen.expiryDate)}, so it can't be sold.`);
       }
-      const sellable = lots.filter((l) => l.receivedDate <= invoice.date && !isExpired(l, invoice.date));
-      const picks = pickLots(sellable, dec(line.qty));
-      if (!picks) {
-        const available = sellable.reduce((s, l) => s.plus(dec(l.qtyOnHand)), new Decimal(0));
-        const expired = lots.filter((l) => isExpired(l, invoice.date)).reduce((s, l) => s.plus(dec(l.qtyOnHand)), new Decimal(0));
-        throw new UserError(
-          `Not enough ${line.item.name} in stock${line.lotId ? " in the chosen batch" : ""} on that date: ${available.toString()} ${line.item.unit} available.` +
-            (expired.gt(0) ? ` Another ${expired.toString()} ${line.item.unit} has expired and can't be sold.` : ""),
-        );
-      }
+      const picks = pickLots(sellableOn(lots, invoice.date), dec(line.qty));
+      if (!picks) throw new UserError(notEnough(line.item, lots, dec(line.qty), invoice.date, !!line.lotId));
       for (const pick of picks) {
         const lot = lots.find((l) => l.id === pick.lotId)!;
         await tx.lot.update({ where: { id: lot.id }, data: { qtyOnHand: { decrement: pick.qty.toString() } } });
