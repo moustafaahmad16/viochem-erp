@@ -197,4 +197,6 @@ export const rfq: Record<string, string> = {
   "Not ordered, no offer to compare yet: {products}": "لن تُطلب، لا يوجد عرض للمقارنة بعد: {products}",
   "Confirm 1 purchase order": "تأكيد أمر شراء واحد",
   "Confirm {n} purchase orders": "تأكيد {n} أوامر شراء",
+  "This product is on more than one line.": "هذا المنتج موجود في أكثر من سطر.",
+  "Already on line {n}. Put the total quantity on one line.": "موجود بالفعل في السطر {n}. ضع الكمية الإجمالية في سطر واحد.",
 };
