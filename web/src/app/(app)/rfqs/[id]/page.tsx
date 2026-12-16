@@ -75,14 +75,14 @@ export default async function RfqPage({ params }: PageProps<"/rfqs/[id]">) {
       )}
 
       <div className="grid gap-6 lg:grid-cols-3">
-        <Card title={t("Products")} className="lg:col-span-2" padded={false}>
+        <Card title={t("Products")} className="min-w-0 lg:col-span-2" padded={false}>
           {isOpen ? (
             <ActionForm action={saveLines.bind(null, id)} className="space-y-0">
               <ProductRows
                 items={items.map((i) => ({ id: i.id, code: i.code, name: i.name, otherNames: i.otherNames, cas: i.casNumber, unit: i.unit }))}
                 initial={rfq.lines.map((l) => ({ itemId: l.itemId, qty: l.qty.toString() }))}
               />
-              <div className="border-t border-slate-100 px-4 py-3"><Submit variant="secondary">{t("Save")}</Submit></div>
+              <div className="sticky bottom-0 rounded-b-xl border-t border-slate-100 bg-white px-4 py-3"><Submit variant="secondary">{t("Save")}</Submit></div>
             </ActionForm>
           ) : (
             <Table head={<tr><th>{t("Product")}</th><th>{t("CAS")}</th><th className="num">{t("Quantity")}</th></tr>}>

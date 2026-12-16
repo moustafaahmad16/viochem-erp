@@ -32,7 +32,7 @@ export default async function NewRfqPage({ searchParams }: PageProps<"/rfqs/new"
         back={{ href: "/rfqs", label: t("Requests for quotation") }}
       />
       <ActionForm action={createRfq} className="max-w-4xl space-y-4">
-        <Card padded={false}>
+        <Card padded={false} className="min-w-0">
           <ProductRows
             items={items.map((i) => ({ id: i.id, code: i.code, name: i.name, otherNames: i.otherNames, cas: i.casNumber, unit: i.unit }))}
             initial={start.filter((r) => r.short.gt(0)).map((r) => ({ itemId: r.itemId, qty: r.short.toString() }))}
