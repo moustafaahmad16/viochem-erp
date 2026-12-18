@@ -79,7 +79,7 @@ export default async function RfqPage({ params }: PageProps<"/rfqs/[id]">) {
           {isOpen ? (
             <ActionForm action={saveLines.bind(null, id)} className="space-y-0">
               <ProductRows
-                items={items.map((i) => ({ id: i.id, code: i.code, name: i.name, otherNames: i.otherNames, cas: i.casNumber, unit: i.unit }))}
+                items={items.map((i) => ({ id: i.id, code: i.code, name: i.name, publicName: i.publicName, otherNames: i.otherNames, cas: i.casNumber, unit: i.unit }))}
                 initial={rfq.lines.map((l) => ({ itemId: l.itemId, qty: l.qty.toString() }))}
               />
               <div className="sticky bottom-0 rounded-b-xl border-t border-slate-100 bg-white px-4 py-3"><Submit variant="secondary">{t("Save")}</Submit></div>

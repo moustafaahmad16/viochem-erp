@@ -31,8 +31,11 @@ model Counter {
 model Item {
   id            Int                   @id @default(autoincrement())
   code          String                @unique
-  // The main name, used on quotes, invoices and every other document.
+  // The internal name, shown everywhere inside the system.
   name          String
+  // The English name customers see on quotes, invoices, delivery notes, credit notes and the e-invoice.
+  // Empty means the internal name is used.
+  publicName    String?
   // Other names the product is known by, one per line. Search finds the product by any of them.
   otherNames    String?
   casNumber     String?

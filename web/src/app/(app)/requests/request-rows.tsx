@@ -8,7 +8,7 @@ import { normalizeCas } from "@/lib/chemistry";
 import { ActionForm, Submit, type FormState } from "@/components/forms";
 import { RemoveIconButton } from "@/components/line-buttons";
 
-export type RequestItem = { id: number; code: string; name: string; otherNames?: string | null; cas: string | null; unit: string; free: string };
+export type RequestItem = { id: number; code: string; name: string; publicName?: string | null; otherNames?: string | null; cas: string | null; unit: string; free: string };
 type Row = { key: number; itemId: string; qty: string; name: string; cas: string; unit: string };
 
 const UNITS = ["kg", "L", "g", "pcs"];

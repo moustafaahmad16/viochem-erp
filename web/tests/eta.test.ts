@@ -5,7 +5,7 @@ import path from "node:path";
 import { db } from "@/lib/db";
 import { parseInputDate } from "@/lib/dates";
 import { buildDocument, issuedAt, problems, serialize, type Party } from "@/lib/eta/document";
-import { receiverAddress, refreshStatus, sendInvoice, textToSign } from "@/lib/services/einvoice";
+import { prepare, receiverAddress, refreshStatus, sendInvoice, textToSign } from "@/lib/services/einvoice";
 import { documentPdf, signingMode } from "@/lib/eta/client";
 import { addOpeningStock, createInvoice, postInvoice } from "@/lib/services/inventory";
 
@@ -102,6 +102,14 @@ describe("sending to ETA", () => {
       const key = Object.keys(routes).find((k) => url.includes(k));
       return new Response(JSON.stringify(routes[key!]), { status: key === "documentsubmissions" ? 202 : 200 });
     });
+
+  it("describes each line by the product's public name, or its internal name when it has none", async () => {
+    const source = await db.invoice.findUniqueOrThrow({ where: { id: invoiceId }, include: { lines: true } });
+    expect((await prepare(invoiceId)).document.invoiceLines[0].description).toBe("Geraniol");
+    await db.item.update({ where: { id: source.lines[0].itemId }, data: { publicName: "Geraniol 98%" } });
+    expect((await prepare(invoiceId)).document.invoiceLines[0].description).toBe("Geraniol 98%");
+    await db.item.update({ where: { id: source.lines[0].itemId }, data: { publicName: null } });
+  });
 
   it("keeps a rejection's reasons so they can be fixed", async () => {
     vi.stubGlobal("fetch", respond({ "connect/token": { access_token: "t" }, documentsubmissions: { acceptedDocuments: [], rejectedDocuments: [{ internalId: "x", error: { message: "Validation Error", details: [{ propertyPath: "receiver.id", message: "Invalid taxpayer" }] } }] } }));

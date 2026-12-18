@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { joinNames, nextCode, splitNames } from "@/lib/names";
+import { cleanPublicName, joinNames, nextCode, publicName, splitNames } from "@/lib/names";
 import { productOption } from "@/lib/pick";
 
 describe("other names", () => {
@@ -15,6 +15,24 @@ describe("other names", () => {
 
   it("find a product in a search window", () => {
     expect(productOption({ id: 1, code: "VIO-120", name: "Cedar Amber", otherNames: "Cedryl Methyl Ether\nMCE" }).keywords).toContain("Cedryl Methyl Ether");
+  });
+});
+
+describe("public names", () => {
+  it("are what customers see, falling back to the internal name", () => {
+    expect(publicName({ name: "Cedar Amber / Cedryl Methyl Ether / MCE", publicName: "Cedryl Methyl Ether" })).toBe("Cedryl Methyl Ether");
+    expect(publicName({ name: "Linalool", publicName: "  " })).toBe("Linalool");
+    expect(publicName({ name: "Linalool", publicName: null })).toBe("Linalool");
+  });
+
+  it("are saved tidy, English only", () => {
+    expect(cleanPublicName("  Linalool   Synthetic ")).toBe("Linalool Synthetic");
+    expect(cleanPublicName("")).toBeNull();
+    expect(() => cleanPublicName("لينالول")).toThrow(/English only/);
+  });
+
+  it("find a product in a search window", () => {
+    expect(productOption({ id: 1, code: "VIO-120", name: "CA MCE", publicName: "Cedar Amber" }).keywords).toContain("Cedar Amber");
   });
 });
 

@@ -101,6 +101,7 @@ export default async function ProductsPage({ searchParams }: PageProps<"/product
               <td className="[overflow-wrap:normal]! lg:min-w-40 xl:min-w-56">
                 <RowLink href={`/products/${i.itemId}`}><bdi>{i.name}</bdi></RowLink>
                 {!i.active && <span className="ms-2"><Badge>{t("Inactive")}</Badge></span>}
+                {i.publicName && i.publicName !== i.name && <div className="text-xs text-slate-600" dir="ltr">{t("Public name")}: <bdi>{i.publicName}</bdi></div>}
                 {i.otherNames && <div className="text-xs text-slate-500">{i.otherNames.split("\n").join(" · ")}</div>}
               </td>
               <td className="text-slate-600">

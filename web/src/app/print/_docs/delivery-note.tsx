@@ -1,5 +1,6 @@
 import { formatDate } from "@/lib/dates";
 import { db } from "@/lib/db";
+import { publicName } from "@/lib/names";
 import { customerAddress, qty } from "@/lib/format";
 import type { PrintDoc } from "./registry";
 import { Sheet } from "./sheet";
@@ -69,7 +70,7 @@ function DeliveryNoteSheet({ n }: { n: Note }) {
             <tr key={l.id} className="border-b border-slate-100 [&>td]:py-2.5">
               <td className="text-slate-500">{i + 1}</td>
               <td>
-                <div className="font-medium">{l.item.name}</div>
+                <div className="font-medium">{publicName(l.item)}</div>
                 {l.item.casNumber && <div className="text-xs text-slate-500">CAS {l.item.casNumber}</div>}
               </td>
               <td className="text-slate-600">{l.item.code}</td>

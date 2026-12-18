@@ -41,6 +41,16 @@ export async function importRows(kind: KindName, rows: Cell[][]): Promise<Import
     return { errors: [], created: stock.length, updated: 0 };
   }
 
+  if (kind === "products") {
+    const products = records as ReturnType<typeof parseSheet<"products">>["records"];
+    const unnamed = products.flatMap((r, i) => (r.name ? [] : [{ code: r.code, row: rowNumbers[i] }]));
+    if (unnamed.length) {
+      const known = new Set((await db.item.findMany({ where: { code: { in: unnamed.map((r) => r.code) } }, select: { code: true } })).map((i) => i.code));
+      const missing = unnamed.filter((r) => !known.has(r.code)).map((r) => ({ row: r.row, message: `No product with code ${r.code}. A new product needs a name.` }));
+      if (missing.length) return { errors: missing, created: 0, updated: 0 };
+    }
+  }
+
   let created = 0;
   let updated = 0;
   await db.$transaction(
@@ -50,7 +60,7 @@ export async function importRows(kind: KindName, rows: Cell[][]): Promise<Import
           const exists = await tx.item.findUnique({ where: { code: r.code } });
           // A column the sheet doesn't have keeps what is saved, so a sheet of just codes and names only renames.
           const update = Object.fromEntries(Object.entries(r).filter(([key]) => present.includes(key)));
-          await tx.item.upsert({ where: { code: r.code }, create: r, update });
+          await tx.item.upsert({ where: { code: r.code }, create: { ...r, name: r.name ?? r.code }, update });
           if (exists) updated++;
           else created++;
         }

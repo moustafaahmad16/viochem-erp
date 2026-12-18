@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { splitNames } from "@/lib/names";
+import { publicName, splitNames } from "@/lib/names";
 import { ActionForm } from "@/components/forms";
 import { ExportButtons } from "@/components/export-buttons";
 import { Badge, ButtonLink, Card, PageHeader, RowLink, Stat, Table } from "@/components/ui";
@@ -39,7 +39,7 @@ export default async function ProductPage({ params, searchParams }: PageProps<"/
     <>
       <PageHeader
         title={item.name}
-        subtitle={<>{others.length > 0 && <div className="mb-1">{t("Also known as")}: {others.join(" · ")}</div>}{item.code}{item.casNumber && <> · CAS {item.casNumber}</>}{item.hsCode && <> · HS {item.hsCode}</>} · {t("{qty} in stock", { qty: `${qty(onHand)} ${unit}` })}{held.reserved.gt(0) && <> · <span className="font-medium text-amber-700">{t("{qty} reserved", { qty: `${qty(held.reserved)} ${unit}` })}</span> · {t("{qty} free", { qty: `${qty(held.free)} ${unit}` })}</>}</>}
+        subtitle={<><div className="mb-1">{t("Customers see")}: <bdi dir="ltr" className="font-medium text-slate-700">{publicName(item)}</bdi>{!item.publicName && <> ({t("no public name yet, so the internal name is used")})</>}</div>{others.length > 0 && <div className="mb-1">{t("Also known as")}: {others.join(" · ")}</div>}{item.code}{item.casNumber && <> · CAS {item.casNumber}</>}{item.hsCode && <> · HS {item.hsCode}</>} · {t("{qty} in stock", { qty: `${qty(onHand)} ${unit}` })}{held.reserved.gt(0) && <> · <span className="font-medium text-amber-700">{t("{qty} reserved", { qty: `${qty(held.reserved)} ${unit}` })}</span> · {t("{qty} free", { qty: `${qty(held.free)} ${unit}` })}</>}</>}
         back={{ href: "/products", label: t("Products") }}
         actions={
           <>

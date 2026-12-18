@@ -1,6 +1,7 @@
 import Decimal from "decimal.js";
 import { formatDate } from "@/lib/dates";
 import { db } from "@/lib/db";
+import { publicName } from "@/lib/names";
 import { customerAddress, money, qty } from "@/lib/format";
 import { creditTotals } from "@/lib/services/credits";
 import type { PrintDoc } from "./registry";
@@ -69,7 +70,7 @@ function CreditNoteSheet({ cn }: { cn: Note }) {
           {cn.lines.map((l) => (
             <tr key={l.id} className="border-b border-slate-100 [&>td]:py-2.5">
               <td>
-                <div className="font-medium">{l.invoiceLine.item.name}</div>
+                <div className="font-medium">{publicName(l.invoiceLine.item)}</div>
                 <div className="text-xs text-slate-500">{l.restock ? "Goods returned · بضاعة مرتجعة" : "Price reduction · تخفيض في السعر"}</div>
               </td>
               <td className="num">{qty(l.qty)} {l.invoiceLine.item.unit}</td>
