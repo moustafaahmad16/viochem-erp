@@ -17,6 +17,7 @@ Imports, stock by lot, sales invoices and margins for VIOCHEM, an importer of ar
 - **Reports**: profit and loss; margin by product, customer, shipment or lot; expiring lots; dashboard.
 - **Lists**: every list shows 50 rows a page with the pages under it, and has a search box: by customer or supplier name (in either Arabic spelling) and by document number (invoice, quotation, delivery note, shipment, cheque and so on). Filters and the search are kept when moving between pages.
 - **Admin page** (Settings → Admin, admins only, and locked with its own password: the `ADMIN_PASSWORD` variable, or the admin's own password where it isn't set, as on the Windows app; it stays open an hour and slows down after 5 wrong tries): every error the server or a browser met; a check of the database (file not damaged, every table and column the system uses present, database changes applied, no record pointing at a deleted one, a real test save, last backup, off-site copy and disk space); grouped so a repeat only counts up; updates (the version running, each start and update, database changes, and the latest changes merged on GitHub with whether each is live yet); and a SQL screen. SQL reads by default, inside a transaction that is always rolled back. Changing data needs Allow changes and the admin page password again, makes a full backup first (online and in the Windows app only), and undoes the whole run if any statement fails. Every query, and every wrong password, is kept in the SQL history, which can't be changed from that screen. Commands that reach outside the database (ATTACH, VACUUM INTO, COPY, file functions) and settings PRAGMAs never run.
+- **Ask Vio** (prototype): an AI advisor in four roles (Sales, Procurement & Import, Financial, Strategic), for admins an admin turns it on for under Users. A button on every page opens the chat; the dashboard shows each advisor's daily briefing, made once a day and kept. Vio only reads: it looks things up through the same calculations the screens use, plus SQL that runs in a transaction that is always undone and never touches sign-in, tax authority, log or file tables. It answers in the app's language with links to the records it names. Chat uses Claude Sonnet 5.5, the briefing Claude Haiku 5.5, the monthly review Claude Opus 5.5 (`src/lib/vio/anthropic.ts`); the rest of the app only talks to the small interface in `src/lib/vio/adapter.ts`, so another AI provider can be added beside it. Every call and its cost is kept: Admin → Ask Vio shows the month's spending against the cap, and every conversation.
 - **Dates** are stored as calendar days and always shown as `08 Oct 2026`, so day and month can't be swapped.
 
 ## Online preview
@@ -53,6 +54,8 @@ The `Dockerfile` builds a production image. On start it applies database migrati
 | `DATABASE_URL` | PostgreSQL connection string |
 | `SESSION_SECRET` | Random text, at least 32 characters |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | First admin user (only used when there are no users) |
+| `ANTHROPIC_API_KEY` | For Ask Vio (optional): a key from the Claude Console. Without it Ask Vio says it isn't set up |
+| `VIO_MONTHLY_CAP_USD` | The most Ask Vio may spend in a calendar month, in US dollars (default 50). It stops answering once reached |
 
 ### Railway (the Windows app's data, online)
 

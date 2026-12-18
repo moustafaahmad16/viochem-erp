@@ -12,12 +12,13 @@ import { appliedMigrations, migrationLabel, recentChanges, systemInfo } from "@/
 import { deleteSeenErrors, lockAdmin, markErrorsSeen } from "./actions";
 import { UnlockForm } from "./unlock";
 import { SqlConsole } from "./sql";
+import { VioAdmin } from "./vio";
 
 export async function generateMetadata() {
   return { title: (await getT())("Admin") };
 }
 
-const TABS = ["errors", "check", "updates", "sql"] as const;
+const TABS = ["errors", "check", "updates", "sql", "vio"] as const;
 type Tab = (typeof TABS)[number];
 
 /** A moment as "15 Dec 2026, 23:41", in Egypt's time whatever the server's clock says. */
@@ -50,7 +51,7 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
   const errors = await db.errorLog.findMany({ orderBy: { lastAt: "desc" } });
   const isNew = (e: { seenAt: Date | null; lastAt: Date }) => !e.seenAt || e.seenAt < e.lastAt;
   const newCount = errors.filter(isNew).length;
-  const labels: Record<Tab, string> = { errors: t("Errors"), check: t("Check"), updates: t("Updates"), sql: "SQL" };
+  const labels: Record<Tab, string> = { errors: t("Errors"), check: t("Check"), updates: t("Updates"), sql: "SQL", vio: t("Ask Vio") };
 
   return (
     <>
@@ -75,6 +76,7 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
       {tab === "check" && <Health t={t} />}
       {tab === "updates" && <Updates t={t} />}
       {tab === "sql" && <Sql t={t} />}
+      {tab === "vio" && <VioAdmin t={t} when={(d) => when(t, d)} />}
     </>
   );
 }

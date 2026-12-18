@@ -13,6 +13,7 @@
     "postinstall": "prisma generate"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.23.0",
     "@prisma/client": "^6.19.3",
     "aws4fetch": "^1.0.20",
     "bcryptjs": "^3.0.3",
