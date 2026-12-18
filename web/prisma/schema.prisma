@@ -19,6 +19,8 @@ model User {
   passwordHash String
   role         Role     @default(STAFF)
   active       Boolean  @default(true)
+  // May use Ask Vio, the AI advisor. Off for everyone until an admin turns it on for them.
+  askVio       Boolean  @default(false)
   createdAt    DateTime @default(now())
 }
 
@@ -533,14 +535,14 @@ enum LedgerSection {
  * The chart of accounts. Bank and cash accounts are added from MoneyAccount, one each.
  */
 model LedgerAccount {
-  id        Int           @id @default(autoincrement())
-  code      String        @unique
+  id        Int             @id @default(autoincrement())
+  code      String          @unique
   name      String
   section   LedgerSection
   // Kept by the system from documents, so it can't take manual entries or be removed.
-  system    Boolean       @default(false)
-  active    Boolean       @default(true)
-  createdAt DateTime      @default(now())
+  system    Boolean         @default(false)
+  active    Boolean         @default(true)
+  createdAt DateTime        @default(now())
   // A sub-account sits under a parent in the same section, like 2420-01 Investor - Ahmed under
   // 2420 Investors. Reports show the parent with the total of everything under it.
   parentId  Int?
@@ -1032,4 +1034,64 @@ model SqlLog {
   error    String?
   // The backup made just before a change.
   backup   String?
+}
+
+// Ask Vio, the AI advisor. One conversation is one chat with one of the four advisors.
+model VioConversation {
+  id        Int          @id @default(autoincrement())
+  userId    Int
+  userName  String
+  // "sales", "procurement", "finance" or "strategy".
+  role      String
+  // The first question, shortened, so the log reads like a list of topics.
+  title     String
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+  messages  VioMessage[]
+
+  @@index([userId, updatedAt])
+}
+
+model VioMessage {
+  id             Int             @id @default(autoincrement())
+  conversationId Int
+  conversation   VioConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  // "user" or "assistant".
+  author         String
+  text           String
+  // The data Vio looked at to answer, as a comma-separated list of tool names.
+  tools          String?
+  createdAt      DateTime        @default(now())
+
+  @@index([conversationId])
+}
+
+// Every call to the AI and what it cost, for the cost meter and the monthly cap.
+model VioUsage {
+  id               Int      @id @default(autoincrement())
+  at               DateTime @default(now())
+  userId           Int?
+  // "chat", "briefing" or "review".
+  kind             String
+  model            String
+  inputTokens      Int
+  outputTokens     Int
+  cacheReadTokens  Int      @default(0)
+  cacheWriteTokens Int      @default(0)
+  costUsd          Decimal  @db.Decimal(10, 5)
+
+  @@index([at])
+}
+
+// The daily briefing, made once a day for each advisor and language and kept so opening the dashboard again costs nothing.
+model VioBriefing {
+  id        Int      @id @default(autoincrement())
+  day       DateTime @db.Date
+  role      String
+  lang      String
+  // The items as JSON: [{ title, detail, href, tone }].
+  items     String
+  createdAt DateTime @default(now())
+
+  @@unique([day, role, lang])
 }

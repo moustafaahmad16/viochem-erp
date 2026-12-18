@@ -16,11 +16,15 @@ import { ExportButtons } from "@/components/export-buttons";
 import { batchName } from "@/lib/services/batches";
 import { isCloud, isDesktop } from "@/lib/desktop/config";
 import { offsiteStatus, offsiteTarget } from "@/lib/desktop/offsite";
+import { requireUser } from "@/lib/auth";
+import { canUseVio } from "@/lib/vio/vio";
+import { VioBriefing } from "@/components/vio-briefing";
 
 const BEST_LABEL = { amount: "Amount", margin: "Margin", qty: "Quantity" } as const;
 
 export default async function Dashboard({ searchParams }: PageProps<"/">) {
   const t = await getT();
+  const user = await requireUser();
   const best = bestSellerSort((await searchParams).best);
   const [s, customers, suppliers, due, low, budget] = await Promise.all([dashboardStats(), customerAccounts(), supplierAccounts(), chequesDue(7), lowStock(), dailyBudget()]);
   const sum = (cs: { amount: { toString(): string } }[]) => cs.reduce((total, c) => total.plus(c.amount.toString()), new Decimal(0));
@@ -50,6 +54,8 @@ export default async function Dashboard({ searchParams }: PageProps<"/">) {
       />
 
       {offsite && <OffsiteLine status={offsite} cloud={isCloud()} t={t} />}
+
+      {canUseVio(user) && <VioBriefing />}
 
       <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {budget.periods.map((p) => (

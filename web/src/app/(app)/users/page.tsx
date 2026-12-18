@@ -7,6 +7,7 @@ import { hashPassword, requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { UserError } from "@/lib/services/errors";
 import { setPassword } from "@/lib/services/passwords";
+import { setAskVio } from "@/lib/vio/vio";
 
 export async function generateMetadata() {
   return { title: (await getT())("Users") };
@@ -56,6 +57,16 @@ async function toggleUser(id: number) {
   revalidatePath("/users");
 }
 
+/** Ask Vio, the AI advisor, sees every figure in the business, so it is turned on person by person, for admins only. */
+async function toggleVio(id: number) {
+  "use server";
+  await requireAdmin();
+  const u = await db.user.findUniqueOrThrow({ where: { id } });
+  await setAskVio(id, !u.askVio);
+  revalidatePath("/users");
+  revalidatePath("/", "layout");
+}
+
 export default async function UsersPage() {
   const me = await requireAdmin();
   const [users, t] = await Promise.all([db.user.findMany({ orderBy: { name: "asc" } }), getT()]);
@@ -64,12 +75,26 @@ export default async function UsersPage() {
       <PageHeader title={t("Users")} subtitle={t("People who can sign in to VIOCHEM")} />
       <div className="grid gap-6 lg:grid-cols-3">
         <Card padded={false} className="lg:col-span-2">
-          <Table head={<tr><th>{t("Name")}</th><th>{t("Email")}</th><th>{t("Role")}</th><th>{t("Added")}</th><th /></tr>}>
+          <Table head={<tr><th>{t("Name")}</th><th>{t("Email")}</th><th>{t("Role")}</th><th>{t("Ask Vio")}</th><th>{t("Added")}</th><th /></tr>}>
             {users.map((u) => (
               <tr key={u.id} className={u.active ? "" : "text-slate-400"}>
                 <td>{u.name}</td>
                 <td>{u.email}</td>
                 <td>{u.role === "ADMIN" ? <Badge color="blue">{t("Admin")}</Badge> : t("Staff")}</td>
+                <td>
+                  {u.role === "ADMIN" ? (
+                    <form action={toggleVio.bind(null, u.id)}>
+                      <button
+                        title={t(u.askVio ? "Turn off" : "Turn on")}
+                        className={`whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${u.askVio ? "bg-emerald-50 text-emerald-700 ring-emerald-600/20 hover:bg-emerald-100" : "bg-white text-slate-500 ring-slate-300 hover:bg-slate-50"}`}
+                      >
+                        {t(u.askVio ? "Turned on" : "Turned off")}
+                      </button>
+                    </form>
+                  ) : (
+                    <span className="text-xs text-slate-400">{t("Admins only")}</span>
+                  )}
+                </td>
                 <td>{t.date(u.createdAt)}</td>
                 <td className="text-end">
                   {u.id !== me.id && (
