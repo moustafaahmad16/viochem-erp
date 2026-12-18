@@ -158,9 +158,9 @@ describe("exports", () => {
     const values = sheet.getSheetValues().filter(Boolean).map((r) => (r as unknown[]).slice(1));
     const first = values.find((r) => r[2] === "Report Fast")!;
     // The report runs to today, before these 2039 sales, so it shows the product as not moving.
-    expect([first[1], first[6], first[7], first[14]]).toEqual(["RPT-FAST", "راكد", 0, 400]);
+    expect([first[1], first[7], first[8], first[15]]).toEqual(["RPT-FAST", "راكد", 0, 400]);
     const idleRow = values.find((r) => r[2] === "Report Idle")!;
-    expect([idleRow[4], idleRow[5]]).toEqual(["64-17-5", "EG-100324932-RPT001"]);
+    expect([idleRow[5], idleRow[6]]).toEqual(["64-17-5", "EG-100324932-RPT001"]);
   });
 
   it("exports one product's movements", async () => {

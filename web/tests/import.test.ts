@@ -32,7 +32,7 @@ describe("parseSheet", () => {
     expect(errors).toEqual([
       { row: 4, message: "CAS number 121-33-6 isn't valid" },
       { row: 5, message: "Same as row 2" },
-      { row: 6, message: "Name is missing" },
+      { row: 6, message: 'Unit "box" should be one of kg, L, g, pcs' },
     ]);
   });
   it("reads the HS code, and the EGS code under its old title too", () => {
@@ -111,6 +111,24 @@ describe("importRows", () => {
     expect(r).toEqual({ errors: [], created: 0, updated: 1 });
     const item = await db.item.findUniqueOrThrow({ where: { code: "IMP-9" } });
     expect(item).toMatchObject({ name: "Cedar Amber", otherNames: "Cedryl Methyl Ether\nMCE", casNumber: "19870-74-7", unit: "L" });
+  });
+
+  it("sets public names from a sheet, refusing Arabic and leaving them alone when the column is missing", async () => {
+    await importRows("products", [["Code", "Name"], ["IMP-10", "Hedione / MDJ high cis"]]);
+    let r = await importRows("products", [["Code", "Name", "Public name"], ["IMP-10", "Hedione / MDJ high cis", "Methyl Dihydrojasmonate"]]);
+    expect(r).toEqual({ errors: [], created: 0, updated: 1 });
+    await importRows("products", [["Code", "Name", "Unit"], ["IMP-10", "Hedione / MDJ high cis", "kg"]]);
+    expect(await db.item.findUniqueOrThrow({ where: { code: "IMP-10" } })).toMatchObject({ publicName: "Methyl Dihydrojasmonate" });
+    r = await importRows("products", [["Code", "Name", "Public name"], ["IMP-10", "Hedione / MDJ high cis", "هيديون"]]);
+    expect(r.errors[0].message).toMatch(/English only/);
+    expect(await db.item.findUniqueOrThrow({ where: { code: "IMP-10" } })).toMatchObject({ publicName: "Methyl Dihydrojasmonate" });
+
+    // A sheet of just codes and public names: names stay as they are, and an unknown code saves nothing.
+    r = await importRows("products", [["Code", "Public name", "Internal name (for reference)"], ["IMP-10", "Hedione", "old"], ["IMP-404", "Ghost", ""]]);
+    expect(r).toEqual({ errors: [{ row: 3, message: "No product with code IMP-404. A new product needs a name." }], created: 0, updated: 0 });
+    r = await importRows("products", [["Code", "Public name"], ["IMP-10", "Hedione"]]);
+    expect(r).toEqual({ errors: [], created: 0, updated: 1 });
+    expect(await db.item.findUniqueOrThrow({ where: { code: "IMP-10" } })).toMatchObject({ name: "Hedione / MDJ high cis", publicName: "Hedione" });
   });
 
   it("updates customers by name regardless of case", async () => {

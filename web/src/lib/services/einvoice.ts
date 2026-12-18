@@ -1,6 +1,7 @@
 import type { EtaStatus } from "@prisma/client";
 import { invoiceTotals } from "@/lib/costing";
 import { db } from "@/lib/db";
+import { publicName } from "@/lib/names";
 import { cancelDocument, documentStatus, sign, submit } from "@/lib/eta/client";
 import { buildDocument, issuedAt, problems, serialize, UNIT_TYPES, withSignature, type EtaDocument, type Party } from "@/lib/eta/document";
 import { UserError } from "./errors";
@@ -29,7 +30,7 @@ export function receiverAddress(c: Pick<EtaCustomer, "address" | "governate" | "
   const street = c.street?.trim() || line;
   return { governate, city, street, buildingNo: c.buildingNo?.trim() || (street ? "0" : "") };
 }
-type EtaSourceLine = { qty: { toString(): string }; unitPrice: { toString(): string }; item: { name: string; etaItemType: string; etaItemCode: string | null; unit: string; code: string } };
+type EtaSourceLine = { qty: { toString(): string }; unitPrice: { toString(): string }; item: { name: string; publicName?: string | null; etaItemType: string; etaItemCode: string | null; unit: string; code: string } };
 
 /** An ETA document for an invoice or credit note, and anything that would stop it being accepted. */
 async function buildFor(d: {
@@ -54,7 +55,8 @@ async function buildFor(d: {
     ...receiverAddress(c),
   };
   const lines = d.lines.map((l) => ({
-    description: l.item.name,
+    // The customer and the tax authority see the public name; problems name the product as the team knows it.
+    description: publicName(l.item),
     productName: l.item.name,
     itemType: l.item.etaItemType,
     itemCode: l.item.etaItemCode ?? "",

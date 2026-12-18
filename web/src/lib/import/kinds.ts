@@ -1,5 +1,5 @@
 import Decimal from "decimal.js";
-import { joinNames } from "@/lib/names";
+import { cleanPublicName, joinNames } from "@/lib/names";
 import { firstInvalid, isValidCas, isValidHsCode, normalizeCasList, normalizeHsList } from "@/lib/chemistry";
 
 /**
@@ -21,7 +21,8 @@ export const KINDS: Record<KindName, { label: string; description: string; colum
     description: "Adds new products and updates existing ones with the same code.",
     columns: [
       { key: "code", title: "Code", required: true, example: "LIN-001" },
-      { key: "name", title: "Name", required: true, example: "Linalool", note: "The main name, used on quotes and invoices" },
+      { key: "name", title: "Name", example: "Linalool", note: "The internal name, shown inside the system. Needed for a new product; empty keeps the saved name." },
+      { key: "publicName", title: "Public name", example: "Linalool", note: "In English. What customers see on quotes, invoices, delivery notes and the e-invoice. Empty means the internal name is used." },
       { key: "otherNames", title: "Other names", example: "Linalol; Linalyl alcohol", note: "Separate them with semicolons or put each on its own line" },
       { key: "casNumber", title: "CAS number", example: "78-70-6", note: "Several? Separate them with commas or slashes. The first is the main one." },
       { key: "hsCode", title: "HS code", example: "2905.22.00", note: "Several? Separate them with commas or slashes. The first is the main one." },
@@ -146,7 +147,8 @@ function number(v: Cell, label: string, { allowZero = false } = {}): string {
   return d.toString();
 }
 
-export type ProductRow = { code: string; name: string; otherNames: string | null; casNumber: string | null; hsCode: string | null; unit: string; hazardClass: string | null; notes: string | null; etaItemCode: string | null };
+// No name means the product must already exist, and keeps its name: a sheet of codes and public names only sets public names.
+export type ProductRow = { code: string; name?: string; publicName: string | null; otherNames: string | null; casNumber: string | null; hsCode: string | null; unit: string; hazardClass: string | null; notes: string | null; etaItemCode: string | null };
 // Left out when the cell is empty, so importing a file without them never wipes what is already saved.
 type Terms = { paymentTermsDays?: number; openingBalance?: string; openingBalanceDate?: Date };
 export type SupplierRow = { name: string; country: string | null; currency: string; email: string | null; phone: string | null; notes: string | null; openingFxRate?: string } & Terms;
@@ -196,8 +198,8 @@ const PARSERS = {
     const unit = text(r.unit) ?? "kg";
     const known = UNITS.find((u) => u.toLowerCase() === unit.toLowerCase());
     if (!known) throw new Error(`Unit "${unit}" should be one of ${UNITS.join(", ")}`);
-    const name = text(r.name)!;
-    return { code: text(r.code)!.toUpperCase(), name, otherNames: joinNames(text(r.otherNames), name), casNumber: cas, hsCode: hs, unit: known, hazardClass: text(r.hazardClass), notes: text(r.notes), etaItemCode: text(r.etaItemCode) };
+    const name = text(r.name) ?? undefined;
+    return { code: text(r.code)!.toUpperCase(), ...(name ? { name } : {}), publicName: cleanPublicName(text(r.publicName)), otherNames: joinNames(text(r.otherNames), name), casNumber: cas, hsCode: hs, unit: known, hazardClass: text(r.hazardClass), notes: text(r.notes), etaItemCode: text(r.etaItemCode) };
   },
   suppliers: (r: Record<string, Cell>): SupplierRow => {
     const currency = (text(r.currency) ?? "USD").toUpperCase();

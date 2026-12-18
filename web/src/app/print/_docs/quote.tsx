@@ -2,6 +2,7 @@ import Decimal from "decimal.js";
 import { invoiceTotals } from "@/lib/costing";
 import { formatDate } from "@/lib/dates";
 import { db } from "@/lib/db";
+import { publicName } from "@/lib/names";
 import { customerAddress, money, qty } from "@/lib/format";
 import type { PrintDoc } from "./registry";
 import { Sheet } from "./sheet";
@@ -68,7 +69,7 @@ function QuoteSheet({ q }: { q: Quote }) {
           {q.lines.map((l) => (
             <tr key={l.id} className="border-b border-slate-100 [&>td]:py-2.5">
               <td>
-                <div className="font-medium">{l.item.name}</div>
+                <div className="font-medium">{publicName(l.item)}</div>
                 {l.item.casNumber && <div className="text-xs text-slate-500">CAS {l.item.casNumber}</div>}
               </td>
               <td className="num">{qty(l.qty)} {l.item.unit}</td>

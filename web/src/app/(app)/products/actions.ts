@@ -7,7 +7,7 @@ import { decimal, fail, required, text } from "@/lib/actions";
 import { requireUser } from "@/lib/auth";
 import { firstInvalid, isValidCas, isValidHsCode, normalizeCasList, normalizeHsList } from "@/lib/chemistry";
 import { db } from "@/lib/db";
-import { joinNames } from "@/lib/names";
+import { cleanPublicName, joinNames } from "@/lib/names";
 import { UserError } from "@/lib/services/errors";
 import { productHistory } from "@/lib/services/product";
 import { toMoveRows } from "@/components/movements-table";
@@ -26,6 +26,7 @@ function itemData(fd: FormData) {
   return {
     code: required(fd, "code", "Code").toUpperCase(),
     name,
+    publicName: cleanPublicName(text(fd, "publicName")),
     otherNames: joinNames(text(fd, "otherNames"), name),
     casNumber,
     hsCode,

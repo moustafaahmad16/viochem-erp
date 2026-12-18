@@ -26,6 +26,8 @@ export type ProductMovementRow = {
   itemId: number;
   code: string;
   name: string;
+  /** The English name customers see. Null means the internal name is used. */
+  publicName: string | null;
   otherNames: string | null;
   cas: string | null;
   /** The code registered with the tax authority (EGS or GS1), for e-invoices. */
@@ -101,6 +103,7 @@ export async function productMovement(asOf: Date = today()): Promise<ProductMove
       itemId: i.id,
       code: i.code,
       name: i.name,
+      publicName: i.publicName,
       otherNames: i.otherNames,
       cas: i.casNumber,
       egsCode: i.etaItemCode,

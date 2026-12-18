@@ -7,7 +7,7 @@ import { PricePanel } from "@/components/price-panel";
 import { productOption } from "@/lib/pick";
 import type { PriceHint } from "@/lib/services/price-history";
 
-type Option = { id: number; code: string; name: string; otherNames?: string | null; cas?: string | null; unit: string; stock: string; avgCost?: string | null; hint?: PriceHint };
+type Option = { id: number; code: string; name: string; publicName?: string | null; otherNames?: string | null; cas?: string | null; unit: string; stock: string; avgCost?: string | null; hint?: PriceHint };
 type LotOption = { id: number; itemId: number; label: string; cost?: string };
 
 /**

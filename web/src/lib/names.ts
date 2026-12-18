@@ -1,3 +1,5 @@
+import { UserError } from "@/lib/services/errors";
+
 /**
  * A product's other names, kept one per line. Typed or imported, they can also be separated by
  * semicolons. Not by "/" or commas: chemical names use both, like "2,4-Dimethyl".
@@ -30,4 +32,22 @@ export function nextCode(codes: string[]): string {
   const pattern = new RegExp(`^${CODE_PREFIX}(\\d+)$`, "i");
   const top = codes.reduce((max, c) => Math.max(max, Number(pattern.exec(c.trim())?.[1] ?? 0)), 0);
   return `${CODE_PREFIX}${String(top + 1).padStart(3, "0")}`;
+}
+
+/**
+ * The name customers see: on quotes, invoices, delivery notes, credit notes and the e-invoice.
+ * A product without a public name shows its internal name, so nothing is ever printed blank.
+ */
+export function publicName(item: { name: string; publicName?: string | null }): string {
+  return item.publicName?.replace(/\s+/g, " ").trim() || item.name;
+}
+
+const ARABIC = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/;
+
+/** A public name as saved: spaces tidied, null when empty. Public names are English only. */
+export function cleanPublicName(text: string | null | undefined): string | null {
+  const name = (text ?? "").replace(/\s+/g, " ").trim();
+  if (!name) return null;
+  if (ARABIC.test(name)) throw new UserError("The public name is English only. Take out the Arabic letters.");
+  return name;
 }

@@ -7,6 +7,6 @@ export async function requestItems(): Promise<RequestItem[]> {
   const [items, free] = await Promise.all([db.item.findMany({ where: { active: true }, orderBy: { name: "asc" } }), availability()]);
   return items.map((i) => {
     const f = (free.get(i.id) ?? NOTHING).free;
-    return { id: i.id, code: i.code, name: i.name, otherNames: i.otherNames, cas: i.casNumber, unit: i.unit, free: (f.gt(0) ? f : 0).toString() };
+    return { id: i.id, code: i.code, name: i.name, publicName: i.publicName, otherNames: i.otherNames, cas: i.casNumber, unit: i.unit, free: (f.gt(0) ? f : 0).toString() };
   });
 }

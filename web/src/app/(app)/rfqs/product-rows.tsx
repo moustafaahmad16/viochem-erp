@@ -6,7 +6,7 @@ import { productOption } from "@/lib/pick";
 import { useT } from "@/i18n/client";
 import { RemoveIconButton } from "@/components/line-buttons";
 
-export type PickItem = { id: number; code: string; name: string; otherNames?: string | null; cas: string | null; unit: string };
+export type PickItem = { id: number; code: string; name: string; publicName?: string | null; otherNames?: string | null; cas: string | null; unit: string };
 type Row = { key: number; itemId: string; qty: string };
 
 /** The products to ask about: pick each one, see its CAS number, type the quantity. */
