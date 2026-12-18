@@ -4,7 +4,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { FormState } from "@/components/forms";
 import { date, decimal, fail, int, optionalDate, text } from "@/lib/actions";
-import { requireUser } from "@/lib/auth";
+import { requireAccess } from "@/lib/auth";
+import { accessFor, can } from "@/lib/permissions";
 import { UserError } from "@/lib/services/errors";
 import * as svc from "@/lib/services/quotes";
 import type { InvoiceKind } from "@prisma/client";
@@ -12,7 +13,7 @@ import type { InvoiceKind } from "@prisma/client";
 const kindOf = (fd: FormData): InvoiceKind => (fd.get("kind") === "NON_TAXED" ? "NON_TAXED" : "TAXED");
 
 export async function createQuote(_: FormState, fd: FormData): Promise<FormState> {
-  await requireUser();
+  await requireAccess("edit:quotes");
   let id: number;
   try {
     id = (await svc.createQuote(int(fd, "customerId", "Customer"), date(fd, "date", "Quotation date"), optionalDate(fd, "validUntil"), kindOf(fd))).id;
@@ -23,7 +24,7 @@ export async function createQuote(_: FormState, fd: FormData): Promise<FormState
 }
 
 export async function updateQuote(id: number, _: FormState, fd: FormData): Promise<FormState> {
-  await requireUser();
+  await requireAccess("edit:quotes");
   try {
     await svc.updateQuote(id, {
       customerId: int(fd, "customerId", "Customer"),
@@ -41,7 +42,7 @@ export async function updateQuote(id: number, _: FormState, fd: FormData): Promi
 }
 
 export async function addLine(id: number, _: FormState, fd: FormData): Promise<FormState> {
-  await requireUser();
+  await requireAccess("edit:quotes");
   try {
     await svc.addQuoteLine(id, {
       itemId: int(fd, "itemId", "Product"),
@@ -56,7 +57,7 @@ export async function addLine(id: number, _: FormState, fd: FormData): Promise<F
 }
 
 export async function updateLine(id: number, lineId: number, _: FormState, fd: FormData): Promise<FormState> {
-  await requireUser();
+  await requireAccess("edit:quotes");
   try {
     await svc.updateQuoteLine(id, lineId, { qty: decimal(fd, "qty", "Quantity"), unitPrice: decimal(fd, "unitPrice", "Price", { allowZero: true }) });
   } catch (e) {
@@ -68,8 +69,8 @@ export async function updateLine(id: number, lineId: number, _: FormState, fd: F
 
 /** Reserve the products. Only an admin can confirm when there isn't enough free stock. */
 export async function confirmQuote(id: number, _: FormState, fd: FormData): Promise<FormState> {
-  const user = await requireUser();
-  const admin = user.role === "ADMIN";
+  const user = await requireAccess("edit:quotes");
+  const admin = can(accessFor(user), "post-anyway");
   try {
     await svc.confirmQuote(id, { allowShort: admin && fd.get("short") === "on" });
   } catch (e) {
@@ -82,7 +83,7 @@ export async function confirmQuote(id: number, _: FormState, fd: FormData): Prom
 }
 
 export async function editQuote(id: number): Promise<FormState> {
-  await requireUser();
+  await requireAccess("edit:quotes");
   try {
     await svc.editQuote(id);
   } catch (e) {
@@ -94,13 +95,13 @@ export async function editQuote(id: number): Promise<FormState> {
 }
 
 export async function removeLine(id: number, lineId: number) {
-  await requireUser();
+  await requireAccess("edit:quotes");
   await svc.removeQuoteLine(id, lineId);
   revalidatePath(`/quotes/${id}`);
 }
 
 export async function declineQuote(id: number): Promise<FormState> {
-  await requireUser();
+  await requireAccess("edit:quotes");
   try {
     await svc.declineQuote(id);
   } catch (e) {
@@ -111,7 +112,7 @@ export async function declineQuote(id: number): Promise<FormState> {
 }
 
 export async function reopenQuote(id: number): Promise<FormState> {
-  await requireUser();
+  await requireAccess("edit:quotes");
   try {
     await svc.reopenQuote(id);
   } catch (e) {
@@ -122,7 +123,7 @@ export async function reopenQuote(id: number): Promise<FormState> {
 }
 
 export async function deleteQuote(id: number): Promise<FormState> {
-  await requireUser();
+  await requireAccess("edit:quotes");
   try {
     await svc.deleteQuote(id);
   } catch (e) {
@@ -132,7 +133,8 @@ export async function deleteQuote(id: number): Promise<FormState> {
 }
 
 export async function toInvoice(id: number, _: FormState, fd: FormData): Promise<FormState> {
-  await requireUser();
+  await requireAccess("edit:quotes");
+  await requireAccess("edit:invoices");
   let invoiceId: number;
   try {
     invoiceId = (await svc.quoteToInvoice(id, kindOf(fd))).id;

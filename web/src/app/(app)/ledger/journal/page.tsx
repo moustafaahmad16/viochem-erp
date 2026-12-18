@@ -8,6 +8,7 @@ import { today } from "@/lib/dates";
 import { money } from "@/lib/format";
 import { generalLedger } from "@/lib/services/gl";
 import { AccountLink, DateFilter, dateParam, memoText } from "../parts";
+import { userCan } from "@/lib/permissions";
 
 export async function generateMetadata() {
   return { title: (await getT())("Journal") };
@@ -30,7 +31,7 @@ export default async function JournalPage({ searchParams }: PageProps<"/ledger/j
         title={t("Journal")}
         subtitle={t("Every entry in the books. Documents post their own entries; manual entries cover the rest.")}
         back={{ href: "/ledger", label: t("Chart of accounts") }}
-        actions={user?.role === "ADMIN" ? <ButtonLink href="/ledger/journal/new">{t("New journal entry")}</ButtonLink> : undefined}
+        actions={userCan(user, "edit:journal") ? <ButtonLink href="/ledger/journal/new">{t("New journal entry")}</ButtonLink> : undefined}
       />
       <Card className="mb-4">
         <div className="flex flex-wrap items-end justify-between gap-3">

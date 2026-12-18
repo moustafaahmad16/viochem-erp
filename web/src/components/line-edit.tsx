@@ -4,6 +4,7 @@ import { startTransition, useActionState } from "react";
 import type { FormState } from "./forms";
 import { useT } from "@/i18n/client";
 import { SaveIconButton } from "./line-buttons";
+import { useViewOnly } from "./access";
 
 /**
  * Change a line's quantity and price in place. The inputs sit in the table's own cells and point at
@@ -12,6 +13,7 @@ import { SaveIconButton } from "./line-buttons";
 export function LineSave({ id, action }: { id: string; action: (s: FormState, fd: FormData) => Promise<FormState> }) {
   const [state, run, pending] = useActionState(action, undefined);
   const t = useT();
+  if (useViewOnly()) return null;
   return (
     <form
       id={id}

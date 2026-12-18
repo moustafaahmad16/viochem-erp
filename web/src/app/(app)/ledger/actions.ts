@@ -8,13 +8,13 @@ import { formatDate, today } from "@/lib/dates";
 import { addAsset, deleteAsset, disposeAsset } from "@/lib/services/assets";
 import { setClosedThrough } from "@/lib/services/lock";
 import { addAccount } from "@/lib/services/chart";
-import { requireAdmin } from "@/lib/auth";
+import { requireAccess } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { UserError } from "@/lib/services/errors";
 import { createJournal, deleteJournal } from "@/lib/services/journal";
 
 export async function addLedgerAccount(_: FormState, fd: FormData): Promise<FormState> {
-  await requireAdmin();
+  await requireAccess("edit:ledger");
   try {
     const parentId = text(fd, "parentId");
     await addAccount({ code: text(fd, "code"), name: required(fd, "name", "Name"), section: text(fd, "section"), parentId: parentId ? Number(parentId) : null });
@@ -26,7 +26,7 @@ export async function addLedgerAccount(_: FormState, fd: FormData): Promise<Form
 }
 
 export async function renameLedgerAccount(id: number, _: FormState, fd: FormData): Promise<FormState> {
-  await requireAdmin();
+  await requireAccess("edit:ledger");
   try {
     await db.ledgerAccount.update({ where: { id }, data: { name: required(fd, "name", "Name"), active: fd.get("active") === "on" } });
   } catch (e) {
@@ -37,7 +37,7 @@ export async function renameLedgerAccount(id: number, _: FormState, fd: FormData
 }
 
 export async function addJournal(_: FormState, fd: FormData): Promise<FormState> {
-  const user = await requireAdmin();
+  const user = await requireAccess("edit:journal");
   let id: number;
   try {
     const accounts = fd.getAll("account").map(String);
@@ -55,14 +55,14 @@ export async function addJournal(_: FormState, fd: FormData): Promise<FormState>
 }
 
 export async function removeJournal(id: number) {
-  await requireAdmin();
+  await requireAccess("edit:journal");
   await deleteJournal(id);
   revalidatePath("/ledger", "layout");
   redirect("/ledger/journal");
 }
 
 export async function closeBooks(_: FormState, fd: FormData): Promise<FormState> {
-  await requireAdmin();
+  await requireAccess("edit:ledger");
   try {
     const through = optionalDate(fd, "closedThrough");
     if (through && through >= today()) throw new UserError("Close the books only up to a day that has passed.");
@@ -87,7 +87,7 @@ const assetInput = (fd: FormData) => ({
 });
 
 export async function createAsset(_: FormState, fd: FormData): Promise<FormState> {
-  await requireAdmin();
+  await requireAccess("edit:assets");
   let id: number;
   try {
     ({ id } = await addAsset(assetInput(fd)));
@@ -99,7 +99,7 @@ export async function createAsset(_: FormState, fd: FormData): Promise<FormState
 }
 
 export async function sellAsset(id: number, _: FormState, fd: FormData): Promise<FormState> {
-  await requireAdmin();
+  await requireAccess("edit:assets");
   try {
     await disposeAsset(id, {
       date: date(fd, "date", "Date"),
@@ -114,7 +114,7 @@ export async function sellAsset(id: number, _: FormState, fd: FormData): Promise
 }
 
 export async function removeAsset(id: number): Promise<FormState> {
-  await requireAdmin();
+  await requireAccess("edit:assets");
   try {
     await deleteAsset(id);
   } catch (e) {

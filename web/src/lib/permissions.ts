@@ -1,0 +1,167 @@
+// What each person may open and change. Shared by the server (pages, actions, the proxy) and the browser (menus).
+//
+// An admin may do everything, including Settings and Users. Anyone else gets their role's permissions:
+// a custom role made on Users → Roles, or, with none, the standard Staff set (STAFF_PERMISSIONS), which is
+// what staff could always do.
+//
+// Permissions are plain strings: "view:<area>" opens an area's pages, "edit:<area>" also changes things there
+// (and implies view), and a few special ones (SPECIALS) for steps that were admin-only before.
+
+export type AreaDef = {
+  key: string;
+  label: string;
+  section: string;
+  /** Paths whose pages belong to this area. The longest match across all areas wins. */
+  paths: string[];
+  /** False when the area only shows things and has nothing to change. */
+  edit?: boolean;
+  /** False when standard staff may look but not change (accounting). */
+  staffEdit?: boolean;
+};
+
+export const AREAS: AreaDef[] = [
+  { key: "requests", label: "Customer requests", section: "Sales", paths: ["/requests"] },
+  { key: "quotes", label: "Quotations", section: "Sales", paths: ["/quotes", "/print/quotes", "/print/bulk/quotes"] },
+  { key: "delivery-notes", label: "Delivery notes", section: "Sales", paths: ["/delivery-notes", "/print/delivery-notes", "/print/bulk/delivery-notes"] },
+  { key: "invoices", label: "Invoices", section: "Sales", paths: ["/invoices", "/print/invoices", "/print/bulk/invoices", "/eta-pdf/invoice"] },
+  { key: "credit-notes", label: "Credit notes", section: "Sales", paths: ["/credit-notes", "/print/credit-notes", "/print/bulk/credit-notes", "/eta-pdf/credit"] },
+  { key: "customers", label: "Customers", section: "Sales", paths: ["/customers", "/print/statements"] },
+
+  { key: "supply-gap", label: "Supply gap", section: "Imports", paths: ["/supply-gap"], edit: false },
+  { key: "rfqs", label: "Requests for quotation", section: "Imports", paths: ["/rfqs"] },
+  { key: "purchase-orders", label: "Purchase orders", section: "Imports", paths: ["/purchase-orders", "/print/purchase-orders", "/print/bulk/purchase-orders"] },
+  { key: "shipments", label: "Shipments", section: "Imports", paths: ["/shipments"] },
+  { key: "suppliers", label: "Suppliers", section: "Imports", paths: ["/suppliers"] },
+
+  { key: "receivables", label: "Owed to you", section: "Money", paths: ["/receivables"] },
+  { key: "payables", label: "You owe", section: "Money", paths: ["/payables"] },
+  { key: "accounts", label: "Bank & cash", section: "Money", paths: ["/accounts"] },
+  { key: "cheques", label: "Cheques", section: "Money", paths: ["/cheques"] },
+  { key: "expenses", label: "Expenses", section: "Money", paths: ["/expenses"] },
+
+  { key: "stock", label: "Stock on hand", section: "Stock", paths: ["/stock"] },
+  { key: "batches", label: "Batches", section: "Stock", paths: ["/stock/batches", "/stock/lots"] },
+  { key: "products", label: "Products", section: "Stock", paths: ["/products"] },
+  { key: "import", label: "Import from Excel", section: "Stock", paths: ["/import"] },
+
+  { key: "profit", label: "Profit and loss", section: "Accounting", paths: ["/reports/profit"], edit: false },
+  { key: "balance-sheet", label: "Balance sheet", section: "Accounting", paths: ["/ledger/balance-sheet"], edit: false },
+  { key: "trial-balance", label: "Trial balance", section: "Accounting", paths: ["/ledger/trial-balance"], edit: false },
+  { key: "journal", label: "Journal", section: "Accounting", paths: ["/ledger/journal"], staffEdit: false },
+  { key: "assets", label: "Fixed assets", section: "Accounting", paths: ["/ledger/assets"], staffEdit: false },
+  { key: "partners", label: "Partners & investors", section: "Accounting", paths: ["/ledger/partners"], staffEdit: false },
+  { key: "ledger", label: "Chart of accounts", section: "Accounting", paths: ["/ledger"], staffEdit: false },
+
+  { key: "margin", label: "Margins", section: "Reports", paths: ["/reports/margin"], edit: false },
+  { key: "stock-movement", label: "Stock movement", section: "Reports", paths: ["/reports/stock-movement"], edit: false },
+  { key: "expiry", label: "Expiring batches", section: "Reports", paths: ["/reports/expiry"], edit: false },
+  { key: "low-stock", label: "Low stock", section: "Reports", paths: ["/reports/low-stock"], edit: false },
+  { key: "vat", label: "Monthly VAT", section: "Reports", paths: ["/reports/vat"], edit: false },
+  { key: "wht", label: "Withholding tax", section: "Reports", paths: ["/reports/wht"], edit: false },
+];
+
+/** Steps that only an admin could take before; a role can now be given them. */
+export const SPECIALS: { key: string; label: string; hint: string }[] = [
+  { key: "post-anyway", label: "Post past the limits", hint: "Post an invoice, quotation or delivery note although stock is short or the customer is over their credit limit." },
+  { key: "manage-money", label: "Undo money entries", hint: "Delete payments and expenses, reopen cheques, and add or change bank and cash accounts." },
+];
+
+/** Excel downloads and printed reports, by report name: the area whose page they come from. */
+const REPORT_AREA: Record<string, string> = {
+  // The dashboard download is mostly profit, cash and balances.
+  dashboard: "profit",
+  products: "products",
+  "product-moves": "products",
+  "low-stock": "low-stock",
+  customers: "customers",
+  suppliers: "suppliers",
+  receivables: "receivables",
+  payables: "payables",
+  accounts: "accounts",
+  margin: "margin",
+  profit: "profit",
+  expiry: "expiry",
+  vat: "vat",
+};
+
+/** Pages only an admin opens, whatever their role. */
+const ADMIN_PATHS = ["/users", "/settings", "/admin"];
+
+export const SECTIONS = [...new Set(AREAS.map((a) => a.section))];
+export const areaByKey = (key: string) => AREAS.find((a) => a.key === key);
+export const editable = (a: AreaDef) => a.edit !== false;
+
+export const view = (area: string) => `view:${area}`;
+export const edit = (area: string) => `edit:${area}`;
+
+/** Every permission a role can hold, in order. */
+export const ALL_PERMISSIONS = [...AREAS.flatMap((a) => (editable(a) ? [view(a.key), edit(a.key)] : [view(a.key)])), ...SPECIALS.map((s) => s.key)];
+
+/** Standard staff: open everything, change everything but the accounting books, nothing special. */
+export const STAFF_PERMISSIONS = AREAS.flatMap((a) => (editable(a) && a.staffEdit !== false ? [view(a.key), edit(a.key)] : [view(a.key)]));
+
+/** What one person may do: everything (admin), or a list of permissions. Plain data, so it can go to the browser. */
+export type Access = { admin: boolean; perms: string[] };
+
+export const ADMIN_ACCESS: Access = { admin: true, perms: [] };
+
+/** A role's stored permissions, cleaned: unknown ones dropped, and view added wherever edit is. */
+export function parsePermissions(stored: string | null | undefined): string[] {
+  const set = new Set((stored ?? "").split(/[\s,]+/).filter(Boolean));
+  for (const p of [...set]) if (p.startsWith("edit:")) set.add(`view:${p.slice(5)}`);
+  return ALL_PERMISSIONS.filter((p) => set.has(p));
+}
+
+export function accessFor(user: { role: string; accessRole?: { permissions: string } | null }): Access {
+  if (user.role === "ADMIN") return ADMIN_ACCESS;
+  return { admin: false, perms: user.accessRole ? parsePermissions(user.accessRole.permissions) : STAFF_PERMISSIONS };
+}
+
+/** True when this signed-in user (or nobody) holds the permission. */
+export const userCan = (user: Parameters<typeof accessFor>[0] | null | undefined, perm: string) => !!user && can(accessFor(user), perm);
+
+/** True when this person holds the permission. Edit implies view. */
+export function can(access: Access, perm: string): boolean {
+  if (access.admin) return true;
+  if (access.perms.includes(perm)) return true;
+  return perm.startsWith("view:") && access.perms.includes(`edit:${perm.slice(5)}`);
+}
+
+export type PathRule = { admin: true } | { area: string; level: "view" | "edit" } | null;
+
+/** What opening this path takes: admin, view or edit of an area, or nothing beyond being signed in (null). */
+export function ruleForPath(pathname: string): PathRule {
+  const path = pathname.replace(/\/+$/, "") || "/";
+  const under = (p: string) => path === p || path.startsWith(`${p}/`);
+  if (ADMIN_PATHS.some(under)) return { admin: true };
+  const report = /^\/(?:export|print\/reports)\/([^/]+)/.exec(path)?.[1];
+  if (report) {
+    const area = REPORT_AREA[report];
+    return area ? { area, level: "view" } : null;
+  }
+  let best: { area: string; len: number } | null = null;
+  for (const a of AREAS) for (const p of a.paths) if (under(p) && (!best || p.length > best.len)) best = { area: a.key, len: p.length };
+  if (!best) return null;
+  // Pages that start a new document are no use without the right to save it.
+  const area = areaByKey(best.area)!;
+  const starts = /\/(new|opening|review)(\/|$)/.test(path.slice(best.len));
+  return { area: best.area, level: starts && editable(area) ? "edit" : "view" };
+}
+
+/** True when this person may open the path. */
+export function canOpen(access: Access, path: string): boolean {
+  if (access.admin) return true;
+  const rule = ruleForPath(path.split(/[?#]/)[0]);
+  if (!rule) return true;
+  if ("admin" in rule) return false;
+  return can(access, `${rule.level}:${rule.area}`);
+}
+
+/** True when this person may change things in the area that the path belongs to. */
+export function canEditPath(access: Access, path: string): boolean {
+  if (access.admin) return true;
+  const rule = ruleForPath(path.split(/[?#]/)[0]);
+  if (!rule) return true;
+  if ("admin" in rule) return false;
+  return can(access, edit(rule.area));
+}

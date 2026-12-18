@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import type { FormState } from "@/components/forms";
 import { date, decimal, fail, int, optionalDate, required, text } from "@/lib/actions";
-import { requireAdmin, requireUser } from "@/lib/auth";
+import { requireAccess } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { assertOpeningOpen } from "@/lib/services/lock";
 import { recordTransfer } from "@/lib/services/banking";
@@ -24,7 +24,7 @@ const data = (fd: FormData) => {
 };
 
 export async function createAccount(_: FormState, fd: FormData): Promise<FormState> {
-  await requireAdmin();
+  await requireAccess("manage-money");
   try {
     await db.moneyAccount.create({ data: data(fd) });
   } catch (e) {
@@ -35,7 +35,7 @@ export async function createAccount(_: FormState, fd: FormData): Promise<FormSta
 }
 
 export async function updateAccount(id: number, _: FormState, fd: FormData): Promise<FormState> {
-  await requireAdmin();
+  await requireAccess("manage-money");
   try {
     const used = await db.moneyAccount.findUniqueOrThrow({ where: { id } });
     const d = data(fd);
@@ -50,7 +50,7 @@ export async function updateAccount(id: number, _: FormState, fd: FormData): Pro
 }
 
 export async function transfer(fromAccountId: number, _: FormState, fd: FormData): Promise<FormState> {
-  await requireUser();
+  await requireAccess("edit:accounts");
   try {
     await recordTransfer({
       date: date(fd, "date", "Date"),

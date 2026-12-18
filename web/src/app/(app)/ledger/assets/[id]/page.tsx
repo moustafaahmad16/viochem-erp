@@ -10,6 +10,7 @@ import { money } from "@/lib/format";
 import { bookValue, depreciationSchedule } from "@/lib/services/assets";
 import { accountOptions, AccountSelect } from "../../../payments/parts";
 import { removeAsset, sellAsset } from "../../actions";
+import { userCan } from "@/lib/permissions";
 
 export async function generateMetadata({ params }: PageProps<"/ledger/assets/[id]">) {
   const a = await db.fixedAsset.findUnique({ where: { id: Number((await params).id) } });
@@ -26,7 +27,7 @@ export default async function AssetPage({ params }: PageProps<"/ledger/assets/[i
   // The whole plan, months still to come included.
   const plan = depreciationSchedule(a, new Date(Date.UTC(9999, 0, 1)));
   const after = plan.map((_, i) => plan.slice(0, i + 1).reduce((v, r) => v.minus(r.amount), new Decimal(a.cost.toString())));
-  const admin = user?.role === "ADMIN";
+  const admin = userCan(user, "edit:assets");
 
   return (
     <>

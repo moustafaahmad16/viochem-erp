@@ -16,12 +16,17 @@ import { ExportButtons } from "@/components/export-buttons";
 import { batchName } from "@/lib/services/batches";
 import { isCloud, isDesktop } from "@/lib/desktop/config";
 import { offsiteStatus, offsiteTarget } from "@/lib/desktop/offsite";
+import { currentAccess } from "@/lib/auth";
+import { can, canEditPath, view } from "@/lib/permissions";
 
 const BEST_LABEL = { amount: "Amount", margin: "Margin", qty: "Quantity" } as const;
 
 export default async function Dashboard({ searchParams }: PageProps<"/">) {
   const t = await getT();
   const best = bestSellerSort((await searchParams).best);
+  // Each part of the dashboard shows only to a role that opens the page it comes from.
+  const access = await currentAccess();
+  const sees = (area: string) => can(access, view(area));
   const [s, customers, suppliers, due, low, budget] = await Promise.all([dashboardStats(), customerAccounts(), supplierAccounts(), chequesDue(7), lowStock(), dailyBudget()]);
   const sum = (cs: { amount: { toString(): string } }[]) => cs.reduce((total, c) => total.plus(c.amount.toString()), new Decimal(0));
   const dueCheques = [...due.received.map((c) => ({ ...c, party: c.customer?.name ?? "" })), ...due.issued.map((c) => ({ ...c, party: c.supplier?.name ?? "" }))].sort(
@@ -33,7 +38,7 @@ export default async function Dashboard({ searchParams }: PageProps<"/">) {
   const now = today();
   const month = t(now.toLocaleString("en-US", { month: "long", timeZone: "UTC" }));
   // Online, the off-site copy is the backup bucket; with none set up there is nothing to watch here (Sharing and backups says so).
-  const offsite = isDesktop() && (!isCloud() || offsiteTarget()) ? offsiteStatus() : null;
+  const offsite = access.admin && isDesktop() && (!isCloud() || offsiteTarget()) ? offsiteStatus() : null;
 
   return (
     <>
@@ -42,17 +47,17 @@ export default async function Dashboard({ searchParams }: PageProps<"/">) {
         subtitle={t.date(now)}
         actions={
           <>
-            <ExportButtons report="dashboard" />
-            <ButtonLink href="/shipments/new" variant="secondary">{t("New shipment")}</ButtonLink>
-            <ButtonLink href="/invoices/new">{t("New invoice")}</ButtonLink>
+            {sees("profit") && <ExportButtons report="dashboard" />}
+            {canEditPath(access, "/shipments/new") && <ButtonLink href="/shipments/new" variant="secondary">{t("New shipment")}</ButtonLink>}
+            {canEditPath(access, "/invoices/new") && <ButtonLink href="/invoices/new">{t("New invoice")}</ButtonLink>}
           </>
         }
       />
 
       {offsite && <OffsiteLine status={offsite} cloud={isCloud()} t={t} />}
 
-      <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {budget.periods.map((p) => (
+      {(sees("profit") || sees("accounts")) && <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {sees("profit") && budget.periods.map((p) => (
           <Stat
             key={p.key}
             label={t("Net profit {period}", { period: t(p.label).toLowerCase() })}
@@ -61,14 +66,16 @@ export default async function Dashboard({ searchParams }: PageProps<"/">) {
             hint={t("Sales {sales} · gross profit {gross}", { sales: money(p.sales, 0), gross: money(p.grossProfit, 0) })}
           />
         ))}
-        <Stat
-          label={t("Cash and banks")}
-          value={t.egp(money(budget.cash.total, 0))}
-          hint={<RowLink href="/accounts">{t("{n} accounts", { n: budget.cash.rows.length })}</RowLink>}
-        />
-      </div>
+        {sees("accounts") && (
+          <Stat
+            label={t("Cash and banks")}
+            value={t.egp(money(budget.cash.total, 0))}
+            hint={<RowLink href="/accounts">{t("{n} accounts", { n: budget.cash.rows.length })}</RowLink>}
+          />
+        )}
+      </div>}
 
-      <Card title={t("Daily budget")} actions={<span className="text-xs text-slate-500">{t("Foreign currency at the latest shipment rate.")}</span>} padded={false} className="mb-6">
+      {sees("accounts") && <Card title={t("Daily budget")} actions={<span className="text-xs text-slate-500">{t("Foreign currency at the latest shipment rate.")}</span>} padded={false} className="mb-6">
         <div className="grid lg:grid-cols-5">
           <div className="border-slate-100 lg:col-span-3 lg:border-e">
             <Table
@@ -103,49 +110,57 @@ export default async function Dashboard({ searchParams }: PageProps<"/">) {
             </div>
           </dl>
         </div>
-      </Card>
+      </Card>}
 
-      <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label={t("Sales in {month}", { month })} value={t.egp(money(s.salesThisMonth, 0))} hint={t("Before VAT")} />
-        <Stat label={t("Gross margin in {month}", { month })} value={t.egp(money(s.marginThisMonth, 0))} hint={s.salesThisMonth.isZero() ? t("No sales yet") : t("{pct} of sales", { pct: pct(s.marginPctThisMonth) })} tone="good" />
-        <Stat label={t("Stock value")} value={t.egp(money(s.stockValue, 0))} hint={t("At landed cost")} />
-        <Stat label={t("Batches expiring in 90 days")} value={s.expiring.length} tone={s.expiring.length ? "warn" : "default"} hint={<RowLink href="/reports/expiry">{t("See them")}</RowLink>} />
-      </div>
+      {(sees("profit") || sees("stock") || sees("expiry")) && <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {sees("profit") && <Stat label={t("Sales in {month}", { month })} value={t.egp(money(s.salesThisMonth, 0))} hint={t("Before VAT")} />}
+        {sees("profit") && <Stat label={t("Gross margin in {month}", { month })} value={t.egp(money(s.marginThisMonth, 0))} hint={s.salesThisMonth.isZero() ? t("No sales yet") : t("{pct} of sales", { pct: pct(s.marginPctThisMonth) })} tone="good" />}
+        {sees("stock") && <Stat label={t("Stock value")} value={t.egp(money(s.stockValue, 0))} hint={t("At landed cost")} />}
+        {sees("expiry") && <Stat label={t("Batches expiring in 90 days")} value={s.expiring.length} tone={s.expiring.length ? "warn" : "default"} hint={<RowLink href="/reports/expiry">{t("See them")}</RowLink>} />}
+      </div>}
 
-      <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label={t("Customers owe you")} value={t.egp(money(owedToUs, 0))} hint={<RowLink href="/receivables">{t("By customer")}</RowLink>} />
-        <Stat label={t("Overdue from customers")} value={t.egp(money(overdueToUs, 0))} tone={overdueToUs.gt(0) ? "warn" : "default"} hint={t("{n} customers late", { n: customers.filter((a) => a.overdue.gt(0)).length })} />
-        <Stat label={t("You owe suppliers")} value={weOwe.length ? weOwe.map((w) => <div key={w.currency}>{w.currency} {money(w.balance, 0)}</div>) : t("Nothing")} hint={<RowLink href="/payables">{t("By supplier")}</RowLink>} />
-        <Stat
-          label={t("Overdue to suppliers")}
-          value={weOwe.some((w) => w.overdue.gt(0)) ? weOwe.filter((w) => w.overdue.gt(0)).map((w) => <div key={w.currency}>{w.currency} {money(w.overdue, 0)}</div>) : t("None")}
-          tone={weOwe.some((w) => w.overdue.gt(0)) ? "warn" : "default"}
-        />
-      </div>
+      {(sees("receivables") || sees("payables")) && <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {sees("receivables") && <Stat label={t("Customers owe you")} value={t.egp(money(owedToUs, 0))} hint={<RowLink href="/receivables">{t("By customer")}</RowLink>} />}
+        {sees("receivables") && <Stat label={t("Overdue from customers")} value={t.egp(money(overdueToUs, 0))} tone={overdueToUs.gt(0) ? "warn" : "default"} hint={t("{n} customers late", { n: customers.filter((a) => a.overdue.gt(0)).length })} />}
+        {sees("payables") && <Stat label={t("You owe suppliers")} value={weOwe.length ? weOwe.map((w) => <div key={w.currency}>{w.currency} {money(w.balance, 0)}</div>) : t("Nothing")} hint={<RowLink href="/payables">{t("By supplier")}</RowLink>} />}
+        {sees("payables") && (
+          <Stat
+            label={t("Overdue to suppliers")}
+            value={weOwe.some((w) => w.overdue.gt(0)) ? weOwe.filter((w) => w.overdue.gt(0)).map((w) => <div key={w.currency}>{w.currency} {money(w.overdue, 0)}</div>) : t("None")}
+            tone={weOwe.some((w) => w.overdue.gt(0)) ? "warn" : "default"}
+          />
+        )}
+      </div>}
 
-      <div className="mb-6 grid gap-4 sm:grid-cols-3">
-        <Stat
-          label={t("Cheques to collect in 7 days")}
-          value={t.egp(money(sum(due.received), 0))}
-          tone={due.received.length ? "warn" : "default"}
-          hint={<RowLink href="/cheques?tab=received">{t("{n} cheques", { n: due.received.length })}</RowLink>}
-        />
-        <Stat
-          label={t("Cheques to pay in 7 days")}
-          value={t.egp(money(sum(due.issued), 0))}
-          tone={due.issued.length ? "warn" : "default"}
-          hint={<RowLink href="/cheques?tab=issued">{t("{n} cheques", { n: due.issued.length })}</RowLink>}
-        />
-        <Stat
-          label={t("Products running low")}
-          value={low.length}
-          tone={low.some((r) => r.short.gt(0)) ? "warn" : "default"}
-          hint={<RowLink href="/reports/low-stock">{low.some((r) => r.short.gt(0)) ? t("{n} still to order", { n: low.filter((r) => r.short.gt(0)).length }) : t("See them")}</RowLink>}
-        />
-      </div>
+      {(sees("cheques") || sees("low-stock")) && <div className="mb-6 grid gap-4 sm:grid-cols-3">
+        {sees("cheques") && (
+          <Stat
+            label={t("Cheques to collect in 7 days")}
+            value={t.egp(money(sum(due.received), 0))}
+            tone={due.received.length ? "warn" : "default"}
+            hint={<RowLink href="/cheques?tab=received">{t("{n} cheques", { n: due.received.length })}</RowLink>}
+          />
+        )}
+        {sees("cheques") && (
+          <Stat
+            label={t("Cheques to pay in 7 days")}
+            value={t.egp(money(sum(due.issued), 0))}
+            tone={due.issued.length ? "warn" : "default"}
+            hint={<RowLink href="/cheques?tab=issued">{t("{n} cheques", { n: due.issued.length })}</RowLink>}
+          />
+        )}
+        {sees("low-stock") && (
+          <Stat
+            label={t("Products running low")}
+            value={low.length}
+            tone={low.some((r) => r.short.gt(0)) ? "warn" : "default"}
+            hint={<RowLink href="/reports/low-stock">{low.some((r) => r.short.gt(0)) ? t("{n} still to order", { n: low.filter((r) => r.short.gt(0)).length }) : t("See them")}</RowLink>}
+          />
+        )}
+      </div>}
 
       <div className="grid gap-6 lg:grid-cols-2">
-        {dueCheques.length > 0 && (
+        {sees("cheques") && dueCheques.length > 0 && (
           <Card title={t("Cheques due in 7 days")} actions={<RowLink href="/cheques">{t("All")}</RowLink>} padded={false} className="lg:col-span-2">
             <Table head={<tr><th>{t("Cheque")}</th><th>{t("From or to")}</th><th>{t("Due")}</th><th className="num">{t("Amount (EGP)")}</th></tr>}>
               {dueCheques.map((c) => (
@@ -159,81 +174,89 @@ export default async function Dashboard({ searchParams }: PageProps<"/">) {
             </Table>
           </Card>
         )}
-        <Card title={t("Shipments on the way")} actions={<RowLink href="/shipments">{t("All")}</RowLink>} padded={false}>
-          <Table head={<tr><th>{t("Shipment")}</th><th>{t("Supplier")}</th><th>{t("ETA")}</th><th>{t("Status")}</th></tr>} empty={t("Nothing on the way.")}>
-            {s.openShipments.map((sh) => {
-              const late = sh.eta && sh.eta < now;
-              return (
-                <tr key={sh.id}>
-                  <td><RowLink href={`/shipments/${sh.id}`}>{sh.ref}</RowLink></td>
-                  <td><NameLink href={`/suppliers/${sh.supplierId}`}>{sh.supplier.name}</NameLink></td>
-                  <td className={late ? "font-medium text-amber-700" : ""}>{t.date(sh.eta)}{late && ` · ${t("late")}`}</td>
-                  <td><StatusBadge status={sh.status} /></td>
-                </tr>
-              );
-            })}
-          </Table>
-        </Card>
+        {sees("shipments") && (
+          <Card title={t("Shipments on the way")} actions={<RowLink href="/shipments">{t("All")}</RowLink>} padded={false}>
+            <Table head={<tr><th>{t("Shipment")}</th><th>{t("Supplier")}</th><th>{t("ETA")}</th><th>{t("Status")}</th></tr>} empty={t("Nothing on the way.")}>
+              {s.openShipments.map((sh) => {
+                const late = sh.eta && sh.eta < now;
+                return (
+                  <tr key={sh.id}>
+                    <td><RowLink href={`/shipments/${sh.id}`}>{sh.ref}</RowLink></td>
+                    <td><NameLink href={`/suppliers/${sh.supplierId}`}>{sh.supplier.name}</NameLink></td>
+                    <td className={late ? "font-medium text-amber-700" : ""}>{t.date(sh.eta)}{late && ` · ${t("late")}`}</td>
+                    <td><StatusBadge status={sh.status} /></td>
+                  </tr>
+                );
+              })}
+            </Table>
+          </Card>
+        )}
 
-        <Card
-          title={t("Best sellers in {month}", { month })}
-          actions={
-            <div className="flex items-center gap-2">
-              <div className="flex rounded-lg border border-slate-200 bg-white p-0.5 text-xs" role="group" aria-label={t("Rank by")}>
-                {BEST_SELLER_SORTS.map((k) => (
-                  <Link key={k} href={k === "amount" ? "/" : `/?best=${k}`} scroll={false} aria-pressed={best === k} className={`rounded-md px-2 py-1 ${best === k ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"}`}>
-                    {t(BEST_LABEL[k])}
-                  </Link>
-                ))}
+        {sees("margin") && (
+          <Card
+            title={t("Best sellers in {month}", { month })}
+            actions={
+              <div className="flex items-center gap-2">
+                <div className="flex rounded-lg border border-slate-200 bg-white p-0.5 text-xs" role="group" aria-label={t("Rank by")}>
+                  {BEST_SELLER_SORTS.map((k) => (
+                    <Link key={k} href={k === "amount" ? "/" : `/?best=${k}`} scroll={false} aria-pressed={best === k} className={`rounded-md px-2 py-1 ${best === k ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"}`}>
+                      {t(BEST_LABEL[k])}
+                    </Link>
+                  ))}
+                </div>
+                <RowLink href="/reports/margin">{t("Margins")}</RowLink>
               </div>
-              <RowLink href="/reports/margin">{t("Margins")}</RowLink>
-            </div>
-          }
-          padded={false}
-        >
-          <Table
-            head={<tr><th>{t("Product")}</th><th className={`num ${best === "amount" ? "text-slate-900" : ""}`}>{t("Sales")}</th><th className={`num ${best === "margin" ? "text-slate-900" : ""}`}>{t("Margin")}</th><th className={`num ${best === "qty" ? "text-slate-900" : ""}`}>{t("Quantity")}</th></tr>}
-            empty={t("No sales this month yet.")}
+            }
+            padded={false}
           >
-            {bestSellers(s.monthItems, best).map((r) => (
-              <tr key={r.key}>
-                <td>{r.label}</td>
-                <td className={`num ${best === "amount" ? "font-medium" : ""}`}>{money(r.revenue, 0)}</td>
-                <td className={`num ${best === "margin" ? "font-medium" : ""}`}>
-                  {money(r.margin, 0)}
-                  <div className="text-xs text-slate-500">{pct(r.marginPct)}</div>
-                </td>
-                <td className={`num whitespace-nowrap ${best === "qty" ? "font-medium" : ""}`}>{qty(r.qty)} {r.unit ? t(r.unit) : ""}</td>
-              </tr>
-            ))}
-          </Table>
-        </Card>
+            <Table
+              head={<tr><th>{t("Product")}</th><th className={`num ${best === "amount" ? "text-slate-900" : ""}`}>{t("Sales")}</th><th className={`num ${best === "margin" ? "text-slate-900" : ""}`}>{t("Margin")}</th><th className={`num ${best === "qty" ? "text-slate-900" : ""}`}>{t("Quantity")}</th></tr>}
+              empty={t("No sales this month yet.")}
+            >
+              {bestSellers(s.monthItems, best).map((r) => (
+                <tr key={r.key}>
+                  <td>{r.label}</td>
+                  <td className={`num ${best === "amount" ? "font-medium" : ""}`}>{money(r.revenue, 0)}</td>
+                  <td className={`num ${best === "margin" ? "font-medium" : ""}`}>
+                    {money(r.margin, 0)}
+                    <div className="text-xs text-slate-500">{pct(r.marginPct)}</div>
+                  </td>
+                  <td className={`num whitespace-nowrap ${best === "qty" ? "font-medium" : ""}`}>{qty(r.qty)} {r.unit ? t(r.unit) : ""}</td>
+                </tr>
+              ))}
+            </Table>
+          </Card>
+        )}
 
-        <Card title={t("Latest invoices")} actions={<RowLink href="/invoices">{t("All")}</RowLink>} padded={false}>
-          <Table head={<tr><th>{t("Invoice")}</th><th>{t("Customer")}</th><th>{t("Date")}</th><th className="num">{t("Total")}</th></tr>} empty={t("No invoices yet.")}>
-            {s.recentInvoices.map((i) => (
-              <tr key={i.id}>
-                <td><RowLink href={`/invoices/${i.id}`}><InvoiceNumber number={i.number} /></RowLink></td>
-                <td><NameLink href={`/customers/${i.customerId}`}>{i.customer.name}</NameLink></td>
-                <td>{t.date(i.date)}</td>
-                <td className="num">{money(invoiceTotals(i.lines, i.vatRate.toString(), i.whtRate.toString()).due, 0)}</td>
-              </tr>
-            ))}
-          </Table>
-        </Card>
+        {sees("invoices") && (
+          <Card title={t("Latest invoices")} actions={<RowLink href="/invoices">{t("All")}</RowLink>} padded={false}>
+            <Table head={<tr><th>{t("Invoice")}</th><th>{t("Customer")}</th><th>{t("Date")}</th><th className="num">{t("Total")}</th></tr>} empty={t("No invoices yet.")}>
+              {s.recentInvoices.map((i) => (
+                <tr key={i.id}>
+                  <td><RowLink href={`/invoices/${i.id}`}><InvoiceNumber number={i.number} /></RowLink></td>
+                  <td><NameLink href={`/customers/${i.customerId}`}>{i.customer.name}</NameLink></td>
+                  <td>{t.date(i.date)}</td>
+                  <td className="num">{money(invoiceTotals(i.lines, i.vatRate.toString(), i.whtRate.toString()).due, 0)}</td>
+                </tr>
+              ))}
+            </Table>
+          </Card>
+        )}
 
-        <Card title={t("Expiring soon")} actions={<RowLink href="/reports/expiry">{t("All")}</RowLink>} padded={false}>
-          <Table head={<tr><th>{t("Batch")}</th><th>{t("Product")}</th><th>{t("Expiry")}</th><th className="num">{t("On hand")}</th></tr>} empty={t("No batches expire in the next 90 days.")}>
-            {s.expiring.slice(0, 6).map((l) => (
-              <tr key={l.id}>
-                <td><RowLink href={`/stock/batches/${l.id}`}>{batchName(l)}</RowLink></td>
-                <td><NameLink href={`/products/${l.itemId}`}>{l.item.name}</NameLink></td>
-                <td>{l.expiryDate! < now ? <Badge color="red">{t("Expired")}</Badge> : t.date(l.expiryDate)}</td>
-                <td className="num">{qty(l.qtyOnHand)} {l.item.unit}</td>
-              </tr>
-            ))}
-          </Table>
-        </Card>
+        {sees("expiry") && (
+          <Card title={t("Expiring soon")} actions={<RowLink href="/reports/expiry">{t("All")}</RowLink>} padded={false}>
+            <Table head={<tr><th>{t("Batch")}</th><th>{t("Product")}</th><th>{t("Expiry")}</th><th className="num">{t("On hand")}</th></tr>} empty={t("No batches expire in the next 90 days.")}>
+              {s.expiring.slice(0, 6).map((l) => (
+                <tr key={l.id}>
+                  <td><RowLink href={`/stock/batches/${l.id}`}>{batchName(l)}</RowLink></td>
+                  <td><NameLink href={`/products/${l.itemId}`}>{l.item.name}</NameLink></td>
+                  <td>{l.expiryDate! < now ? <Badge color="red">{t("Expired")}</Badge> : t.date(l.expiryDate)}</td>
+                  <td className="num">{qty(l.qtyOnHand)} {l.item.unit}</td>
+                </tr>
+              ))}
+            </Table>
+          </Card>
+        )}
       </div>
     </>
   );

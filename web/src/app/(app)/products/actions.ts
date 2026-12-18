@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { FormState } from "@/components/forms";
 import { decimal, fail, required, text } from "@/lib/actions";
-import { requireUser } from "@/lib/auth";
+import { requireAccess } from "@/lib/auth";
 import { firstInvalid, isValidCas, isValidHsCode, normalizeCasList, normalizeHsList } from "@/lib/chemistry";
 import { db } from "@/lib/db";
 import { cleanPublicName, joinNames } from "@/lib/names";
@@ -40,7 +40,7 @@ function itemData(fd: FormData) {
 }
 
 export async function createItem(_: FormState, fd: FormData): Promise<FormState> {
-  await requireUser();
+  await requireAccess("edit:products");
   let id: number;
   try {
     id = (await db.item.create({ data: itemData(fd) })).id;
@@ -52,7 +52,7 @@ export async function createItem(_: FormState, fd: FormData): Promise<FormState>
 }
 
 export async function updateItem(id: number, _: FormState, fd: FormData): Promise<FormState> {
-  await requireUser();
+  await requireAccess("edit:products");
   try {
     await db.item.update({ where: { id }, data: { ...itemData(fd), active: fd.get("active") === "on" } });
   } catch (e) {
@@ -64,7 +64,7 @@ export async function updateItem(id: number, _: FormState, fd: FormData): Promis
 
 /** A product's movements, for the pop-up on a quotation. */
 export async function productMoves(itemId: number) {
-  await requireUser();
+  await requireAccess("view:products");
   const item = await db.item.findUnique({ where: { id: itemId }, select: { id: true, name: true, code: true, unit: true } });
   if (!item) return null;
   return { item, rows: toMoveRows(await productHistory(itemId)) };

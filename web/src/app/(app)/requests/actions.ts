@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { FormState } from "@/components/forms";
 import { date, decimal, fail, int, text } from "@/lib/actions";
-import { requireUser } from "@/lib/auth";
+import { requireAccess } from "@/lib/auth";
 import { UserError } from "@/lib/services/errors";
 import * as svc from "@/lib/services/requests";
 import type { InvoiceKind } from "@prisma/client";
@@ -42,7 +42,7 @@ function productRows(fd: FormData): svc.RequestLineInput[] {
 }
 
 export async function createRequest(_: FormState, fd: FormData): Promise<FormState> {
-  await requireUser();
+  await requireAccess("edit:requests");
   let id: number;
   try {
     const lines = productRows(fd);
@@ -56,7 +56,7 @@ export async function createRequest(_: FormState, fd: FormData): Promise<FormSta
 }
 
 async function run(id: number, fn: () => Promise<unknown>, ok: string): Promise<FormState> {
-  await requireUser();
+  await requireAccess("edit:requests");
   try {
     await fn();
   } catch (e) {
@@ -79,7 +79,7 @@ export async function updateLine(id: number, lineId: number, _: FormState, fd: F
 }
 
 export async function removeLine(id: number, lineId: number) {
-  await requireUser();
+  await requireAccess("edit:requests");
   await svc.removeRequestLine(id, lineId);
   refresh(id);
 }
@@ -93,7 +93,7 @@ export async function reopenRequest(id: number): Promise<FormState> {
 }
 
 export async function deleteRequest(id: number): Promise<FormState> {
-  await requireUser();
+  await requireAccess("edit:requests");
   try {
     await svc.deleteRequest(id);
   } catch (e) {
@@ -104,7 +104,7 @@ export async function deleteRequest(id: number): Promise<FormState> {
 }
 
 export async function convertRequest(id: number, _: FormState, fd: FormData): Promise<FormState> {
-  await requireUser();
+  await requireAccess("edit:requests");
   const kind: InvoiceKind = fd.get("kind") === "NON_TAXED" ? "NON_TAXED" : "TAXED";
   let quoteId: number | null;
   try {
@@ -120,7 +120,7 @@ export async function convertRequest(id: number, _: FormState, fd: FormData): Pr
 
 /** Mark one product's missing quantity as dealt with, or bring it back. */
 export async function setHandled(lineIds: number[], handled: boolean) {
-  await requireUser();
+  await requireAccess("edit:requests");
   await svc.setGapHandled(lineIds, handled);
   revalidatePath("/supply-gap");
 }

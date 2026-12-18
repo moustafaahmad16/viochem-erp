@@ -12,6 +12,7 @@ import { transfer, updateAccount } from "../actions";
 import { DateFilter, memoText, optionalDate } from "../../ledger/parts";
 import { statementFor } from "@/lib/services/accounts";
 import { AccountFields } from "../fields";
+import { userCan } from "@/lib/permissions";
 
 export default async function AccountPage({ params, searchParams }: PageProps<"/accounts/[id]">) {
   const id = Number((await params).id);
@@ -98,7 +99,7 @@ export default async function AccountPage({ params, searchParams }: PageProps<"/
               </ActionForm>
             </Card>
           )}
-          {user?.role === "ADMIN" && (
+          {userCan(user, "manage-money") && (
             <Card title={t("Details")}>
               <ActionForm action={updateAccount.bind(null, a.id)}>
                 <AccountFields a={a} />

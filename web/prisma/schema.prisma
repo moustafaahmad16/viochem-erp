@@ -13,13 +13,27 @@ enum Role {
 }
 
 model User {
-  id           Int      @id @default(autoincrement())
-  email        String   @unique
+  id           Int         @id @default(autoincrement())
+  email        String      @unique
   name         String
   passwordHash String
-  role         Role     @default(STAFF)
-  active       Boolean  @default(true)
-  createdAt    DateTime @default(now())
+  role         Role        @default(STAFF)
+  // A custom role (Users → Roles) for staff. Empty means standard Staff. Ignored for an admin.
+  accessRoleId Int?
+  accessRole   AccessRole? @relation(fields: [accessRoleId], references: [id], onDelete: SetNull)
+  active       Boolean     @default(true)
+  createdAt    DateTime    @default(now())
+}
+
+// A custom role: a name and what its people may open and change (see src/lib/permissions.ts).
+model AccessRole {
+  id          Int      @id @default(autoincrement())
+  name        String   @unique
+  description String?
+  // Permissions, one per line, such as "view:invoices", "edit:invoices" or "post-anyway".
+  permissions String   @default("")
+  createdAt   DateTime @default(now())
+  users       User[]
 }
 
 // Running numbers for documents, one row per prefix and year (e.g. "INV-2026").
@@ -536,14 +550,14 @@ enum LedgerSection {
  * The chart of accounts. Bank and cash accounts are added from MoneyAccount, one each.
  */
 model LedgerAccount {
-  id        Int           @id @default(autoincrement())
-  code      String        @unique
+  id        Int             @id @default(autoincrement())
+  code      String          @unique
   name      String
   section   LedgerSection
   // Kept by the system from documents, so it can't take manual entries or be removed.
-  system    Boolean       @default(false)
-  active    Boolean       @default(true)
-  createdAt DateTime      @default(now())
+  system    Boolean         @default(false)
+  active    Boolean         @default(true)
+  createdAt DateTime        @default(now())
   // A sub-account sits under a parent in the same section, like 2420-01 Investor - Ahmed under
   // 2420 Investors. Reports show the parent with the total of everything under it.
   parentId  Int?

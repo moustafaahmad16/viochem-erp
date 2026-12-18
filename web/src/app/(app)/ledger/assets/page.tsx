@@ -6,6 +6,7 @@ import { today } from "@/lib/dates";
 import { db } from "@/lib/db";
 import { money } from "@/lib/format";
 import { bookValue } from "@/lib/services/assets";
+import { userCan } from "@/lib/permissions";
 
 export async function generateMetadata() {
   return { title: (await getT())("Fixed assets") };
@@ -23,7 +24,7 @@ export default async function AssetsPage() {
       <PageHeader
         title={t("Fixed assets")}
         subtitle={t("Equipment, vehicles and furniture. Their cost is spread over their life as monthly depreciation.")}
-        actions={user?.role === "ADMIN" ? <ButtonLink href="/ledger/assets/new">{t("Add an asset")}</ButtonLink> : undefined}
+        actions={userCan(user, "edit:assets") ? <ButtonLink href="/ledger/assets/new">{t("Add an asset")}</ButtonLink> : undefined}
       />
       <Card padded={false}>
         <Table

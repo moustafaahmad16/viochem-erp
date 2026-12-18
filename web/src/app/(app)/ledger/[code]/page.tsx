@@ -9,6 +9,7 @@ import { money } from "@/lib/format";
 import { accountStatement, generalLedger, SECTIONS } from "@/lib/services/gl";
 import { renameLedgerAccount } from "../actions";
 import { Amount, DateFilter, dateParam, memoText } from "../parts";
+import { userCan } from "@/lib/permissions";
 
 export default async function LedgerAccountPage({ params, searchParams }: PageProps<"/ledger/[code]">) {
   const code = decodeURIComponent((await params).code);
@@ -32,7 +33,7 @@ export default async function LedgerAccountPage({ params, searchParams }: PagePr
       />
       <Card className="mb-4"><DateFilter from={from} to={to} /></Card>
       <div className="grid gap-6 lg:grid-cols-3">
-        <Card padded={false} className={account.ledgerAccountId && user?.role === "ADMIN" ? "lg:col-span-2" : "lg:col-span-3"}>
+        <Card padded={false} className={account.ledgerAccountId && userCan(user, "edit:ledger") ? "lg:col-span-2" : "lg:col-span-3"}>
           <Table
             head={<tr><th>{t("Date")}</th><th>{t("Document")}</th><th>{t("Details")}</th><th className="num">{t("Debit")}</th><th className="num">{t("Credit")}</th><th className="num">{t("Balance")}</th></tr>}
             footer={
@@ -55,7 +56,7 @@ export default async function LedgerAccountPage({ params, searchParams }: PagePr
             ))}
           </Table>
         </Card>
-        {account.ledgerAccountId && user?.role === "ADMIN" && (
+        {account.ledgerAccountId && userCan(user, "edit:ledger") && (
           <Card title={t("Account")}>
             <ActionForm action={renameLedgerAccount.bind(null, account.ledgerAccountId)}>
               <Field label={t("Name")} name="name" defaultValue={account.name} required />

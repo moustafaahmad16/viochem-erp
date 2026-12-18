@@ -27,6 +27,7 @@ import { availability, NOTHING, shortages } from "@/lib/services/reservations";
 import { stockOnDateProblems } from "@/lib/services/inventory";
 import { LineInput, LineSave } from "@/components/line-edit";
 import { RemoveIconButton } from "@/components/line-buttons";
+import { userCan } from "@/lib/permissions";
 
 export default async function InvoicePage({ params }: PageProps<"/invoices/[id]">) {
   const t = await getT();
@@ -66,6 +67,7 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
   const credited = bill ? (await db.creditNote.findMany({ where: { invoiceId: inv.id, status: "POSTED" }, include: { lines: true } })).reduce((s, n) => s.plus(creditTotals(n).due), new Decimal(0)) : new Decimal(0);
   const [credit, user] = await Promise.all([isDraft ? creditCheck(inv.customerId, totals.due) : null, currentUser()]);
   const isAdmin = user?.role === "ADMIN";
+  const anyway = userCan(user, "post-anyway");
   const etaDone = ["SUBMITTED", "VALID"].includes(inv.etaStatus);
   const paidUp = !!bill && bill.outstanding.lte(0);
   // Draft, posted, sent to the tax authority (taxed only), paid.
@@ -191,7 +193,7 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
                     <div className="rounded-lg bg-red-50 p-3 text-sm text-red-800">
                       <p className="font-medium">{t("Some of this stock is reserved for other customers:")}</p>
                       {short.map((w) => <p key={w}>{t.message(w)}</p>)}
-                      {isAdmin ? (
+                      {anyway ? (
                         <label className="mt-2 flex items-center gap-2 font-medium"><input type="checkbox" name="overReserved" /> {t("Post anyway")}</label>
                       ) : (
                         <p className="mt-1">{t("Only an admin can post it.")}</p>
@@ -201,7 +203,7 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
                   {credit && credit.warnings.length > 0 && (
                     <div className={`rounded-lg p-3 text-sm ${credit.overLimit ? "bg-red-50 text-red-800" : "bg-amber-50 text-amber-900"}`}>
                       {credit.warnings.map((w) => <p key={w}>{t.message(w)}</p>)}
-                      {credit.overLimit && (isAdmin ? (
+                      {credit.overLimit && (anyway ? (
                         <label className="mt-2 flex items-center gap-2 font-medium"><input type="checkbox" name="overLimit" /> {t("Post anyway")}</label>
                       ) : (
                         <p className="mt-1">{t("Only an admin can post it.")}</p>

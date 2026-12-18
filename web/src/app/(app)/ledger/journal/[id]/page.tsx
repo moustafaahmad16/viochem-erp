@@ -8,6 +8,7 @@ import { money } from "@/lib/format";
 import { moneyCode } from "@/lib/services/gl";
 import { removeJournal } from "../../actions";
 import { AccountLink, memoText } from "../../parts";
+import { userCan } from "@/lib/permissions";
 
 export default async function JournalEntryPage({ params }: PageProps<"/ledger/journal/[id]">) {
   const id = Number((await params).id);
@@ -31,7 +32,7 @@ export default async function JournalEntryPage({ params }: PageProps<"/ledger/jo
         subtitle={`${t.date(entry.date)} · ${entry.memo}${entry.createdBy ? ` · ${t("by {name}", { name: entry.createdBy })}` : ""}`}
         back={{ href: "/ledger/journal?manual=1", label: t("Journal") }}
         actions={
-          user?.role === "ADMIN" && (
+          userCan(user, "edit:journal") && (
             <form action={removeJournal.bind(null, entry.id)}>
               <Submit variant="danger" confirm="Delete this journal entry?">{t("Delete")}</Submit>
             </form>
