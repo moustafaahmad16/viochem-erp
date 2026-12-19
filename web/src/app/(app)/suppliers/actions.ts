@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import type { FormState } from "@/components/forms";
 import { decimal, fail, optionalDate, required, text } from "@/lib/actions";
 import { UserError } from "@/lib/services/errors";
-import { requireUser } from "@/lib/auth";
+import { requireAccess } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { assertOpeningOpen } from "@/lib/services/lock";
 
@@ -28,7 +28,7 @@ function terms(fd: FormData) {
 }
 
 export async function createSupplier(_: FormState, fd: FormData): Promise<FormState> {
-  await requireUser();
+  await requireAccess("edit:suppliers");
   try {
     await db.supplier.create({ data: data(fd) });
   } catch (e) {
@@ -39,7 +39,7 @@ export async function createSupplier(_: FormState, fd: FormData): Promise<FormSt
 }
 
 export async function updateSupplier(id: number, _: FormState, fd: FormData): Promise<FormState> {
-  await requireUser();
+  await requireAccess("edit:suppliers");
   try {
     const before = await db.supplier.findUniqueOrThrow({ where: { id } });
     const d = data(fd);

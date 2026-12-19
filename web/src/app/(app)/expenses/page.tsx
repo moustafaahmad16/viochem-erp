@@ -12,6 +12,7 @@ import { money } from "@/lib/format";
 import { expenseAccounts } from "@/lib/services/profit";
 import { accountOptions, AccountSelect } from "../payments/parts";
 import { addExpense, deleteExpense } from "./actions";
+import { userCan } from "@/lib/permissions";
 
 export async function generateMetadata() {
   return { title: (await getT())("Expenses") };
@@ -84,7 +85,7 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/expense
                   <td className="num">{money(e.amount)}</td>
                   <td className="num">{e.vat.toString() === "0" ? "" : money(e.vat)}</td>
                   <td className="text-end">
-                    {user?.role === "ADMIN" && (
+                    {userCan(user, "manage-money") && (
                       <ActionForm action={deleteExpense.bind(null, e.id)} className="">
                         <button className="text-xs text-slate-400 hover:text-red-600">{t("Delete")}</button>
                       </ActionForm>

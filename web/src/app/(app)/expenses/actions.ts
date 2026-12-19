@@ -3,13 +3,13 @@
 import { revalidatePath } from "next/cache";
 import type { FormState } from "@/components/forms";
 import { date, decimal, fail, required, text } from "@/lib/actions";
-import { requireAdmin, requireUser } from "@/lib/auth";
+import { requireAccess } from "@/lib/auth";
 import { money } from "@/lib/format";
 import * as banking from "@/lib/services/banking";
 import { recordExpense } from "@/lib/services/banking";
 
 export async function addExpense(_: FormState, fd: FormData): Promise<FormState> {
-  await requireUser();
+  await requireAccess("edit:expenses");
   let e;
   try {
     e = await recordExpense({
@@ -31,7 +31,7 @@ export async function addExpense(_: FormState, fd: FormData): Promise<FormState>
 }
 
 export async function deleteExpense(id: number): Promise<FormState> {
-  await requireAdmin();
+  await requireAccess("manage-money");
   try {
     await banking.deleteExpense(id);
   } catch (e) {

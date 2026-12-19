@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import type { FormState } from "@/components/forms";
 import { decimal, fail, optionalDate, required, text } from "@/lib/actions";
 import { UserError } from "@/lib/services/errors";
-import { requireUser } from "@/lib/auth";
+import { requireAccess } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { assertOpeningOpen } from "@/lib/services/lock";
 
@@ -34,7 +34,7 @@ function terms(fd: FormData) {
 }
 
 export async function createCustomer(_: FormState, fd: FormData): Promise<FormState> {
-  await requireUser();
+  await requireAccess("edit:customers");
   try {
     await db.customer.create({ data: data(fd) });
   } catch (e) {
@@ -45,7 +45,7 @@ export async function createCustomer(_: FormState, fd: FormData): Promise<FormSt
 }
 
 export async function updateCustomer(id: number, _: FormState, fd: FormData): Promise<FormState> {
-  await requireUser();
+  await requireAccess("edit:customers");
   try {
     const before = await db.customer.findUniqueOrThrow({ where: { id } });
     const d = data(fd);

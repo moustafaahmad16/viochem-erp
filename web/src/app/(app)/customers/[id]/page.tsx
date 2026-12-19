@@ -13,6 +13,7 @@ import { PendingCheques } from "../../cheques/pending";
 import { CustomerHistory } from "../history";
 import { deleteCustomerPayment, receivePayment } from "../../payments/actions";
 import { accountOptions, Balance, OpenBills, ReceivePaymentForm, Statement } from "../../payments/parts";
+import { userCan } from "@/lib/permissions";
 
 export default async function CustomerPage({ params, searchParams }: PageProps<"/customers/[id]">) {
   const t = await getT();
@@ -27,7 +28,7 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
     currentUser(),
     accountOptions({ egpOnly: true }),
   ]);
-  const deletes = user?.role === "ADMIN" ? new Map(acc.payments.map((p) => [p.number, deleteCustomerPayment.bind(null, p.id)])) : undefined;
+  const deletes = userCan(user, "manage-money") ? new Map(acc.payments.map((p) => [p.number, deleteCustomerPayment.bind(null, p.id)])) : undefined;
 
   return (
     <>

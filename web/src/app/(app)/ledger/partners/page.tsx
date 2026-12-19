@@ -9,6 +9,7 @@ import { db } from "@/lib/db";
 import { money } from "@/lib/format";
 import { OWNER_KINDS, ownerAccounts, ownerEntries } from "@/lib/services/owners";
 import { createInvestor, createPartner, recordPartnerMoney } from "./actions";
+import { userCan } from "@/lib/permissions";
 
 export async function generateMetadata() {
   return { title: (await getT())("Partners & investors") };
@@ -22,7 +23,7 @@ export default async function PartnersPage() {
     currentUser(),
     getT(),
   ]);
-  const admin = user?.role === "ADMIN";
+  const admin = userCan(user, "edit:partners");
   const capital = accounts.filter((a) => a.group === "31");
   const current = accounts.filter((a) => a.group === "33");
   const investors = accounts.filter((a) => a.group === "2420");

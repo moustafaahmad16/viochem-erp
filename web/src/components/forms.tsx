@@ -7,6 +7,7 @@ import { normalizeCasList } from "@/lib/chemistry";
 import { buttonClass } from "./ui";
 import { SearchSelect, type SearchSelectProps } from "./search-select";
 import { DateInput } from "./date-input";
+import { useViewOnly } from "./access";
 
 export { SearchSelect, type PickOption } from "./search-select";
 
@@ -22,6 +23,7 @@ const PendingContext = createContext(false);
 export function ActionForm({ action, children, className = "space-y-4", resetOnSuccess = false, onSuccess }: { action: Action; children: ReactNode; className?: string; resetOnSuccess?: boolean; onSuccess?: () => void }) {
   const [state, formAction, pending] = useActionState(action, undefined);
   const t = useT();
+  const viewOnly = useViewOnly();
   const ref = useRef<HTMLFormElement>(null);
   useEffect(() => {
     if (resetOnSuccess && state?.ok) ref.current?.reset();
@@ -59,9 +61,10 @@ export function ActionForm({ action, children, className = "space-y-4", resetOnS
     >
       {state?.error && <div role="alert" className="mb-4 whitespace-pre-line rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{t.message(state.error)}</div>}
       {state?.ok && <div role="status" className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{t.message(state.ok)}</div>}
-      <div className={className}>
+      {/* On a page the role may only look at, the fields are locked (and Submit hides itself). */}
+      <fieldset disabled={viewOnly} className={`min-w-0 ${className}`}>
         <PendingContext.Provider value={pending}>{children}</PendingContext.Provider>
-      </div>
+      </fieldset>
       {saved && (
         <div role="status" className="pointer-events-none fixed inset-x-0 bottom-6 z-50 mx-auto w-fit rounded-full bg-emerald-700 px-4 py-2 text-sm font-medium text-white shadow-lg">
           ✓ {t("Saved.")}
@@ -76,6 +79,7 @@ export function Submit({ children, variant = "primary", confirm }: { children: R
   const actionPending = useContext(PendingContext);
   const pending = formPending || actionPending;
   const t = useT();
+  if (useViewOnly()) return null;
   return (
     <button
       type="submit"

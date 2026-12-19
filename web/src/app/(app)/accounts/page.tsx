@@ -7,6 +7,7 @@ import { money } from "@/lib/format";
 import { accountLedgers } from "@/lib/services/banking";
 import { createAccount } from "./actions";
 import { AccountFields } from "./fields";
+import { userCan } from "@/lib/permissions";
 
 export async function generateMetadata() {
   return { title: (await getT())("Bank & cash") };
@@ -36,7 +37,7 @@ export default async function AccountsPage() {
             ))}
           </Table>
         </Card>
-        {user?.role === "ADMIN" && (
+        {userCan(user, "manage-money") && (
           <Card title={t("Add an account")}>
             <ActionForm action={createAccount} resetOnSuccess>
               <AccountFields />

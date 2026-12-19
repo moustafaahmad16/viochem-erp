@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { FormState } from "@/components/forms";
 import { date, decimal, fail, int, optionalDate, required, text } from "@/lib/actions";
-import { requireUser } from "@/lib/auth";
+import { requireAccess } from "@/lib/auth";
 import { shipmentDateProblem } from "@/lib/dates";
 import { db } from "@/lib/db";
 import { UserError } from "@/lib/services/errors";
@@ -29,7 +29,7 @@ function checkDates(etd: Date | null, eta: Date | null, arrival: Date | null) {
 }
 
 export async function createShipment(_: FormState, fd: FormData): Promise<FormState> {
-  await requireUser();
+  await requireAccess("edit:shipments");
   let id: number;
   try {
     const etd = optionalDate(fd, "etd");
@@ -64,7 +64,7 @@ async function editable(id: number) {
 }
 
 export async function updateShipment(id: number, _: FormState, fd: FormData): Promise<FormState> {
-  await requireUser();
+  await requireAccess("edit:shipments");
   try {
     const s = await db.shipment.findUniqueOrThrow({ where: { id } });
     const etd = optionalDate(fd, "etd");
@@ -103,7 +103,7 @@ export async function updateShipment(id: number, _: FormState, fd: FormData): Pr
 
 /** One click on the progress bar: ordered, in transit or at customs. Receiving has its own button. */
 export async function setShipmentStatus(id: number, status: string) {
-  await requireUser();
+  await requireAccess("edit:shipments");
   if (!STATUSES.includes(status as never)) throw new UserError("Choose a status.");
   await editable(id);
   await db.shipment.update({ where: { id }, data: { status: status as (typeof STATUSES)[number] } });
@@ -126,7 +126,7 @@ const batchDetails = async (fd: FormData) => ({
 });
 
 export async function addLine(id: number, _: FormState, fd: FormData): Promise<FormState> {
-  await requireUser();
+  await requireAccess("edit:shipments");
   try {
     await addBatchLine(id, {
       itemId: int(fd, "itemId", "Product"),
@@ -142,7 +142,7 @@ export async function addLine(id: number, _: FormState, fd: FormData): Promise<F
 }
 
 export async function updateBatch(id: number, lineId: number, _: FormState, fd: FormData): Promise<FormState> {
-  await requireUser();
+  await requireAccess("edit:shipments");
   try {
     await saveBatch(id, lineId, await batchDetails(fd));
   } catch (e) {
@@ -154,7 +154,7 @@ export async function updateBatch(id: number, lineId: number, _: FormState, fd: 
 }
 
 export async function splitLine(id: number, lineId: number, _: FormState, fd: FormData): Promise<FormState> {
-  await requireUser();
+  await requireAccess("edit:shipments");
   try {
     await splitBatch(id, lineId, decimal(fd, "qty", "Quantity"));
   } catch (e) {
@@ -165,13 +165,13 @@ export async function splitLine(id: number, lineId: number, _: FormState, fd: Fo
 }
 
 export async function deleteCertificate(id: number, documentId: number) {
-  await requireUser();
+  await requireAccess("edit:shipments");
   await removeCertificate(id, documentId);
   revalidatePath(`/shipments/${id}`);
 }
 
 export async function removeLine(id: number, lineId: number) {
-  await requireUser();
+  await requireAccess("edit:shipments");
   await editable(id);
   await db.shipmentLine.delete({ where: { id: lineId, shipmentId: id } });
   revalidatePath(`/shipments/${id}`);
@@ -182,7 +182,7 @@ const accountId = (fd: FormData) => (text(fd, "accountId") ? Number(text(fd, "ac
 
 // Costs can change after receiving: what is still in stock takes the change, sales already made keep their cost.
 export async function addCharge(id: number, _: FormState, fd: FormData): Promise<FormState> {
-  await requireUser();
+  await requireAccess("edit:shipments");
   const estimated = text(fd, "status") === "estimate";
   try {
     await add(id, {
@@ -204,7 +204,7 @@ export async function addCharge(id: number, _: FormState, fd: FormData): Promise
 
 /** The invoice for an estimated cost arrived: record the actual amount and how it was paid. */
 export async function settleCharge(id: number, chargeId: number, _: FormState, fd: FormData): Promise<FormState> {
-  await requireUser();
+  await requireAccess("edit:shipments");
   try {
     await settle(id, chargeId, {
       amount: decimal(fd, "amount", "Amount"),
@@ -221,7 +221,7 @@ export async function settleCharge(id: number, chargeId: number, _: FormState, f
 }
 
 export async function removeCharge(id: number, chargeId: number): Promise<FormState> {
-  await requireUser();
+  await requireAccess("edit:shipments");
   try {
     await remove(id, chargeId);
   } catch (e) {
@@ -232,7 +232,7 @@ export async function removeCharge(id: number, chargeId: number): Promise<FormSt
 }
 
 export async function receiveShipment(id: number, _: FormState, fd: FormData): Promise<FormState> {
-  await requireUser();
+  await requireAccess("edit:shipments");
   try {
     const missing = await batchesMissing(id);
     if (missing.length) {
@@ -252,7 +252,7 @@ export async function receiveShipment(id: number, _: FormState, fd: FormData): P
 
 // Documents can be added and removed at any time, even after the shipment is received.
 export async function uploadDocument(id: number, _: FormState, fd: FormData): Promise<FormState> {
-  await requireUser();
+  await requireAccess("edit:shipments");
   try {
     const choice = required(fd, "typeId", "Document type");
     const typeId = choice === "new" ? (await documentType(text(fd, "newType") ?? "")).id : Number(choice);
@@ -268,7 +268,7 @@ export async function uploadDocument(id: number, _: FormState, fd: FormData): Pr
 }
 
 export async function removeDocument(id: number, documentId: number) {
-  await requireUser();
+  await requireAccess("edit:shipments");
   await removeShipmentDocument(id, documentId);
   revalidatePath(`/shipments/${id}`);
 }

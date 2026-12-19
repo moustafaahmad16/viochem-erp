@@ -4,7 +4,7 @@ import type { PaymentMethod } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import type { FormState } from "@/components/forms";
 import { date, decimal, fail, required, text } from "@/lib/actions";
-import { requireAdmin, requireUser } from "@/lib/auth";
+import { requireAccess } from "@/lib/auth";
 import { money } from "@/lib/format";
 import * as payments from "@/lib/services/payments";
 import { recordCustomerPayment, recordSupplierPayment } from "@/lib/services/payments";
@@ -24,7 +24,7 @@ const common = (fd: FormData, { allowZero = false } = {}) => ({
 });
 
 export async function receivePayment(customerId: number, _: FormState, fd: FormData): Promise<FormState> {
-  await requireUser();
+  await requireAccess("edit:receivables");
   let p;
   try {
     p = await recordCustomerPayment(customerId, {
@@ -41,7 +41,7 @@ export async function receivePayment(customerId: number, _: FormState, fd: FormD
 }
 
 export async function paySupplier(supplierId: number, _: FormState, fd: FormData): Promise<FormState> {
-  await requireUser();
+  await requireAccess("edit:payables");
   let p;
   try {
     const currency = required(fd, "currency", "Currency");
@@ -60,7 +60,7 @@ export async function paySupplier(supplierId: number, _: FormState, fd: FormData
 }
 
 export async function deleteCustomerPayment(id: number): Promise<FormState> {
-  await requireAdmin();
+  await requireAccess("manage-money");
   try {
     await payments.deleteCustomerPayment(id);
   } catch (e) {
@@ -71,7 +71,7 @@ export async function deleteCustomerPayment(id: number): Promise<FormState> {
 }
 
 export async function deleteSupplierPayment(id: number): Promise<FormState> {
-  await requireAdmin();
+  await requireAccess("manage-money");
   try {
     await payments.deleteSupplierPayment(id);
   } catch (e) {

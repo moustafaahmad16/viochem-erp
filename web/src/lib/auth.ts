@@ -1,10 +1,13 @@
 import "server-only";
 import bcrypt from "bcryptjs";
-import { jwtVerify, SignJWT } from "jose";
+import { SignJWT } from "jose";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { db } from "@/lib/db";
+import { accessFor, can, type Access } from "@/lib/permissions";
+import { UserError } from "@/lib/services/errors";
+import { sessionUserId } from "@/lib/session";
 
 export const SESSION_COOKIE = "viochem_session";
 const WEEK = 60 * 60 * 24 * 7;
@@ -48,14 +51,30 @@ export async function signOut() {
 export const currentUser = cache(async () => {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   if (!token) return null;
-  try {
-    const { payload } = await jwtVerify(token, secret());
-    const user = await db.user.findUnique({ where: { id: Number(payload.uid) } });
-    return user?.active ? user : null;
-  } catch {
-    return null;
-  }
+  const uid = await sessionUserId(token);
+  if (uid === null) return null;
+  const user = await db.user.findUnique({ where: { id: uid }, include: { accessRole: true } });
+  return user?.active ? user : null;
 });
+
+/** What the signed-in user may open and change. Nothing at all when nobody is signed in. */
+export const currentAccess = cache(async (): Promise<Access> => {
+  const user = await currentUser();
+  return user ? accessFor(user) : { admin: false, perms: [] };
+});
+
+/** True when the signed-in user holds the permission (see src/lib/permissions.ts). */
+export const allowed = async (perm: string) => can(await currentAccess(), perm);
+
+/**
+ * The signed-in user, when they hold the permission: "edit:invoices" to change invoices, say.
+ * Every action that changes something checks this, whatever page it was called from.
+ */
+export async function requireAccess(perm: string) {
+  const user = await requireUser();
+  if (!can(accessFor(user), perm)) throw new UserError("You don't have permission to do this. Ask an admin to change your role.");
+  return user;
+}
 
 export async function requireUser() {
   const user = await currentUser();

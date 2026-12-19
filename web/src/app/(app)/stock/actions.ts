@@ -4,11 +4,11 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { FormState } from "@/components/forms";
 import { date, decimal, fail, int, optionalDate, text } from "@/lib/actions";
-import { requireUser } from "@/lib/auth";
+import { requireAccess } from "@/lib/auth";
 import { addOpeningStock, adjustLot as adjust } from "@/lib/services/inventory";
 
 export async function createOpeningStock(_: FormState, fd: FormData): Promise<FormState> {
-  await requireUser();
+  await requireAccess("edit:stock");
   let lotId: number;
   try {
     lotId = (
@@ -30,7 +30,7 @@ export async function createOpeningStock(_: FormState, fd: FormData): Promise<Fo
 }
 
 export async function adjustLot(lotId: number, _: FormState, fd: FormData): Promise<FormState> {
-  await requireUser();
+  await requireAccess("edit:batches");
   try {
     await adjust(lotId, decimal(fd, "counted", "Counted quantity", { allowZero: true }), text(fd, "note") ?? "");
   } catch (e) {

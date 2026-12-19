@@ -13,6 +13,7 @@ import { CURRENCIES, SupplierFields } from "../fields";
 import { SupplierHistory } from "../history";
 import { deleteSupplierPayment, paySupplier } from "../../payments/actions";
 import { accountOptions, Balance, OpenBills, PaySupplierForm, Statement } from "../../payments/parts";
+import { userCan } from "@/lib/permissions";
 
 export default async function SupplierPage({ params, searchParams }: PageProps<"/suppliers/[id]">) {
   const t = await getT();
@@ -28,7 +29,7 @@ export default async function SupplierPage({ params, searchParams }: PageProps<"
   ]);
   if (!acc) notFound();
   const s = acc.supplier;
-  const deletes = user?.role === "ADMIN" ? new Map(acc.payments.map((p) => [p.number, deleteSupplierPayment.bind(null, p.id)])) : undefined;
+  const deletes = userCan(user, "manage-money") ? new Map(acc.payments.map((p) => [p.number, deleteSupplierPayment.bind(null, p.id)])) : undefined;
   const unpaid = acc.accounts.flatMap((a) => a.bills.filter((b) => b.outstanding.gt(0) && b.key !== "opening").map((b) => ({ ...b, currency: a.currency })));
 
   return (

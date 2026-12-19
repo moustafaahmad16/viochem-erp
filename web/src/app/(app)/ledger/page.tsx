@@ -9,6 +9,7 @@ import type { LedgerSection } from "@prisma/client";
 import { closedThrough } from "@/lib/services/lock";
 import { addLedgerAccount, closeBooks } from "./actions";
 import { AccountLink, Amount, Warnings } from "./parts";
+import { userCan } from "@/lib/permissions";
 
 export async function generateMetadata() {
   return { title: (await getT())("Chart of accounts") };
@@ -71,14 +72,14 @@ export default async function ChartPage() {
             <p className="mb-3 text-sm text-slate-600">
               {closed ? t("Closed up to {date}. Nothing dated on or before it can be added, changed, cancelled or removed.", { date: t.date(closed) }) : t("Open. Close a month once its VAT return is filed, and a year once its accounts are final.")}
             </p>
-            {user?.role === "ADMIN" && (
+            {userCan(user, "edit:ledger") && (
               <ActionForm action={closeBooks}>
                 <Field label={t("Closed up to")} name="closedThrough" type="date" defaultValue={toInputDate(closed)} hint={t("Leave empty to open the books again. A mistake found later is corrected with a credit note or a journal entry dated after this day.")} />
                 <Submit variant="secondary">{t("Save")}</Submit>
               </ActionForm>
             )}
           </Card>
-          {user?.role === "ADMIN" && (
+          {userCan(user, "edit:ledger") && (
             <Card title={t("Add an account")}>
               <ActionForm action={addLedgerAccount} resetOnSuccess>
                 <div className="grid grid-cols-3 gap-3">

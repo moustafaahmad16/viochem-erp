@@ -7,6 +7,7 @@ import { useT } from "@/i18n/client";
 import { LangSwitch } from "@/i18n/switch";
 import { QuickNew } from "./quick-new";
 import { FindBox } from "./find-box";
+import { canOpen, type Access } from "@/lib/permissions";
 import { BarChart3, Boxes, Building2, CalendarClock, FlaskConical, LayoutDashboard, Receipt, Settings, Ship, Upload, Users, FileCheck, Wallet, HandCoins, FileText, Undo2, ClipboardList, BadgeCheck, PackageMinus, Landmark, ReceiptText, TrendingUp, ListTree, NotebookPen, Scale, BookOpen, FileSearch, HardDrive, Trash2, Percent, Layers, Hash, Inbox, PackageSearch, type LucideIcon, Smartphone, Truck, ShieldCheck, Armchair, ArrowLeftRight, Calculator } from "lucide-react";
 
 export const SECTIONS: { title: string; links: { href: string; label: string; icon: LucideIcon }[] }[] = [
@@ -52,14 +53,17 @@ export const SECTIONS: { title: string; links: { href: string; label: string; ic
 /** Hidden while the wide-screen bar is slim, shown once it slides open. */
 const REVEAL = "lg:opacity-0 lg:transition-opacity lg:group-hover/nav:opacity-100 lg:group-focus-within/nav:opacity-100";
 
-export function Nav({ user, isAdmin, desktop, version, logout }: { user: string; isAdmin: boolean; desktop: boolean; version: string; logout: () => Promise<void> }) {
+export function Nav({ user, access, desktop, version, logout }: { user: string; access: Access; desktop: boolean; version: string; logout: () => Promise<void> }) {
   const path = usePathname();
   const t = useT();
   const [open, setOpen] = useState(false);
   const settings = [{ href: "/users", label: "Users", icon: Settings }, { href: "/settings/invoices", label: "Invoice numbers", icon: Hash }, { href: "/settings/eta", label: "E-invoice", icon: FileCheck }];
   if (desktop) settings.push({ href: "/settings/desktop", label: "Sharing and backups", icon: HardDrive }, { href: "/settings/reps", label: "Sales reps outside", icon: Smartphone });
   settings.push({ href: "/admin", label: "Admin", icon: ShieldCheck }, { href: "/settings/data", label: "Clear all data", icon: Trash2 });
-  const sections = isAdmin ? [...SECTIONS, { title: "Settings", links: settings }] : SECTIONS;
+  // Only the pages this person's role opens; Settings is for admins.
+  const sections = (access.admin ? [...SECTIONS, { title: "Settings", links: settings }] : SECTIONS)
+    .map((s) => ({ ...s, links: s.links.filter((l) => canOpen(access, l.href)) }))
+    .filter((s) => s.links.length > 0);
   // The closest match wins, so /ledger/journal lights up Journal and not Chart of accounts.
   const current = sections
     .flatMap((s) => s.links.map((l) => l.href))
@@ -74,7 +78,7 @@ export function Nav({ user, isAdmin, desktop, version, logout }: { user: string;
         <img src="/logo.png" alt="Viochem" className="h-8 w-auto" />
         <div className="flex items-center gap-2">
           <FindBox compact />
-          <QuickNew isAdmin={isAdmin} />
+          <QuickNew access={access} />
           <button onClick={() => setOpen(!open)} className="rounded-md border border-slate-300 px-2.5 py-1 text-sm" aria-label={t("Menu")}>
             ☰
           </button>

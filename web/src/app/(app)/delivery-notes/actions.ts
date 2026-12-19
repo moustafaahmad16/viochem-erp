@@ -4,7 +4,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { FormState } from "@/components/forms";
 import { date, decimal, fail, optionalDate, required, text } from "@/lib/actions";
-import { requireUser } from "@/lib/auth";
+import { requireAccess } from "@/lib/auth";
+import { accessFor, can } from "@/lib/permissions";
 import { UserError } from "@/lib/services/errors";
 import * as svc from "@/lib/services/delivery-notes";
 import { ShortError } from "@/lib/services/quotes";
@@ -14,8 +15,8 @@ const kindOf = (fd: FormData): InvoiceKind => (fd.get("kind") === "NON_TAXED" ? 
 
 /** From the quotation page, once the customer accepts. */
 export async function createDeliveryNote(quoteId: number, _: FormState, fd: FormData): Promise<FormState> {
-  const user = await requireUser();
-  const admin = user.role === "ADMIN";
+  const user = await requireAccess("edit:delivery-notes");
+  const admin = can(accessFor(user), "post-anyway");
   let id: number;
   try {
     id = (await svc.createDeliveryNote(quoteId, {
@@ -37,7 +38,7 @@ export async function createDeliveryNote(quoteId: number, _: FormState, fd: Form
 }
 
 export async function updateDeliveryNote(id: number, _: FormState, fd: FormData): Promise<FormState> {
-  await requireUser();
+  await requireAccess("edit:delivery-notes");
   try {
     await svc.updateDeliveryNote(id, { number: required(fd, "number", "Delivery note number"), date: date(fd, "date", "Delivery date"), deliverTo: text(fd, "deliverTo"), carrier: text(fd, "carrier"), notes: text(fd, "notes") });
   } catch (e) {
@@ -48,7 +49,7 @@ export async function updateDeliveryNote(id: number, _: FormState, fd: FormData)
 }
 
 export async function updateLine(id: number, lineId: number, _: FormState, fd: FormData): Promise<FormState> {
-  await requireUser();
+  await requireAccess("edit:delivery-notes");
   try {
     await svc.updateDeliveryLine(id, lineId, decimal(fd, "qty", "Quantity"));
   } catch (e) {
@@ -59,13 +60,13 @@ export async function updateLine(id: number, lineId: number, _: FormState, fd: F
 }
 
 export async function removeLine(id: number, lineId: number) {
-  await requireUser();
+  await requireAccess("edit:delivery-notes");
   await svc.removeDeliveryLine(id, lineId);
   revalidatePath(`/delivery-notes/${id}`);
 }
 
 export async function cancelDeliveryNote(id: number): Promise<FormState> {
-  await requireUser();
+  await requireAccess("edit:delivery-notes");
   try {
     await svc.cancelDeliveryNote(id);
   } catch (e) {
@@ -77,7 +78,8 @@ export async function cancelDeliveryNote(id: number): Promise<FormState> {
 }
 
 export async function toInvoice(id: number, _: FormState, fd: FormData): Promise<FormState> {
-  await requireUser();
+  await requireAccess("edit:delivery-notes");
+  await requireAccess("edit:invoices");
   let invoiceId: number;
   try {
     invoiceId = (await svc.deliveryNoteToInvoice(id, kindOf(fd))).id;

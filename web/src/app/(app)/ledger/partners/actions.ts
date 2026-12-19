@@ -3,13 +3,13 @@
 import { revalidatePath } from "next/cache";
 import type { FormState } from "@/components/forms";
 import { date, decimal, fail, int, required, text } from "@/lib/actions";
-import { requireAdmin } from "@/lib/auth";
+import { requireAccess } from "@/lib/auth";
 import { getT } from "@/i18n/server";
 import { UserError } from "@/lib/services/errors";
 import { addInvestor, addPartner, OWNER_KINDS, recordOwnerMoney, type OwnerKind } from "@/lib/services/owners";
 
 export async function recordPartnerMoney(_: FormState, fd: FormData): Promise<FormState> {
-  const user = await requireAdmin();
+  const user = await requireAccess("edit:partners");
   try {
     const kind = required(fd, "kind", "What happened") as OwnerKind;
     if (!(kind in OWNER_KINDS)) throw new UserError("Choose what happened.");
@@ -31,7 +31,7 @@ export async function recordPartnerMoney(_: FormState, fd: FormData): Promise<Fo
 }
 
 export async function createPartner(_: FormState, fd: FormData): Promise<FormState> {
-  await requireAdmin();
+  await requireAccess("edit:partners");
   try {
     // The accounts are named in the language the form was filled in, as typed names usually are.
     const t = await getT();
@@ -44,7 +44,7 @@ export async function createPartner(_: FormState, fd: FormData): Promise<FormSta
 }
 
 export async function createInvestor(_: FormState, fd: FormData): Promise<FormState> {
-  await requireAdmin();
+  await requireAccess("edit:partners");
   try {
     await addInvestor(required(fd, "name", "Name"));
   } catch (e) {

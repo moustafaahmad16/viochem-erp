@@ -23,6 +23,7 @@ import { priceHints } from "@/lib/services/price-history";
 import { customerAccounts } from "@/lib/services/accounts";
 import { MoreOptions, NextStep, Option, Steps } from "@/components/steps";
 import { RemoveIconButton } from "@/components/line-buttons";
+import { userCan } from "@/lib/permissions";
 
 export async function generateMetadata({ params }: PageProps<"/quotes/[id]">) {
   const q = await db.quote.findUnique({ where: { id: Number((await params).id) || 0 } });
@@ -53,7 +54,7 @@ export default async function QuotePage({ params }: PageProps<"/quotes/[id]">) {
     isOpen ? shortages(q.lines, { quoteId: q.id }) : [],
     currentUser(),
   ]);
-  const isAdmin = user?.role === "ADMIN";
+  const anyway = userCan(user, "post-anyway");
 
   // Where the sale has got to: quotation, confirmed, delivery note, invoice, paid.
   const invoice = q.invoice ?? q.deliveryNotes.find((d) => d.invoice && d.status === "INVOICED")?.invoice ?? null;
@@ -65,7 +66,7 @@ export default async function QuotePage({ params }: PageProps<"/quotes/[id]">) {
     short.length > 0 && (
       <div className="rounded-lg bg-red-50 p-3 text-sm text-red-800">
         {short.map((w) => <p key={w}>{t.message(w)}</p>)}
-        {isAdmin ? (
+        {anyway ? (
           <label className="mt-2 flex items-center gap-2 font-medium"><input type="checkbox" name={name} /> {t("Confirm anyway")}</label>
         ) : (
           <p className="mt-1">{t("Only an admin can confirm it.")}</p>
@@ -230,7 +231,7 @@ export default async function QuotePage({ params }: PageProps<"/quotes/[id]">) {
                     <p className="text-sm text-slate-600">{t("When the customer accepts, make the delivery note (إذن تسليم) for the goods going out. The invoice is then made from it and carries its number.")}</p>
                     <Field label={t("Delivery note number")} name="number" dir="ltr" required hint={t("The serial printed on your delivery note book.")} />
                     <Field label={t("Delivery date")} name="date" type="date" defaultValue={toInputDate(today())} required />
-                    {short.length > 0 && (isAdmin ? (
+                    {short.length > 0 && (anyway ? (
                       <label className="flex items-center gap-2 text-sm font-medium text-red-800"><input type="checkbox" name="short" /> {t("Some products are short (see above). Make it anyway")}</label>
                     ) : (
                       <p className="text-sm text-red-800">{t("Some products are short (see above). Only an admin can go ahead.")}</p>

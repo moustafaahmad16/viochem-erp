@@ -4,7 +4,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { FormState } from "@/components/forms";
 import { date, decimal, fail, int, text } from "@/lib/actions";
-import { requireUser } from "@/lib/auth";
+import { requireAccess } from "@/lib/auth";
+import { accessFor, can } from "@/lib/permissions";
 import { db } from "@/lib/db";
 import { invoiceTotals, WHT_RATE } from "@/lib/costing";
 import { creditCheck } from "@/lib/services/credit";
@@ -27,7 +28,7 @@ async function draft(id: number) {
 }
 
 export async function createInvoice(_: FormState, fd: FormData): Promise<FormState> {
-  await requireUser();
+  await requireAccess("edit:invoices");
   let id: number;
   try {
     id = (await create(int(fd, "customerId", "Customer"), date(fd, "date", "Invoice date"), { number: text(fd, "number"), deliveryNoteNo: text(fd, "deliveryNoteNo"), whtRate: fd.get("wht") ? WHT_RATE : 0, kind: kindOf(fd) })).id;
@@ -38,7 +39,7 @@ export async function createInvoice(_: FormState, fd: FormData): Promise<FormSta
 }
 
 export async function updateInvoice(id: number, _: FormState, fd: FormData): Promise<FormState> {
-  await requireUser();
+  await requireAccess("edit:invoices");
   try {
     await draft(id);
     // Left empty, the invoice is numbered when it is posted.
@@ -68,7 +69,7 @@ export async function updateInvoice(id: number, _: FormState, fd: FormData): Pro
 }
 
 export async function addLine(id: number, _: FormState, fd: FormData): Promise<FormState> {
-  await requireUser();
+  await requireAccess("edit:invoices");
   try {
     await draft(id);
     const itemId = int(fd, "itemId", "Product");
@@ -91,7 +92,7 @@ export async function addLine(id: number, _: FormState, fd: FormData): Promise<F
 }
 
 export async function updateLine(id: number, lineId: number, _: FormState, fd: FormData): Promise<FormState> {
-  await requireUser();
+  await requireAccess("edit:invoices");
   try {
     await draft(id);
     await db.invoiceLine.update({ where: { id: lineId, invoiceId: id }, data: { qty: decimal(fd, "qty", "Quantity"), unitPrice: decimal(fd, "unitPrice", "Price", { allowZero: true }) } });
@@ -103,14 +104,15 @@ export async function updateLine(id: number, lineId: number, _: FormState, fd: F
 }
 
 export async function removeLine(id: number, lineId: number) {
-  await requireUser();
+  await requireAccess("edit:invoices");
   await draft(id);
   await db.invoiceLine.delete({ where: { id: lineId, invoiceId: id } });
   revalidatePath(`/invoices/${id}`);
 }
 
 export async function postInvoice(id: number, _: FormState, fd: FormData): Promise<FormState> {
-  const user = await requireUser();
+  const user = await requireAccess("edit:invoices");
+  const anyway = can(accessFor(user), "post-anyway");
   try {
     const inv = await db.invoice.findUniqueOrThrow({ where: { id }, include: { lines: { include: { item: true } } } });
     // Stock that wasn't in yet on the invoice's date can't be sold on it, not even by an admin.
@@ -118,12 +120,12 @@ export async function postInvoice(id: number, _: FormState, fd: FormData): Promi
     if (missing.length) throw new UserError(missing.map((m) => m.message).join("\n"));
     // Stock held for other customers (confirmed quotations, other drafts) isn't free to sell.
     const short = await shortages(inv.lines, { invoiceId: id }, inv.date);
-    if (short.length && !(user.role === "ADMIN" && fd.get("overReserved") === "on")) {
-      throw new UserError(`${short.join("\n")}\n${user.role === "ADMIN" ? "Tick \"Post anyway\" to post it." : "Ask an admin to post it."}`);
+    if (short.length && !(anyway && fd.get("overReserved") === "on")) {
+      throw new UserError(`${short.join("\n")}\n${anyway ? "Tick \"Post anyway\" to post it." : "Ask an admin to post it."}`);
     }
     const check = await creditCheck(inv.customerId, invoiceTotals(inv.lines, inv.vatRate.toString(), inv.whtRate.toString()).due);
-    if (check.overLimit && !(user.role === "ADMIN" && fd.get("overLimit") === "on")) {
-      throw new UserError(`${check.warnings[0]} ${user.role === "ADMIN" ? "Tick \"Post anyway\" to post it." : "Ask an admin to post it."}`);
+    if (check.overLimit && !(anyway && fd.get("overLimit") === "on")) {
+      throw new UserError(`${check.warnings[0]} ${anyway ? "Tick \"Post anyway\" to post it." : "Ask an admin to post it."}`);
     }
     await post(id);
   } catch (e) {
@@ -135,7 +137,7 @@ export async function postInvoice(id: number, _: FormState, fd: FormData): Promi
 }
 
 export async function cancelInvoice(id: number, _: FormState, fd: FormData): Promise<FormState> {
-  await requireUser();
+  await requireAccess("edit:invoices");
   try {
     await cancelOnEta(id, text(fd, "reason") ?? "Cancelled by the seller");
     await cancel(id);
@@ -147,7 +149,7 @@ export async function cancelInvoice(id: number, _: FormState, fd: FormData): Pro
 }
 
 export async function deleteDraft(id: number) {
-  await requireUser();
+  await requireAccess("edit:invoices");
   await draft(id);
   // A delivery note it was made from can be invoiced again.
   await releaseDeliveryNote(id);
@@ -156,7 +158,7 @@ export async function deleteDraft(id: number) {
 }
 
 export async function checkEta(id: number): Promise<FormState> {
-  await requireUser();
+  await requireAccess("edit:invoices");
   try {
     await refreshStatus(id);
   } catch (e) {

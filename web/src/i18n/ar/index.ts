@@ -18,7 +18,8 @@ import { reports } from "./reports";
 import { reps } from "./reps";
 import { requests } from "./requests";
 import { rfq } from "./rfq";
+import { roles } from "./roles";
 import { sales } from "./sales";
 
 /** Arabic for each English text, gathered by area of the app. */
-export const ar: Record<string, string> = { ...common, ...sales, ...imports, ...money, ...quotes, ...credits, ...cheques, ...orders, ...alerts, ...eta, ...product, ...rfq, ...reports, ...desktop, ...requests, ...reps, ...nav, ...delivery, ...print, ...accounting, ...admin };
+export const ar: Record<string, string> = { ...common, ...sales, ...imports, ...money, ...quotes, ...credits, ...cheques, ...orders, ...alerts, ...eta, ...product, ...rfq, ...reports, ...desktop, ...requests, ...reps, ...nav, ...delivery, ...print, ...accounting, ...admin, ...roles };

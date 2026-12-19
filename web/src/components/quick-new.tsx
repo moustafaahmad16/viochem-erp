@@ -5,8 +5,9 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { BadgeCheck, Inbox, Building2, ClipboardList, FileSearch, FileText, FlaskConical, NotebookPen, Plus, Receipt, ReceiptText, Ship, Users, type LucideIcon } from "lucide-react";
 import { useT } from "@/i18n/client";
+import { canEditPath, type Access } from "@/lib/permissions";
 
-type Entry = { href: string; label: string; icon: LucideIcon; admin?: boolean };
+type Entry = { href: string; label: string; icon: LucideIcon };
 
 const GROUPS: { title: string; links: Entry[] }[] = [
   {
@@ -34,7 +35,7 @@ const GROUPS: { title: string; links: Entry[] }[] = [
     links: [
       { href: "/expenses#add", label: "Expense", icon: ReceiptText },
       { href: "/products/new", label: "Product", icon: FlaskConical },
-      { href: "/ledger/journal/new", label: "Journal entry", icon: NotebookPen, admin: true },
+      { href: "/ledger/journal/new", label: "Journal entry", icon: NotebookPen },
     ],
   },
 ];
@@ -51,10 +52,12 @@ const HERE: { path: string; href: string; label: string }[] = [
 ];
 
 /** A "+ New" button that starts any document from any page. */
-export function QuickNew({ isAdmin, className = "" }: { isAdmin: boolean; className?: string }) {
+export function QuickNew({ access, className = "" }: { access: Access; className?: string }) {
   const t = useT();
   const path = usePathname();
-  const here = HERE.find((h) => h.path === path);
+  // Only what this person's role may save.
+  const groups = GROUPS.map((g) => ({ ...g, links: g.links.filter((l) => canEditPath(access, l.href)) })).filter((g) => g.links.length > 0);
+  const here = HERE.find((h) => h.path === path && canEditPath(access, h.href));
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
 
@@ -70,6 +73,7 @@ export function QuickNew({ isAdmin, className = "" }: { isAdmin: boolean; classN
     };
   }, [open]);
 
+  if (!groups.length) return null;
   return (
     <div ref={box} className={`relative ${className}`}>
       {here ? (
@@ -103,17 +107,15 @@ export function QuickNew({ isAdmin, className = "" }: { isAdmin: boolean; classN
       )}
       {open && (
         <div role="menu" className="absolute end-0 z-40 mt-2 w-64 rounded-xl border border-slate-200 bg-white p-2 shadow-xl">
-          {GROUPS.map((g) => (
+          {groups.map((g) => (
             <div key={g.title} className="py-1">
               <div className="px-2 pb-1 text-xs font-semibold uppercase tracking-wider text-brand-900/50">{t(g.title)}</div>
-              {g.links
-                .filter((l) => isAdmin || !l.admin)
-                .map((l) => (
-                  <Link key={l.href} href={l.href} role="menuitem" onClick={() => setOpen(false)} className="flex items-center gap-2.5 rounded-lg px-2 py-1.5 text-sm text-slate-700 hover:bg-slate-50">
-                    <l.icon className="h-4 w-4 shrink-0 text-slate-400" strokeWidth={1.75} />
-                    {t(l.label)}
-                  </Link>
-                ))}
+              {g.links.map((l) => (
+                <Link key={l.href} href={l.href} role="menuitem" onClick={() => setOpen(false)} className="flex items-center gap-2.5 rounded-lg px-2 py-1.5 text-sm text-slate-700 hover:bg-slate-50">
+                  <l.icon className="h-4 w-4 shrink-0 text-slate-400" strokeWidth={1.75} />
+                  {t(l.label)}
+                </Link>
+              ))}
             </div>
           ))}
         </div>

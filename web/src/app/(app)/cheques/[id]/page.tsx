@@ -9,6 +9,7 @@ import { getT } from "@/i18n/server";
 import { accountOptions } from "../../payments/parts";
 import { bounceCheque, clearCheque, deleteCheque, depositCheque, reopenCheque } from "../actions";
 import { ChequeStatusBadge } from "../status";
+import { userCan } from "@/lib/permissions";
 
 export async function generateMetadata({ params }: PageProps<"/cheques/[id]">) {
   const c = await db.cheque.findUnique({ where: { id: Number((await params).id) } });
@@ -102,7 +103,7 @@ export default async function ChequePage({ params }: PageProps<"/cheques/[id]">)
               </ActionForm>
             </Card>
           )}
-          {c.status !== "PENDING" && user?.role === "ADMIN" && (
+          {c.status !== "PENDING" && userCan(user, "manage-money") && (
             <Card title={t("Undo")}>
               <ActionForm action={reopenCheque.bind(null, c.id)}>
                 <p className="text-sm text-slate-600">{t("Puts the cheque back to pending, as if nothing had happened since it was recorded. Use it to correct a mistake.")}</p>
