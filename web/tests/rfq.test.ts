@@ -3,6 +3,7 @@ import ExcelJS from "exceljs";
 import { beforeAll, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import { parseInputDate } from "@/lib/dates";
+import { buildReviewSheet, reviewRows } from "@/lib/rfq/review-sheet";
 import { buildSheet, readReply } from "@/lib/rfq/sheet";
 import { receiveShipment } from "@/lib/services/inventory";
 import { addRfqLine, analyseRfq, createRfq, dayMonthSwapped, inviteSupplier, loadReply, orderPlan, orderSuggested, saveLines, totalQuantities, saveQuote, setRate } from "@/lib/services/rfq";
@@ -246,6 +247,31 @@ describe("ordering", () => {
     expect(n(plan.orders[0].amount)).toBe(1400);
     expect(plan.amounts.map((x) => [x.currency, n(x.amount)])).toEqual([["USD", 1400]]);
     expect(plan.landed?.gt(1400 * 50)).toBe(true); // the supplier's freight on top
+  });
+
+  it("downloads for review the products picked, with their cost and the quantity asked for, cheapest first", async () => {
+    const a = await analyseRfq(rfqId);
+    const rows = reviewRows(a.lines);
+    // Vanillin lands at 5 USD × 50 × 1.10 = 275 a kg, Linalool at 550; Vanillin's 50 asked becomes the minimum of 80.
+    expect(rows.map((r) => [r.name, r.supplier, r.currency, n(r.unitPrice), n(r.landedUnit), n(r.qtyRequested), n(r.qtyOrdered)])).toEqual([
+      ["RFQ Vanillin", "RFQ Supplier One", "USD", 5, 275, 50, 80],
+      ["RFQ Linalool", "RFQ Supplier One", "USD", 10, 550, 100, 100],
+    ]);
+
+    const book = new ExcelJS.Workbook();
+    await book.xlsx.load((await buildReviewSheet(a.rfq, rows)) as unknown as ArrayBuffer);
+    const sheet = book.getWorksheet("Review")!;
+    let head = 0;
+    sheet.eachRow((row, i) => { if (row.getCell(1).value === "#") head = i; });
+    const titles = (sheet.getRow(head).values as unknown[]).slice(1);
+    expect(titles).toEqual(["#", "CAS Number", "Product", "Supplier", "Qty requested", "Currency", "Cost per unit", "Landed cost per unit (EGP)", "Qty to order", "Amount", "Landed amount (EGP)"]);
+    const body = [1, 2].map((i) => sheet.getRow(head + i));
+    expect(body.map((r) => [r.getCell(3).value, r.getCell(5).value, r.getCell(7).value, r.getCell(8).value])).toEqual([
+      ["RFQ Vanillin", 50, 5, 275],
+      ["RFQ Linalool", 100, 10, 550],
+    ]);
+    expect(sheet.getRow(head + 3).getCell(3).value).toBe("Total");
+    expect(sheet.getRow(head + 3).getCell(11).value).toBe(80 * 275 + 100 * 550);
   });
 
   it("chooses the suggestions and makes one purchase order per supplier", async () => {
