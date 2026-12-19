@@ -6,9 +6,7 @@ import type { LineAnalysis } from "@/lib/services/rfq";
 /**
  * The Excel sheet for reviewing a request before its purchase orders are made: every product
  * that has a supplier picked (the person's choice, or the suggestion), with what it costs and
- * the quantity asked for. Rows run from the cheapest cost per unit to the dearest, compared
- * landed in Egypt in EGP so different currencies line up; products with no landed cost yet
- * (their currency has no rate) come last, by price.
+ * the quantity asked for, sorted by product name A to Z.
  */
 
 export type ReviewRow = {
@@ -28,7 +26,7 @@ export type ReviewRow = {
   chosen: boolean;
 };
 
-/** The products to order, cheapest cost per unit first. */
+/** The products to order, by name A to Z. */
 export function reviewRows(lines: (LineAnalysis & { cas?: string | null })[]): ReviewRow[] {
   const rows: ReviewRow[] = [];
   for (const line of lines) {
@@ -50,12 +48,7 @@ export function reviewRows(lines: (LineAnalysis & { cas?: string | null })[]): R
       chosen: line.chosen !== null,
     });
   }
-  return rows.sort((a, b) => {
-    if (a.landedUnit && b.landedUnit) return a.landedUnit.cmp(b.landedUnit) || a.name.localeCompare(b.name);
-    if (a.landedUnit) return -1;
-    if (b.landedUnit) return 1;
-    return a.unitPrice.cmp(b.unitPrice) || a.name.localeCompare(b.name);
-  });
+  return rows.sort((a, b) => a.name.localeCompare(b.name, "en", { sensitivity: "base", numeric: true }));
 }
 
 const COLUMNS = [
@@ -83,7 +76,7 @@ export async function buildReviewSheet(rfq: { number: string; date: Date }, rows
   sheet.columns = COLUMNS.map((c) => ({ key: c.key, width: c.width }));
 
   sheet.addRow([`VIOCHEM · Review of ${rfq.number}`]).font = { bold: true, size: 14 };
-  sheet.addRow([`Request date ${formatDate(rfq.date)} · ${rows.length} ${rows.length === 1 ? "product" : "products"} · cheapest landed cost per unit first`]).font = NOTE_FONT;
+  sheet.addRow([`Request date ${formatDate(rfq.date)} · ${rows.length} ${rows.length === 1 ? "product" : "products"} · sorted by product name A to Z`]).font = NOTE_FONT;
   sheet.addRow([]);
 
   const head = sheet.addRow(COLUMNS.map((c) => c.title));

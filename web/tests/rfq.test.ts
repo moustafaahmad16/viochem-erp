@@ -249,13 +249,13 @@ describe("ordering", () => {
     expect(plan.landed?.gt(1400 * 50)).toBe(true); // the supplier's freight on top
   });
 
-  it("downloads for review the products picked, with their cost and the quantity asked for, cheapest first", async () => {
+  it("downloads for review the products picked, with their cost and the quantity asked for, by name A to Z", async () => {
     const a = await analyseRfq(rfqId);
     const rows = reviewRows(a.lines);
     // Vanillin lands at 5 USD × 50 × 1.10 = 275 a kg, Linalool at 550; Vanillin's 50 asked becomes the minimum of 80.
     expect(rows.map((r) => [r.name, r.supplier, r.currency, n(r.unitPrice), n(r.landedUnit), n(r.qtyRequested), n(r.qtyOrdered)])).toEqual([
-      ["RFQ Vanillin", "RFQ Supplier One", "USD", 5, 275, 50, 80],
       ["RFQ Linalool", "RFQ Supplier One", "USD", 10, 550, 100, 100],
+      ["RFQ Vanillin", "RFQ Supplier One", "USD", 5, 275, 50, 80],
     ]);
 
     const book = new ExcelJS.Workbook();
@@ -267,8 +267,8 @@ describe("ordering", () => {
     expect(titles).toEqual(["#", "CAS Number", "Product", "Supplier", "Qty requested", "Currency", "Cost per unit", "Landed cost per unit (EGP)", "Qty to order", "Amount", "Landed amount (EGP)"]);
     const body = [1, 2].map((i) => sheet.getRow(head + i));
     expect(body.map((r) => [r.getCell(3).value, r.getCell(5).value, r.getCell(7).value, r.getCell(8).value])).toEqual([
-      ["RFQ Vanillin", 50, 5, 275],
       ["RFQ Linalool", 100, 10, 550],
+      ["RFQ Vanillin", 50, 5, 275],
     ]);
     expect(sheet.getRow(head + 3).getCell(3).value).toBe("Total");
     expect(sheet.getRow(head + 3).getCell(11).value).toBe(80 * 275 + 100 * 550);

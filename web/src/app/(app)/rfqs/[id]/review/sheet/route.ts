@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import { buildReviewSheet, reviewRows } from "@/lib/rfq/review-sheet";
 import { analyseRfq } from "@/lib/services/rfq";
 
-/** The products about to be ordered, with their cost and the quantity asked for, cheapest first. */
+/** The products about to be ordered, with their cost and the quantity asked for, by name A to Z. */
 export async function GET(_: Request, { params }: RouteContext<"/rfqs/[id]/review/sheet">) {
   if (!(await currentUser())) return new Response("Sign in first", { status: 401 });
   const id = Number((await params).id);
