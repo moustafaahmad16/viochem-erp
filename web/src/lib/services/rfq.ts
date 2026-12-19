@@ -2,6 +2,7 @@ import Decimal from "decimal.js";
 import { db, sameName, type Tx } from "@/lib/db";
 import { addDays, today } from "@/lib/dates";
 import type { Reply } from "@/lib/rfq/sheet";
+import { byName } from "@/lib/sort";
 import { UserError } from "./errors";
 import { nextNumber } from "./numbering";
 
@@ -480,6 +481,8 @@ export async function analyseRfq(id: number) {
     },
   });
   if (!rfq) throw new UserError("That request for quotation no longer exists.");
+  // Products A to Z everywhere the request is shown.
+  rfq.lines = byName(rfq.lines, (l) => l.item.name);
   const [records, defaults, lots] = await Promise.all([
     supplierRecords(),
     latestRates(),

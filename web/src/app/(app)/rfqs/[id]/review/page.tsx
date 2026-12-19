@@ -49,7 +49,6 @@ export default async function RfqReviewPage({ params }: PageProps<"/rfqs/[id]/re
         title={t("Review purchase orders")}
         subtitle={<>{a.rfq.number} · {t.date(a.rfq.date)}</>}
         back={{ href: `/rfqs/${id}`, label: a.rfq.number }}
-        actions={n > 0 && <ButtonLink href={`/rfqs/${id}/review/sheet`} variant="secondary">{t("Download review sheet")}</ButtonLink>}
       />
       <div className="mb-5"><OrderSteps step={2} /></div>
 
