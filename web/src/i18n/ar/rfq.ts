@@ -184,6 +184,7 @@ export const rfq: Record<string, string> = {
   "Review and confirm": "المراجعة والتأكيد",
   "Next: review orders": "التالي: مراجعة الأوامر",
   "Review purchase orders": "مراجعة أوامر الشراء",
+  "Download review sheet": "تحميل ملف المراجعة",
   "Back to choosing suppliers": "الرجوع لاختيار الموردين",
   "Total weight": "إجمالي الوزن",
   "Total price": "إجمالي السعر",
