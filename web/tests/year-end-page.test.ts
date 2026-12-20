@@ -63,6 +63,17 @@ describe("closing the year page", () => {
     expect(await closedThrough()).toBeNull();
   });
 
+  it("opens this year, or last year from January to March until it is locked", async () => {
+    expect((await yearEndReview(null, d("2016-12-20"))).year).toBe(2016);
+    // A year the books have nothing in, like the year before they start, is never shown.
+    expect((await yearEndReview(2015, d("2016-12-20"))).year).toBe(2016);
+    expect((await yearEndReview(null, d("2016-12-20"))).years).toEqual([2016]);
+    expect((await yearEndReview(null, d("2017-01-05"))).year).toBe(2016);
+    expect((await yearEndReview(2017, d("2017-01-05"))).year).toBe(2017);
+    // Later in the year, this year again, even if last year was never locked.
+    expect((await yearEndReview(null, d("2017-05-01"))).year).toBe(2017);
+  });
+
   it("after the year: closing booked, next year at zero, then locked", async () => {
     const before = await yearEndReview(2016, d("2017-01-05"));
     expect(before.closing.booked).toBe(true);
@@ -72,6 +83,8 @@ describe("closing the year page", () => {
     await closeYear(2016, d("2017-01-05"));
     expect(await closedThrough()).toEqual(d("2016-12-31"));
     expect((await yearEndReview(2016, d("2017-01-05"))).locked).toBe(true);
+    // Once last year is locked, the page opens on this year.
+    expect((await yearEndReview(null, d("2017-01-05"))).year).toBe(2017);
     // Locking again, or an earlier year, never moves the lock back.
     await closeYear(2015, d("2017-01-05"));
     expect(await closedThrough()).toEqual(d("2016-12-31"));

@@ -1,7 +1,7 @@
 import Decimal from "decimal.js";
 import { db } from "@/lib/db";
 import { today } from "@/lib/dates";
-import { balanceSheet, CODES, generalLedger, incomeStatement, SECTIONS, totals, trialBalance, type GlEntry, type GlLine } from "./gl";
+import { balanceSheet, CODES, generalLedger, incomeStatement, SECTIONS, totals, trialBalance, type GlEntry, type GlLine, type Ledger } from "./gl";
 import { UserError } from "./errors";
 import { closedThrough, setClosedThrough } from "./lock";
 
@@ -29,22 +29,34 @@ export type YearEndCheck = {
 export const yearStart = (y: number) => new Date(Date.UTC(y, 0, 1));
 export const yearEndDay = (y: number) => new Date(Date.UTC(y, 11, 31));
 
-/** The year to show first: the last one ended and not yet locked, otherwise this year. */
-export async function defaultYear(now = today()) {
-  const closed = await closedThrough();
-  const last = now.getUTCFullYear() - 1;
-  return !closed || closed < yearEndDay(last) ? last : now.getUTCFullYear();
+/**
+ * The years worth closing: this year and each earlier one the books have anything in, latest first.
+ * The year shown first is this one. From January to March, while last year is usually being
+ * closed, it is last year instead, if it had income or expenses and isn't locked yet.
+ */
+export function yearsOf(gl: Ledger, closed: Date | null, now = today()) {
+  const current = now.getUTCFullYear();
+  const first = gl.entries.find((e) => e.kind !== "carry")?.date.getUTCFullYear() ?? current;
+  const years: number[] = [];
+  for (let y = current; y >= Math.min(first, current) && years.length < 6; y--) years.push(y);
+  const last = current - 1;
+  const lastHasProfit = gl.entries.some((e) => e.kind === "closing" && e.date.getTime() === yearEndDay(last).getTime());
+  const closingSeason = now.getUTCMonth() < 3;
+  const shown = closingSeason && lastHasProfit && !(closed && closed >= yearEndDay(last)) ? last : current;
+  return { years, shown };
 }
 
-export async function yearEndReview(year: number, now = today()) {
+/** The year asked for when the books have it, otherwise the one to show first. */
+export async function yearEndReview(asked: number | null, now = today()) {
+  const [gl, closed] = await Promise.all([generalLedger(), closedThrough()]);
+  const { years, shown } = yearsOf(gl, closed, now);
+  const year = asked !== null && years.includes(asked) ? asked : shown;
   const start = yearStart(year);
   const end = yearEndDay(year);
   const ended = now > end;
   const inYear = { gte: start, lte: end };
 
-  const [gl, closed, drafts, credits, deliveries, arrived, estimated, chequesIn, chequesOut, firstYear] = await Promise.all([
-    generalLedger(),
-    closedThrough(),
+  const [drafts, credits, deliveries, arrived, estimated, chequesIn, chequesOut] = await Promise.all([
     db.invoice.findMany({ where: { status: "DRAFT", date: inYear }, include: { customer: true }, orderBy: { date: "asc" } }),
     db.creditNote.findMany({ where: { status: "DRAFT", date: inYear }, include: { customer: true }, orderBy: { date: "asc" } }),
     db.deliveryNote.findMany({ where: { status: "OPEN", date: inYear }, include: { customer: true }, orderBy: { date: "asc" } }),
@@ -52,7 +64,6 @@ export async function yearEndReview(year: number, now = today()) {
     db.shipmentCharge.findMany({ where: { estimated: true, shipment: { OR: [{ invoiceDate: inYear }, { invoiceDate: null, orderDate: inYear }] } }, include: { shipment: true }, orderBy: { id: "asc" } }),
     db.cheque.findMany({ where: { direction: "RECEIVED", status: { in: ["PENDING", "DEPOSITED"] }, dueDate: { lte: end } }, include: { customer: true }, orderBy: { dueDate: "asc" } }),
     db.cheque.findMany({ where: { direction: "ISSUED", status: "PENDING", dueDate: { lte: end } }, include: { supplier: true }, orderBy: { dueDate: "asc" } }),
-    db.invoice.aggregate({ _min: { date: true } }),
   ]);
 
   const docs = <T,>(rows: T[], f: (r: T) => YearEndDoc) => rows.slice(0, SHOWN).map(f);
@@ -98,9 +109,6 @@ export async function yearEndReview(year: number, now = today()) {
     .filter((m) => !m.balance.isZero());
 
   const locked = !!closed && closed >= end;
-  const firstSeen = Math.min(firstYear._min.date?.getUTCFullYear() ?? now.getUTCFullYear(), ...gl.entries.slice(0, 1).map((e) => e.date.getUTCFullYear()));
-  const years: number[] = [];
-  for (let y = now.getUTCFullYear(); y >= firstSeen && years.length < 6; y--) years.push(y);
 
   return {
     year,
