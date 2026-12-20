@@ -199,4 +199,13 @@ export const rfq: Record<string, string> = {
   "Confirm {n} purchase orders": "تأكيد {n} أوامر شراء",
   "This product is on more than one line.": "هذا المنتج موجود في أكثر من سطر.",
   "Already on line {n}. Put the total quantity on one line.": "موجود بالفعل في السطر {n}. ضع الكمية الإجمالية في سطر واحد.",
+  "Download confirmation sheet": "تحميل ملف التأكيد",
+  "Confirmation sheet": "ملف التأكيد",
+  "Cost per unit": "التكلفة للوحدة",
+  "Last bought": "آخر شراء",
+  "Never bought": "لم يُشترَ من قبل",
+  "Total in {currency}": "الإجمالي ({currency})",
+  "Cost per unit is what each product cost the last time it was bought, in the currency it was bought in.": "التكلفة للوحدة هي سعر آخر مرة اشترينا فيها الصنف، بنفس العملة التي اشتريناه بها.",
+  "{n} products never bought before are not in the totals.": "{n} من الأصناف لم تُشترَ من قبل وليست ضمن الإجمالي.",
+  "Download the confirmation sheet to see roughly what the order will cost.": "حمّل ملف التأكيد لتعرف تقريبًا تكلفة الطلب.",
 };

@@ -1,6 +1,7 @@
 import ExcelJS from "exceljs";
 import { formatDate } from "@/lib/dates";
 import { readDate, type Cell } from "@/lib/import/kinds";
+import { byName } from "@/lib/sort";
 
 /**
  * The Excel sheet sent to suppliers for a request for quotation, and reading it back when they reply.
@@ -48,7 +49,9 @@ export type SheetInput = {
   quotes?: Map<number, { unitPrice?: Cell; leadTimeDays?: Cell }>;
 };
 
-export async function buildSheet({ rfq, supplier, lines, quotes }: SheetInput): Promise<Buffer> {
+export async function buildSheet({ rfq, supplier, lines: given, quotes }: SheetInput): Promise<Buffer> {
+  // Products A to Z. The hidden sheet records which line each # is, so a reply still matches.
+  const lines = byName(given, (l) => l.item.name);
   const book = new ExcelJS.Workbook();
   book.creator = "VIOCHEM";
   const sheet = book.addWorksheet("Quotation");

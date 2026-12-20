@@ -1,25 +1,47 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { SearchSelect } from "@/components/search-select";
 import { productOption } from "@/lib/pick";
 import { useT } from "@/i18n/client";
 import { RemoveIconButton } from "@/components/line-buttons";
+import { compareNames } from "@/lib/sort";
 
 export type PickItem = { id: number; code: string; name: string; publicName?: string | null; otherNames?: string | null; cas: string | null; unit: string };
 type Row = { key: number; itemId: string; qty: string };
 
-/** The products to ask about: pick each one, see its CAS number, type the quantity. */
+/** Products A to Z; lines with no product picked yet stay at the bottom, in the order they were added. */
+function sorted(rows: Row[], byId: Map<string, PickItem>): Row[] {
+  const name = (r: Row) => byId.get(r.itemId)?.name;
+  const picked = rows.filter((r) => name(r)).sort((a, b) => compareNames(name(a)!, name(b)!));
+  return [...picked, ...rows.filter((r) => !name(r))];
+}
+
+/** The products to ask about: pick each one, see its CAS number, type the quantity. Kept A to Z as products are picked. */
 export function ProductRows({ items, initial }: { items: PickItem[]; initial: { itemId: number; qty: string }[] }) {
   const t = useT();
+  const byId = useMemo(() => new Map(items.map((i) => [String(i.id), i])), [items]);
   const [rows, setRows] = useState<Row[]>(() => {
     const start = initial.map((r, i) => ({ key: i, itemId: String(r.itemId), qty: r.qty }));
-    return start.length ? start : [{ key: 0, itemId: "", qty: "" }];
+    return start.length ? sorted(start, byId) : [{ key: 0, itemId: "", qty: "" }];
   });
   const [next, setNext] = useState(rows.length);
-  const byId = new Map(items.map((i) => [String(i.id), i]));
   const options = useMemo(() => items.map((i) => productOption(i)), [items]);
   const set = (key: number, patch: Partial<Row>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
+  // A product just picked moves to its place A to Z; its quantity box follows it, ready to type in.
+  const qtyBoxes = useRef(new Map<number, HTMLInputElement>());
+  const moved = useRef<number | null>(null);
+  useEffect(() => {
+    if (moved.current === null) return;
+    const box = qtyBoxes.current.get(moved.current);
+    moved.current = null;
+    box?.scrollIntoView({ block: "nearest" });
+    box?.focus();
+  }, [rows]);
+  const pick = (key: number, itemId: string) => {
+    setRows((rs) => sorted(rs.map((r) => (r.key === key ? { ...r, itemId } : r)), byId));
+    if (itemId) moved.current = key;
+  };
   // A product picked on more than one line: the server refuses to save that, so show it here first.
   const firstLine = new Map<string, number>();
   rows.forEach((r, i) => r.itemId && !firstLine.has(r.itemId) && firstLine.set(r.itemId, i + 1));
@@ -56,7 +78,7 @@ export function ProductRows({ items, initial }: { items: PickItem[]; initial: { 
                   <SearchSelect
                     name={`item_${i}`}
                     value={r.itemId}
-                    onChange={(v) => set(r.key, { itemId: v })}
+                    onChange={(v) => pick(r.key, v)}
                     aria-label={t("Product")}
                     options={options}
                     placeholder={t("Choose…")}
@@ -71,7 +93,7 @@ export function ProductRows({ items, initial }: { items: PickItem[]; initial: { 
                 <td className="break-words font-mono text-xs text-slate-600">{item?.cas ?? ""}</td>
                 <td>
                   <div className="flex items-center gap-2">
-                    <input name={`qty_${i}`} value={r.qty} onChange={(e) => set(r.key, { qty: e.target.value })} inputMode="decimal" aria-label={t("Quantity")} className={`${input} w-24 text-end`} />
+                    <input name={`qty_${i}`} ref={(el) => { if (el) qtyBoxes.current.set(r.key, el); else qtyBoxes.current.delete(r.key); }} value={r.qty} onChange={(e) => set(r.key, { qty: e.target.value })} inputMode="decimal" aria-label={t("Quantity")} className={`${input} w-24 text-end`} />
                     <span className="text-xs text-slate-500">{item ? t(item.unit) : ""}</span>
                   </div>
                 </td>

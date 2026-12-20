@@ -63,14 +63,20 @@ export default async function RfqPage({ params }: PageProps<"/rfqs/[id]">) {
         title={<span className="flex items-center gap-3">{rfq.number} <RfqStatusBadge status={rfq.status} /></span>}
         subtitle={<>{t.date(rfq.date)}{rfq.neededBy && ` · ${t("needed by {date}", { date: t.date(rfq.neededBy) })}`}{rfq.currency && ` · ${rfq.currency}`}{rfq.incoterm && ` · ${rfq.incoterm}`}</>}
         back={{ href: "/rfqs", label: t("Requests for quotation") }}
-        actions={rfq.lines.length > 0 && <ButtonLink href={`/rfqs/${id}/sheet`}>{t("Download sheet for suppliers")}</ButtonLink>}
+        actions={rfq.lines.length > 0 && (
+          <>
+            <ButtonLink href={`/rfqs/${id}/confirm-sheet`} variant="secondary">{t("Download confirmation sheet")}</ButtonLink>
+            <ButtonLink href={`/rfqs/${id}/sheet`}>{t("Download sheet for suppliers")}</ButtonLink>
+          </>
+        )}
       />
 
       {isOpen && !hasQuotes && (
-        <ol className="mb-6 grid gap-2 text-sm text-slate-600 sm:grid-cols-3">
+        <ol className="mb-6 grid gap-2 text-sm text-slate-600 sm:grid-cols-2 lg:grid-cols-4">
           <li className="rounded-lg border border-slate-200 bg-white px-4 py-3"><span className="font-semibold text-slate-900">1.</span> {t("Check the products and quantities.")}</li>
-          <li className="rounded-lg border border-slate-200 bg-white px-4 py-3"><span className="font-semibold text-slate-900">2.</span> {t("Download the sheet and send it to your suppliers.")}</li>
-          <li className="rounded-lg border border-slate-200 bg-white px-4 py-3"><span className="font-semibold text-slate-900">3.</span> {t("Upload each reply here as it comes back.")}</li>
+          <li className="rounded-lg border border-slate-200 bg-white px-4 py-3"><span className="font-semibold text-slate-900">2.</span> {t("Download the confirmation sheet to see roughly what the order will cost.")}</li>
+          <li className="rounded-lg border border-slate-200 bg-white px-4 py-3"><span className="font-semibold text-slate-900">3.</span> {t("Download the sheet and send it to your suppliers.")}</li>
+          <li className="rounded-lg border border-slate-200 bg-white px-4 py-3"><span className="font-semibold text-slate-900">4.</span> {t("Upload each reply here as it comes back.")}</li>
         </ol>
       )}
 

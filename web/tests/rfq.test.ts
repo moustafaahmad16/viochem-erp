@@ -3,6 +3,8 @@ import ExcelJS from "exceljs";
 import { beforeAll, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import { parseInputDate } from "@/lib/dates";
+import { buildConfirmSheet, confirmRows, lastCosts, totalsByCurrency } from "@/lib/rfq/confirm-sheet";
+import { translator } from "@/i18n/core";
 import { buildSheet, readReply } from "@/lib/rfq/sheet";
 import { receiveShipment } from "@/lib/services/inventory";
 import { addRfqLine, analyseRfq, createRfq, dayMonthSwapped, inviteSupplier, loadReply, orderPlan, orderSuggested, saveLines, totalQuantities, saveQuote, setRate } from "@/lib/services/rfq";
@@ -228,6 +230,67 @@ describe("products", () => {
     lines = await db.rfqLine.findMany({ where: { rfqId: r.id } });
     expect(lines.map((l) => [l.itemId, n(l.qty)])).toEqual([[itemB, 7]]);
     await expect(saveLines(r.id, [{ itemId: itemB, qty: 1 }, { itemId: itemB, qty: 2 }])).rejects.toThrow("A product is listed twice.");
+  });
+});
+
+describe("A to Z", () => {
+  let rfq2: number, itemC: number;
+  beforeAll(async () => {
+    // Opening stock, valued in pounds, with no import behind it.
+    itemC = (await db.item.create({ data: { code: "RFQ-C", name: "RFQ Benzaldehyde" } })).id;
+    await db.lot.create({ data: { lotNo: "RFQ-C-OPEN", itemId: itemC, receivedDate: d("2036-06-01"), qtyReceived: 5, qtyOnHand: 5, unitCostEgp: 120 } });
+    // Typed in the wrong order on purpose: V, then L, then B.
+    rfq2 = (await createRfq({ date: d("2037-05-01"), replyBy: null, neededBy: null, notes: null, lines: [{ itemId: itemB, qty: 30 }, { itemId: itemA, qty: 200 }, { itemId: itemC, qty: 10 }] })).id;
+  });
+
+  it("lists the products A to Z on the request and on the sheet for suppliers, and still reads replies right", async () => {
+    expect((await analyseRfq(rfq2)).lines.map((l) => l.name)).toEqual(["RFQ Benzaldehyde", "RFQ Linalool", "RFQ Vanillin"]);
+
+    const rfq = await db.rfq.findUniqueOrThrow({ where: { id: rfq2 }, include: { lines: { include: { item: true }, orderBy: { id: "asc" } } } });
+    const book = new ExcelJS.Workbook();
+    await book.xlsx.load((await buildSheet({ rfq, lines: rfq.lines })) as unknown as ArrayBuffer);
+    const sheet = book.getWorksheet("Quotation")!;
+    let head = 0;
+    sheet.eachRow((row, i) => { if (row.getCell(1).value === "#") head = i; });
+    expect([1, 2, 3].map((i) => sheet.getRow(head + i).getCell(3).value)).toEqual(["RFQ Benzaldehyde", "RFQ Linalool", "RFQ Vanillin"]);
+
+    // A price typed beside Vanillin (#3) lands on the Vanillin line.
+    sheet.getRow(head + 3).getCell(5).value = 7;
+    const reply = await readReply((await book.xlsx.writeBuffer()) as ArrayBuffer);
+    const vanillin = rfq.lines.find((l) => l.itemId === itemB)!.id;
+    expect(reply.rows.filter((r) => r.unitPrice).map((r) => [r.lineId, r.unitPrice])).toEqual([[vanillin, "7"]]);
+  });
+
+  it("downloads a confirmation sheet: A to Z, the quantity, and the last cost in the currency it was bought in", async () => {
+    const rfq = await db.rfq.findUniqueOrThrow({ where: { id: rfq2 }, include: { lines: { include: { item: true } } } });
+    const rows = confirmRows(rfq.lines, await lastCosts(rfq.lines.map((l) => l.itemId)));
+    // Linalool last came in from Supplier One at 10 USD; Benzaldehyde is opening stock at EGP 120; Vanillin was never bought.
+    expect(rows.map((r) => [r.name, n(r.qty), r.cost?.currency ?? null, n(r.cost?.unitPrice), n(r.total)])).toEqual([
+      ["RFQ Benzaldehyde", 10, "EGP", 120, 1200],
+      ["RFQ Linalool", 200, "USD", 10, 2000],
+      ["RFQ Vanillin", 30, null, null, null],
+    ]);
+    expect(totalsByCurrency(rows).map((x) => [x.currency, n(x.amount)])).toEqual([["USD", 2000], ["EGP", 1200]]);
+
+    const book = new ExcelJS.Workbook();
+    await book.xlsx.load((await buildConfirmSheet(rfq, rows, translator("en"))) as unknown as ArrayBuffer);
+    const sheet = book.getWorksheet("Confirmation")!;
+    let head = 0;
+    sheet.eachRow((row, i) => { if (row.getCell(1).value === "#") head = i; });
+    expect((sheet.getRow(head).values as unknown[]).slice(1)).toEqual(["#", "Product", "CAS", "Quantity", "Currency", "Cost per unit", "Total", "Last bought"]);
+    expect([1, 2, 3].map((i) => { const r = sheet.getRow(head + i); return [r.getCell(2).value, r.getCell(4).value, r.getCell(5).value, r.getCell(6).value, r.getCell(7).value]; })).toEqual([
+      ["RFQ Benzaldehyde", 10, "EGP", 120, 1200],
+      ["RFQ Linalool", 200, "USD", 10, 2000],
+      ["RFQ Vanillin", 30, "", "Never bought", null],
+    ]);
+    const totals: unknown[][] = [];
+    sheet.eachRow((row) => { if (String(row.getCell(2).value).startsWith("Total in")) totals.push([row.getCell(2).value, row.getCell(7).value]); });
+    expect(totals).toEqual([["Total in USD", 2000], ["Total in EGP", 1200]]);
+
+    // In Arabic the sheet reads right to left.
+    const ar = new ExcelJS.Workbook();
+    await ar.xlsx.load((await buildConfirmSheet(rfq, rows, translator("ar"))) as unknown as ArrayBuffer);
+    expect(ar.getWorksheet("Confirmation")!.views[0].rightToLeft).toBe(true);
   });
 });
 
