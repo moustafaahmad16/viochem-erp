@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { ActionForm, Field, Select, Submit } from "@/components/forms";
 import { Badge, ButtonLink, Card, PageHeader, Table } from "@/components/ui";
 import { getT } from "@/i18n/server";
@@ -72,6 +73,7 @@ export default async function ChartPage() {
             <p className="mb-3 text-sm text-slate-600">
               {closed ? t("Closed up to {date}. Nothing dated on or before it can be added, changed, cancelled or removed.", { date: t.date(closed) }) : t("Open. Close a month once its VAT return is filed, and a year once its accounts are final.")}
             </p>
+            <p className="mb-3 text-sm"><Link href="/ledger/year-end" className="font-medium text-brand-700 hover:underline">{t("Closing the year: checklist and closing entry")}</Link></p>
             {userCan(user, "edit:ledger") && (
               <ActionForm action={closeBooks}>
                 <Field label={t("Closed up to")} name="closedThrough" type="date" defaultValue={toInputDate(closed)} hint={t("Leave empty to open the books again. A mistake found later is corrected with a credit note or a journal entry dated after this day.")} />
