@@ -12,6 +12,7 @@ import { requireAccess } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { UserError } from "@/lib/services/errors";
 import { createJournal, deleteJournal } from "@/lib/services/journal";
+import { closeYear as lockYear } from "@/lib/services/year-end";
 
 export async function addLedgerAccount(_: FormState, fd: FormData): Promise<FormState> {
   await requireAccess("edit:ledger");
@@ -69,6 +70,17 @@ export async function closeBooks(_: FormState, fd: FormData): Promise<FormState>
     await setClosedThrough(through);
     revalidatePath("/ledger", "layout");
     return { ok: through ? `Books closed up to ${formatDate(through)}.` : "The books are open." };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function closeYear(year: number): Promise<FormState> {
+  await requireAccess("edit:ledger");
+  try {
+    const through = await lockYear(year);
+    revalidatePath("/ledger", "layout");
+    return { ok: `Books closed up to ${formatDate(through)}.` };
   } catch (e) {
     return fail(e);
   }
