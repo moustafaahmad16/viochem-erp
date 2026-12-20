@@ -9,9 +9,10 @@ import { currentUser } from "@/lib/auth";
 import { toInputDate, today } from "@/lib/dates";
 import { money } from "@/lib/format";
 import { userCan } from "@/lib/permissions";
-import { defaultYear, yearEndReview, type YearEndCheck } from "@/lib/services/year-end";
+import { yearEndReview, type YearEndCheck } from "@/lib/services/year-end";
 import { closeYear } from "../actions";
 import { AccountLink, Amount, codedName } from "../parts";
+import { YearEndGuide } from "./guide";
 
 export async function generateMetadata() {
   return { title: (await getT())("Closing the year") };
@@ -115,8 +116,8 @@ export default async function YearEndPage({ searchParams }: PageProps<"/ledger/y
   const sp = await searchParams;
   const now = today();
   const asked = Number(sp.year);
-  const year = Number.isInteger(asked) && asked > 2000 && asked <= now.getUTCFullYear() ? asked : await defaultYear(now);
-  const [r, t, user] = await Promise.all([yearEndReview(year, now), getT(), currentUser()]);
+  const [r, t, user] = await Promise.all([yearEndReview(Number.isInteger(asked) ? asked : null, now), getT(), currentUser()]);
+  const year = r.year;
   const names = r.names;
   const next = year + 1;
   const endText = t.date(r.end);
@@ -133,6 +134,7 @@ export default async function YearEndPage({ searchParams }: PageProps<"/ledger/y
         title={t("Closing the year {year}", { year })}
         subtitle={t("Finish the year's work, check the figures, then lock the year. The closing entry itself is booked by the system.")}
         back={{ href: "/ledger", label: t("Chart of accounts") }}
+        actions={<YearEndGuide />}
       />
 
       <nav className="mb-4 flex flex-wrap gap-1 text-sm" aria-label={t("Year")}>
@@ -153,9 +155,9 @@ export default async function YearEndPage({ searchParams }: PageProps<"/ledger/y
         <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           {!r.ended
             ? t("{year} ends on {date}. Clear the list below before then; lock the year once the accountant has approved the figures.", { year, date: endText })
-            : !r.locked
-              ? t("{year} has ended and its closing entry is booked, but the year isn't locked yet: changes dated in {year} would still change it.", { year })
-              : t("The books are locked, but {year} has no closing entry: it had no income or expenses.", { year })}
+            : !r.closing.booked
+              ? t("{year} had no income or expenses in the system, so there is nothing to close.", { year })
+              : t("{year} has ended and its closing entry is booked, but the year isn't locked yet: changes dated in {year} would still change it.", { year })}
         </div>
       )}
 
@@ -164,7 +166,7 @@ export default async function YearEndPage({ searchParams }: PageProps<"/ledger/y
           {r.toFix === 0 ? t("Nothing left open in {year}.", { year }) : t("Things left to finish: {n}.", { n: r.toFix })}
         </Step>
         <Step n={2} done={closedDone} title={t("Closing entry · automatic")}>
-          {closedDone ? t("Booked on {date}.", { date: endText }) : t("Booked by the system on {date}, dated {end}.", { date: jan1, end: endText })}
+          {closedDone ? t("Booked on {date}.", { date: endText }) : r.ended ? t("Nothing to close: no income or expenses.") : t("Booked by the system on {date}, dated {end}.", { date: jan1, end: endText })}
         </Step>
         <Step n={3} done={r.locked} title={t("Lock the year · you")}>
           {r.locked ? t("Locked up to {date}.", { date: t.date(r.closed!) }) : t("After the accountant approves the figures.")}
