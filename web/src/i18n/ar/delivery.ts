@@ -42,4 +42,5 @@ export const delivery: Record<string, string> = {
   "The serial printed on your delivery note book.": "الرقم المسلسل المطبوع على دفتر أذون التسليم عندك.",
   "Delivery note number is required.": "رقم إذن التسليم مطلوب.",
   "Delivery note number {number} is already used.": "رقم إذن التسليم {number} مستخدم بالفعل.",
+  "+{n} more": "+{n} أخرى",
 };
