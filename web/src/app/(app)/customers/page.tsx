@@ -8,6 +8,7 @@ import { money, pct } from "@/lib/format";
 import { customerSort } from "@/lib/reports/definitions";
 import { customerRanking } from "@/lib/services/rankings";
 import { getT } from "@/i18n/server";
+import { canSeeMoney } from "@/lib/auth";
 import { ListSearch, Pager } from "@/components/list-tools";
 import { listHref } from "@/lib/format";
 import { nameMatches, PAGE_SIZE, pageParam, queryParam, slicePage } from "@/lib/paging";
@@ -29,7 +30,9 @@ const SORTS = [
 export default async function CustomersPage({ searchParams }: PageProps<"/customers">) {
   const t = await getT();
   const params = await searchParams;
-  const sort = customerSort(params.sort);
+  // A role that hides money sees names only, A to Z: even the order of a sales ranking says something.
+  const sees = await canSeeMoney();
+  const sort = sees ? customerSort(params.sort) : "name";
   const search = queryParam(params);
   const page = pageParam(params);
   // Each keeps its place in the whole ranking, so a search still shows where it stands.
@@ -47,7 +50,7 @@ export default async function CustomersPage({ searchParams }: PageProps<"/custom
         subtitle={t("{n} customers", { n: rows.length })}
         actions={
           <>
-            <ExportButtons report="customers" query={{ sort }} />
+            {sees && <ExportButtons report="customers" query={{ sort }} />}
             <a href="#add" className="inline-flex items-center rounded-lg bg-brand-600 px-3.5 py-2 text-sm font-medium text-white shadow-sm hover:bg-brand-700">{t("Add a customer")}</a>
           </>
         }
@@ -55,28 +58,28 @@ export default async function CustomersPage({ searchParams }: PageProps<"/custom
       <BulkPrint kind="statements">
       <Card padded={false} className="mb-6">
         <div className="flex flex-wrap items-center gap-1 border-b border-slate-100 p-3">
-          {SORTS.map((s) => (
+          {sees && SORTS.map((s) => (
             <a key={s.key} href={listHref("/customers", { sort: s.key === "sales" ? undefined : s.key, q: search || undefined })} className={pill(sort === s.key)}>{t(s.label)}</a>
           ))}
           <div className="ms-2 w-full sm:w-auto"><ListSearch placeholder={t("Search customers by name")} /></div>
-          <span className="ms-auto text-xs text-slate-500">{t("Sales over the last 12 months, balances today")}</span>
+          {sees && <span className="ms-auto text-xs text-slate-500">{t("Sales over the last 12 months, balances today")}</span>}
         </div>
         <Table
           head={
             <tr>
-              <th className="w-8"><SelectAllBox ids={shown.map((r) => r.id)} /></th>
+              {sees && <th className="w-8"><SelectAllBox ids={shown.map((r) => r.id)} /></th>}
               {ranked && <th className="num">#</th>}
               <th>{t("Customer")}</th>
-              <th className="num">{t("Sales (EGP)")}</th>
-              <th className="num">{t("Margin (EGP)")}</th>
+              {sees && <th className="num">{t("Sales (EGP)")}</th>}
+              {sees && <th className="num">{t("Margin (EGP)")}</th>}
               <th className="num">{t("Invoices")}</th>
               <th>{t("Last invoice")}</th>
-              <th className="num">{t("Balance (EGP)")}</th>
-              <th className="num">{t("Overdue (EGP)")}</th>
+              {sees && <th className="num">{t("Balance (EGP)")}</th>}
+              {sees && <th className="num">{t("Overdue (EGP)")}</th>}
             </tr>
           }
           empty={search ? t("No customers match “{text}”.", { text: search }) : t("No customers yet.")}
-          footer={rows.length > 0 && (
+          footer={sees && rows.length > 0 && (
             <tr>
               <td />
               {ranked && <td />}
@@ -95,9 +98,10 @@ export default async function CustomersPage({ searchParams }: PageProps<"/custom
         >
           {shown.map((r) => (
             <tr key={r.id}>
-              <td><SelectBox id={r.id} label={r.name} /></td>
+              {sees && <td><SelectBox id={r.id} label={r.name} /></td>}
               {ranked && <td className="num text-slate-500">{r.rank}</td>}
               <td><RowLink href={`/customers/${r.id}`}>{r.name}</RowLink></td>
+              {sees && <>
               <td className="num">
                 {!r.sales.isZero() && money(r.sales, 0)}
                 {!r.share.isZero() && <Share value={r.share} />}
@@ -110,10 +114,13 @@ export default async function CustomersPage({ searchParams }: PageProps<"/custom
                   </>
                 )}
               </td>
+              </>}
               <td className="num">{r.invoices || ""}</td>
               <td className="whitespace-nowrap">{t.date(r.lastInvoice)}</td>
+              {sees && <>
               <td className={`num font-medium ${r.balance.lt(0) ? "text-brand-700" : ""}`}>{r.balance.isZero() ? "" : money(r.balance, 0)}</td>
               <td className={`num ${r.overdue.gt(0) ? "font-medium text-red-700" : ""}`}>{r.overdue.isZero() ? "" : money(r.overdue, 0)}</td>
+              </>}
             </tr>
           ))}
         </Table>

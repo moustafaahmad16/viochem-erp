@@ -1,4 +1,5 @@
 import { availability, NOTHING } from "@/lib/services/reservations";
+import { canSeeMoney } from "@/lib/auth";
 import Decimal from "decimal.js";
 import { Badge, ButtonLink, Card, PageHeader, RowLink, Table } from "@/components/ui";
 import { addDays, today } from "@/lib/dates";
@@ -13,7 +14,7 @@ export async function generateMetadata() {
 
 export default async function StockPage() {
   const t = await getT();
-  const [rows, low, held] = await Promise.all([stockSummary(), lowStock(), availability()]);
+  const [rows, low, held, sees] = await Promise.all([stockSummary(), lowStock(), availability(), canSeeMoney()]);
   const lowIds = new Set(low.map((r) => r.itemId));
   const total = rows.reduce((sum, r) => sum.plus(r.value), new Decimal(0));
   const soon = addDays(today(), 90);
@@ -22,19 +23,19 @@ export default async function StockPage() {
     <>
       <PageHeader
         title={t("Stock on hand")}
-        subtitle={<>{t("Valued at landed cost:")} <span className="font-semibold text-slate-800">{t.egp(money(total))}</span></>}
+        subtitle={sees ? <>{t("Valued at landed cost:")} <span className="font-semibold text-slate-800">{t.egp(money(total))}</span></> : t("{n} products", { n: rows.length })}
         actions={
           <>
             {low.length > 0 && <ButtonLink href="/reports/low-stock" variant="secondary">{t("{n} running low", { n: low.length })}</ButtonLink>}
-            <ButtonLink href="/stock/opening" variant="secondary">{t("Add opening stock")}</ButtonLink>
+            {sees && <ButtonLink href="/stock/opening" variant="secondary">{t("Add opening stock")}</ButtonLink>}
           </>
         }
       />
       <Card padded={false}>
         <Table
-          head={<tr><th>{t("Product")}</th><th className="num">{t("On hand")}</th><th className="num">{t("Reserved")}</th><th className="num">{t("Free")}</th><th className="num">{t("Batches")}</th><th>{t("Next expiry")}</th><th className="num">{t("Avg cost / unit")}</th><th className="num">{t("Value (EGP)")}</th></tr>}
+          head={<tr><th>{t("Product")}</th><th className="num">{t("On hand")}</th><th className="num">{t("Reserved")}</th><th className="num">{t("Free")}</th><th className="num">{t("Batches")}</th><th>{t("Next expiry")}</th>{sees && <><th className="num">{t("Avg cost / unit")}</th><th className="num">{t("Value (EGP)")}</th></>}</tr>}
           empty={t("No stock yet. Receive a shipment or add the stock you already have.")}
-          footer={rows.length > 0 && <tr><td colSpan={7}>{t("Total")}</td><td className="num">{money(total)}</td></tr>}
+          footer={sees && rows.length > 0 && <tr><td colSpan={7}>{t("Total")}</td><td className="num">{money(total)}</td></tr>}
         >
           {rows.map((r) => (
             <tr key={r.itemId} className="hover:bg-slate-50">
@@ -51,8 +52,8 @@ export default async function StockPage() {
               })()}
               <td className="num">{r.lots}</td>
               <td className={r.nextExpiry && r.nextExpiry <= soon ? "font-medium text-amber-700" : ""}>{t.date(r.nextExpiry)}</td>
-              <td className="num">{money(r.value.div(r.qty))}</td>
-              <td className="num">{money(r.value)}</td>
+              {sees && <td className="num">{money(r.value.div(r.qty))}</td>}
+              {sees && <td className="num">{money(r.value)}</td>}
             </tr>
           ))}
         </Table>

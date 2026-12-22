@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { canSeeMoney } from "@/lib/auth";
 import { ActionForm, Field, Submit } from "@/components/forms";
 import { Badge, Card, Detail, PageHeader, RowLink, Table } from "@/components/ui";
 import { db } from "@/lib/db";
@@ -12,6 +13,7 @@ const KIND = { OPENING: "Opening stock", RECEIPT: "Received", SALE: "Sold", ADJU
 export default async function BatchPage({ params }: PageProps<"/stock/batches/[id]">) {
   const t = await getT();
   const id = Number((await params).id);
+  const sees = await canSeeMoney();
   const lot = await db.lot.findUnique({
     where: { id },
     include: {
@@ -63,8 +65,8 @@ export default async function BatchPage({ params }: PageProps<"/stock/batches/[i
             <dl className="grid grid-cols-2 gap-4">
               <Detail label={t("On hand")}>{qty(lot.qtyOnHand)} {t(lot.item.unit)}</Detail>
               <Detail label={t("Received")}>{qty(lot.qtyReceived)} {t(lot.item.unit)}</Detail>
-              <Detail label={t("Landed cost / unit")}>{t.egp(money(lot.unitCostEgp))}</Detail>
-              <Detail label={t("Value on hand")}>{t.egp(money(Number(lot.qtyOnHand) * Number(lot.unitCostEgp)))}</Detail>
+              {sees && <Detail label={t("Landed cost / unit")}>{t.egp(money(lot.unitCostEgp))}</Detail>}
+              {sees && <Detail label={t("Value on hand")}>{t.egp(money(Number(lot.qtyOnHand) * Number(lot.unitCostEgp)))}</Detail>}
               <Detail label={t("Received on")}>{t.date(lot.receivedDate)}</Detail>
               <Detail label={t("Manufactured")}>{t.date(lot.manufactureDate)}</Detail>
               <Detail label={t("Expiry")}>{t.date(lot.expiryDate)}</Detail>

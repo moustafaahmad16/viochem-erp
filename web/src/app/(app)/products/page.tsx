@@ -1,4 +1,5 @@
 import { ExportButtons } from "@/components/export-buttons";
+import { canSeeMoney } from "@/lib/auth";
 import { Badge, Card, PageHeader, RowLink, Table } from "@/components/ui";
 import { money, qty } from "@/lib/format";
 import { defaultDir, listProducts, MOVEMENT_LABEL, MOVEMENT_MEANING, MOVEMENTS, type ProductSort } from "@/lib/reports/definitions";
@@ -20,7 +21,10 @@ const MOVEMENT_DOT: Record<Movement, string> = { fast: "bg-emerald-500", medium:
 
 export default async function ProductsPage({ searchParams }: PageProps<"/products">) {
   const t = await getT();
-  const sp = await searchParams;
+  const raw = await searchParams;
+  // A role that hides money: no sales value, and no sorting by it either.
+  const sees = await canSeeMoney();
+  const sp = !sees && raw.sort === "revenue" ? { ...raw, sort: undefined } : raw;
   const q = String(sp.q ?? "").trim();
   const { rows: items, sort, dir, movement, counts } = listProducts(await productMovement(), sp);
   const total = MOVEMENTS.reduce((n, m) => n + (counts[m] ?? 0), 0);
@@ -86,7 +90,7 @@ export default async function ProductsPage({ searchParams }: PageProps<"/product
               {heading("cas", "CAS")}
               {heading("movement", t("Movement"))}
               {heading("qty", t("Sold in 12 months"), true)}
-              {heading("revenue", t("Sales (EGP)"), true)}
+              {sees && heading("revenue", t("Sales (EGP)"), true)}
               {heading("rate", t("Sold per month"), true)}
               {heading("lastSale", t("Last sale"))}
               {heading("stock", t("In stock"), true)}
@@ -110,10 +114,10 @@ export default async function ProductsPage({ searchParams }: PageProps<"/product
               </td>
               <td className="whitespace-nowrap"><Badge color={MOVEMENT_COLOR[i.movement]}>{t(MOVEMENT_LABEL[i.movement])}</Badge></td>
               <td className="num" {...blank(i.qty.isZero())}>{i.qty.isZero() ? <Blank /> : `${qty(i.qty)} ${t(i.unit)}`}</td>
-              <td className="num" {...blank(i.revenue.isZero())}>
+              {sees && <td className="num" {...blank(i.revenue.isZero())}>
                 {i.revenue.isZero() ? <Blank /> : money(i.revenue, 0)}
                 {!i.share.isZero() && <Share value={i.share} />}
-              </td>
+              </td>}
               <td className="num" {...blank(i.monthlyRate.isZero())}>{i.monthlyRate.isZero() ? <Blank /> : `${qty(i.monthlyRate.toDecimalPlaces(1))} ${t(i.unit)}`}</td>
               <td className="whitespace-nowrap" {...blank(!i.lastSale)}>{i.lastSale ? t.date(i.lastSale) : <Blank />}</td>
               <td className="num whitespace-nowrap">

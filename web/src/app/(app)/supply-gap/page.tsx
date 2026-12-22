@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { currentAccess } from "@/lib/auth";
+import { canEditPath } from "@/lib/permissions";
 import { ButtonLink, Card, PageHeader, RowLink, Table } from "@/components/ui";
 import { qty } from "@/lib/format";
 import { today } from "@/lib/dates";
@@ -25,6 +27,7 @@ const monthsBack = (n: number) => {
 export default async function SupplyGapPage({ searchParams }: PageProps<"/supply-gap">) {
   const t = await getT();
   const sp = await searchParams;
+  const askPrices = canEditPath(await currentAccess(), "/rfqs/new");
   const tab = sp.tab === "local" ? "local" : "ours";
   const period = PERIODS.find((p) => p.key === sp.period)?.key ?? "12";
   const handled = sp.show === "handled";
@@ -45,7 +48,7 @@ export default async function SupplyGapPage({ searchParams }: PageProps<"/supply
         actions={
           <>
             <ButtonLink href="/requests" variant="secondary">{t("Customer requests")}</ButtonLink>
-            {tab === "ours" && !handled && toBuy.length > 0 && <ButtonLink href="/rfqs/new?from=gap">{t("Ask suppliers for prices")}</ButtonLink>}
+            {askPrices && tab === "ours" && !handled && toBuy.length > 0 && <ButtonLink href="/rfqs/new?from=gap">{t("Ask suppliers for prices")}</ButtonLink>}
           </>
         }
       />

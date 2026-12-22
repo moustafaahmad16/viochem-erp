@@ -1,4 +1,5 @@
 import { ExportButtons } from "@/components/export-buttons";
+import { canSeeMoney } from "@/lib/auth";
 import { Badge, Card, PageHeader, RowLink, Table, NameLink } from "@/components/ui";
 import { today } from "@/lib/dates";
 import { getT } from "@/i18n/server";
@@ -15,7 +16,7 @@ const WINDOWS = [30, 90, 180, 365];
 export default async function ExpiryPage({ searchParams }: PageProps<"/reports/expiry">) {
   const t = await getT();
   const days = WINDOWS.includes(Number((await searchParams).days)) ? Number((await searchParams).days) : 90;
-  const lots = await expiringLots(days);
+  const [lots, sees] = await Promise.all([expiringLots(days), canSeeMoney()]);
   const now = today();
 
   return (
@@ -29,7 +30,7 @@ export default async function ExpiryPage({ searchParams }: PageProps<"/reports/e
         ))}
       </div>
       <Card padded={false}>
-        <Table head={<tr><th>{t("Batch")}</th><th>{t("Product")}</th><th>{t("Expiry")}</th><th className="num">{t("Days left")}</th><th className="num">{t("On hand")}</th><th className="num">{t("Value (EGP)")}</th></tr>} empty={t("No batches expire in the next {n} days.", { n: days })}>
+        <Table head={<tr><th>{t("Batch")}</th><th>{t("Product")}</th><th>{t("Expiry")}</th><th className="num">{t("Days left")}</th><th className="num">{t("On hand")}</th>{sees && <th className="num">{t("Value (EGP)")}</th>}</tr>} empty={t("No batches expire in the next {n} days.", { n: days })}>
           {lots.map((l) => {
             const left = Math.round((l.expiryDate!.getTime() - now.getTime()) / 86_400_000);
             return (
@@ -39,7 +40,7 @@ export default async function ExpiryPage({ searchParams }: PageProps<"/reports/e
                 <td>{t.date(l.expiryDate)}</td>
                 <td className="num">{left < 0 ? <Badge color="red">{t("Expired")}</Badge> : left <= 30 ? <Badge color="amber">{left}</Badge> : left}</td>
                 <td className="num">{qty(l.qtyOnHand)} {t(l.item.unit)}</td>
-                <td className="num">{money(Number(l.qtyOnHand) * Number(l.unitCostEgp))}</td>
+                {sees && <td className="num">{money(Number(l.qtyOnHand) * Number(l.unitCostEgp))}</td>}
               </tr>
             );
           })}

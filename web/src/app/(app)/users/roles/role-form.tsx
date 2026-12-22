@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { ActionForm, Field, Submit, TextArea, type FormState } from "@/components/forms";
 import { useT } from "@/i18n/client";
-import { AREAS, SECTIONS, SPECIALS, editable, edit, view } from "@/lib/permissions";
+import { AREAS, HIDE_MONEY, SECTIONS, SPECIALS, editable, edit, view } from "@/lib/permissions";
 
 /**
  * A role's name and what it may do: a row for each page, with View and Change ticks, then the special steps.
@@ -22,11 +22,16 @@ export function RoleForm({ action, role, submit }: { action: (s: FormState, fd: 
       }
       return next;
     });
+  // "Hide all money" closes the pages that are only about money: their ticks clear and lock while it is on.
+  const hides = has(HIDE_MONEY);
+  const locked = (a: (typeof AREAS)[number]) => hides && !!a.money;
+  const toggleSpecial = (key: string, on: boolean) =>
+    set(key === HIDE_MONEY && on ? { [key]: true, ...Object.fromEntries(AREAS.filter((a) => a.money).flatMap((a) => [[view(a.key), false], [edit(a.key), false]])) } : { [key]: on });
   const toggleView = (area: string, on: boolean) => set(on ? { [view(area)]: true } : { [view(area)]: false, [edit(area)]: false });
   const toggleEdit = (area: string, on: boolean) => set(on ? { [view(area)]: true, [edit(area)]: true } : { [edit(area)]: false });
   const sectionAll = (section: string, level: "view" | "edit", on: boolean) => {
     const changes: Record<string, boolean> = {};
-    for (const a of AREAS.filter((a) => a.section === section)) {
+    for (const a of AREAS.filter((a) => a.section === section && !locked(a))) {
       if (level === "view") Object.assign(changes, on ? { [view(a.key)]: true } : { [view(a.key)]: false, [edit(a.key)]: false });
       else if (editable(a)) Object.assign(changes, on ? { [view(a.key)]: true, [edit(a.key)]: true } : { [edit(a.key)]: false });
     }
@@ -55,15 +60,16 @@ export function RoleForm({ action, role, submit }: { action: (s: FormState, fd: 
           </thead>
           {SECTIONS.map((section) => {
             const areas = AREAS.filter((a) => a.section === section);
-            const allView = areas.every((a) => has(view(a.key)));
-            const editables = areas.filter(editable);
+            const open = areas.filter((a) => !locked(a));
+            const allView = open.length > 0 && open.every((a) => has(view(a.key)));
+            const editables = open.filter(editable);
             const allEdit = editables.length > 0 && editables.every((a) => has(edit(a.key)));
             return (
               <tbody key={section} className="border-t border-slate-200">
                 <tr className="bg-brand-50/40">
                   <th className="px-3 py-1.5 text-start text-xs font-semibold uppercase tracking-wider text-brand-900/60">{t(section)}</th>
                   <td className="px-3 py-1.5 text-center">
-                    <input type="checkbox" aria-label={t("Open all of {section}", { section: t(section) })} checked={allView} onChange={(e) => sectionAll(section, "view", e.target.checked)} />
+                    <input type="checkbox" aria-label={t("Open all of {section}", { section: t(section) })} checked={allView} disabled={open.length === 0} onChange={(e) => sectionAll(section, "view", e.target.checked)} />
                   </td>
                   <td className="px-3 py-1.5 text-center">
                     {editables.length > 0 && <input type="checkbox" aria-label={t("Change all of {section}", { section: t(section) })} checked={allEdit} onChange={(e) => sectionAll(section, "edit", e.target.checked)} />}
@@ -71,12 +77,15 @@ export function RoleForm({ action, role, submit }: { action: (s: FormState, fd: 
                 </tr>
                 {areas.map((a) => (
                   <tr key={a.key} className="border-t border-slate-100">
-                    <td className="px-3 py-1.5 ps-6 text-slate-700">{t(a.label)}</td>
-                    <td className="px-3 py-1.5 text-center">
-                      <input type="checkbox" aria-label={`${t(a.label)}: ${t("Can open")}`} checked={has(view(a.key))} onChange={(e) => toggleView(a.key, e.target.checked)} />
+                    <td className={`px-3 py-1.5 ps-6 ${locked(a) ? "text-slate-400" : "text-slate-700"}`}>
+                      {t(a.label)}
+                      {locked(a) && <span className="ms-2 text-xs">{t("Closed: this role hides money")}</span>}
                     </td>
                     <td className="px-3 py-1.5 text-center">
-                      {editable(a) ? (
+                      <input type="checkbox" aria-label={`${t(a.label)}: ${t("Can open")}`} checked={has(view(a.key))} disabled={locked(a)} onChange={(e) => toggleView(a.key, e.target.checked)} />
+                    </td>
+                    <td className="px-3 py-1.5 text-center">
+                      {locked(a) ? null : editable(a) ? (
                         <input type="checkbox" aria-label={`${t(a.label)}: ${t("Can change")}`} checked={has(edit(a.key))} onChange={(e) => toggleEdit(a.key, e.target.checked)} />
                       ) : (
                         <span className="text-xs text-slate-400">{t("Report only")}</span>
@@ -94,7 +103,7 @@ export function RoleForm({ action, role, submit }: { action: (s: FormState, fd: 
         <legend className="mb-2 text-sm font-semibold text-slate-800">{t("Special permissions")}</legend>
         {SPECIALS.map((sp) => (
           <label key={sp.key} className="flex items-start gap-2.5 text-sm">
-            <input type="checkbox" className="mt-0.5" checked={has(sp.key)} onChange={(e) => set({ [sp.key]: e.target.checked })} />
+            <input type="checkbox" className="mt-0.5" checked={has(sp.key)} onChange={(e) => toggleSpecial(sp.key, e.target.checked)} />
             <span>
               <span className="font-medium text-slate-800">{t(sp.label)}</span>
               <span className="block text-xs text-slate-500">{t(sp.hint)}</span>

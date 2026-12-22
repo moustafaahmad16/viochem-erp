@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { FormState } from "@/components/forms";
 import { date, decimal, fail, int, optionalDate, required, text } from "@/lib/actions";
-import { requireAccess } from "@/lib/auth";
+import { canSeeMoney, requireAccess, requireMoney } from "@/lib/auth";
 import { shipmentDateProblem } from "@/lib/dates";
 import { db } from "@/lib/db";
 import { UserError } from "@/lib/services/errors";
@@ -28,8 +28,11 @@ function checkDates(etd: Date | null, eta: Date | null, arrival: Date | null) {
   if (problem) throw new UserError(problem);
 }
 
+// A role that hides money still moves a shipment along, fills in its batches and documents and receives it,
+// but never adds prices, costs or exchange rates: those steps call requireMoney, and updateShipment keeps them.
 export async function createShipment(_: FormState, fd: FormData): Promise<FormState> {
   await requireAccess("edit:shipments");
+  await requireMoney();
   let id: number;
   try {
     const etd = optionalDate(fd, "etd");
@@ -74,7 +77,8 @@ export async function updateShipment(id: number, _: FormState, fd: FormData): Pr
     const common = { etd, eta, invoiceDate, dueDate: optionalDate(fd, "dueDate"), supplierInvoiceNo: text(fd, "supplierInvoiceNo"), acidNumber: text(fd, "acidNumber"), notes: text(fd, "notes") };
     // The goods are owed from the invoice date (or the order date), at the shipment's rate: those can't move in closed books.
     const orderDate = s.status === "RECEIVED" ? s.orderDate : date(fd, "orderDate", "Order date");
-    const fxRate = s.status === "RECEIVED" ? s.fxRate.toString() : decimal(fd, "fxRate", "Exchange rate");
+    const sees = await canSeeMoney();
+    const fxRate = s.status === "RECEIVED" || !sees ? s.fxRate.toString() : decimal(fd, "fxRate", "Exchange rate");
     const before = s.invoiceDate ?? s.orderDate;
     const after = invoiceDate ?? orderDate;
     if (before.getTime() !== after.getTime() || fxRate !== s.fxRate.toString()) await assertOpen(db, before, after);
@@ -89,7 +93,7 @@ export async function updateShipment(id: number, _: FormState, fd: FormData): Pr
           ...common,
           status: status as (typeof STATUSES)[number],
           fxRate,
-          allocation: allocation(fd),
+          allocation: sees ? allocation(fd) : s.allocation,
           orderDate,
         },
       });
@@ -127,6 +131,7 @@ const batchDetails = async (fd: FormData) => ({
 
 export async function addLine(id: number, _: FormState, fd: FormData): Promise<FormState> {
   await requireAccess("edit:shipments");
+  await requireMoney();
   try {
     await addBatchLine(id, {
       itemId: int(fd, "itemId", "Product"),
@@ -183,6 +188,7 @@ const accountId = (fd: FormData) => (text(fd, "accountId") ? Number(text(fd, "ac
 // Costs can change after receiving: what is still in stock takes the change, sales already made keep their cost.
 export async function addCharge(id: number, _: FormState, fd: FormData): Promise<FormState> {
   await requireAccess("edit:shipments");
+  await requireMoney();
   const estimated = text(fd, "status") === "estimate";
   try {
     await add(id, {
@@ -205,6 +211,7 @@ export async function addCharge(id: number, _: FormState, fd: FormData): Promise
 /** The invoice for an estimated cost arrived: record the actual amount and how it was paid. */
 export async function settleCharge(id: number, chargeId: number, _: FormState, fd: FormData): Promise<FormState> {
   await requireAccess("edit:shipments");
+  await requireMoney();
   try {
     await settle(id, chargeId, {
       amount: decimal(fd, "amount", "Amount"),
@@ -222,6 +229,7 @@ export async function settleCharge(id: number, chargeId: number, _: FormState, f
 
 export async function removeCharge(id: number, chargeId: number): Promise<FormState> {
   await requireAccess("edit:shipments");
+  await requireMoney();
   try {
     await remove(id, chargeId);
   } catch (e) {
@@ -240,7 +248,8 @@ export async function receiveShipment(id: number, _: FormState, fd: FormData): P
         `Every batch needs its batch number before receiving. Still missing:\n${missing.map((m) => `${m.product} (${m.qty.toString()} ${m.unit})`).join("\n")}`,
       );
     }
-    await receive(id, date(fd, "arrivalDate", "Arrival date"), rate(fd));
+    // A role that hides money isn't asked for the rate: the shipment keeps the one it has.
+    await receive(id, date(fd, "arrivalDate", "Arrival date"), (await canSeeMoney()) ? rate(fd) : null);
   } catch (e) {
     return fail(e);
   }

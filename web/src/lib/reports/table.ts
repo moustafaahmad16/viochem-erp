@@ -9,7 +9,22 @@ import { money, pct, qty } from "@/lib/format";
 
 export type Kind = "text" | "money" | "money0" | "qty" | "pct" | "int" | "date";
 export type Value = string | number | Decimal | Date | null | undefined;
-export type Column = { title: string; kind?: Kind };
+/** `money` marks a column that tells about money although its kind doesn't say so: a share of sales, a margin %, balances as text. */
+export type Column = { title: string; kind?: Kind; money?: boolean };
+
+/** True for a column that a role hiding money never gets. */
+export const isMoney = (c: Column) => c.kind === "money" || c.kind === "money0" || !!c.money;
+
+/** The report without a single amount of money: its money columns taken out of every section, and sections left empty dropped. */
+export function withoutMoney(report: Report): Report {
+  const sections = report.sections.flatMap((s) => {
+    const keep = s.columns.map((c) => !isMoney(c));
+    if (!keep.some(Boolean) || !keep.some((k, i) => k && i > 0)) return [];
+    const pick = <V,>(row: V[]) => row.filter((_, i) => keep[i]);
+    return [{ ...s, columns: pick(s.columns), rows: s.rows.map(pick), total: s.total && pick(s.total) }];
+  });
+  return { ...report, sections };
+}
 export type Section = { title?: string; columns: Column[]; rows: Value[][]; total?: Value[]; note?: string };
 export type Report = { title: string; subtitle?: string; file: string; sections: Section[] };
 

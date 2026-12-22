@@ -1,7 +1,7 @@
 import bcrypt from "bcryptjs";
 import { describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
-import { ADMIN_ACCESS, ALL_PERMISSIONS, AREAS, accessFor, can, canEditPath, canOpen, parsePermissions, ruleForPath, STAFF_PERMISSIONS, type Access } from "@/lib/permissions";
+import { ADMIN_ACCESS, ALL_PERMISSIONS, AREAS, HIDE_MONEY, accessFor, can, canEditPath, canOpen, parsePermissions, ruleForPath, seesMoney, STAFF_PERMISSIONS, type Access } from "@/lib/permissions";
 import { createRole, deleteRole, roleChoice, setUserRole, updateRole } from "@/lib/services/roles";
 
 const user = async (email: string, role: "ADMIN" | "STAFF" = "STAFF") => db.user.create({ data: { email, name: email, role, passwordHash: await bcrypt.hash("password", 4) } });
@@ -65,6 +65,29 @@ describe("permissions", () => {
     expect(can(staff, "manage-money")).toBe(false);
     // An admin ignores any role.
     expect(accessFor({ role: "ADMIN", accessRole: { permissions: "view:quotes" } }).admin).toBe(true);
+  });
+
+  it("keeps a role that hides money out of every page that is about money, whatever was ticked", () => {
+    const a = access(...ALL_PERMISSIONS, HIDE_MONEY);
+    expect(seesMoney(a)).toBe(false);
+    expect(seesMoney(access("view:stock"))).toBe(true);
+    expect(seesMoney(ADMIN_ACCESS)).toBe(true);
+    // The money areas are dropped from the role itself, so every action that checks them refuses too.
+    expect(can(a, "edit:invoices")).toBe(false);
+    expect(can(a, "view:receivables")).toBe(false);
+    expect(can(a, "view:rfqs")).toBe(false);
+    for (const path of ["/invoices", "/quotes/3", "/purchase-orders/new", "/accounts", "/ledger/journal", "/reports/margin", "/export/dashboard", "/print/reports/profit", "/print/statements/4", "/print/bulk/statements", "/stock/opening", "/shipments/new", "/rfqs/2"]) {
+      expect([path, canOpen(a, path)]).toEqual([path, false]);
+    }
+    // The pages it shares with everyone else stay open, with the amounts left out.
+    for (const path of ["/", "/products/2", "/stock", "/stock/batches/1", "/shipments/5", "/customers/4", "/suppliers", "/delivery-notes/2", "/requests", "/export/products", "/print/reports/low-stock"]) {
+      expect([path, canOpen(a, path)]).toEqual([path, true]);
+    }
+    expect(canEditPath(a, "/shipments/5")).toBe(true);
+    // Without "hide money", a money page still needs its own area: opening stock still takes changing the stock.
+    expect(canOpen(access("view:stock"), "/stock/opening")).toBe(false);
+    expect(canOpen(access("edit:stock"), "/stock/opening")).toBe(true);
+    expect(canOpen(access("view:customers"), "/print/statements/4")).toBe(true);
   });
 });
 

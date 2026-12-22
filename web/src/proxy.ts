@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { db } from "@/lib/db";
-import { accessFor, canOpen, ruleForPath } from "@/lib/permissions";
+import { accessFor, canOpen, needsMoney, ruleForPath } from "@/lib/permissions";
 import { sessionUserId } from "@/lib/session";
 
 // Sends visitors without a session cookie to the login page, and keeps people out of the pages their
@@ -12,7 +12,7 @@ export async function proxy(request: NextRequest) {
   if (!token) return NextResponse.redirect(new URL("/login", request.url));
 
   const path = request.nextUrl.pathname;
-  if (!ruleForPath(path)) return;
+  if (!ruleForPath(path) && !needsMoney(path)) return;
   const uid = await sessionUserId(token);
   // Not a valid session: the page itself sends them to the login page.
   if (uid === null) return;

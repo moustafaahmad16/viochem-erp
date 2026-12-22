@@ -1,4 +1,5 @@
 import { Card, PageHeader, RowLink, Table } from "@/components/ui";
+import { canSeeMoney } from "@/lib/auth";
 import { today } from "@/lib/dates";
 import { money, qty } from "@/lib/format";
 import { stockMovements, type StockMovementRow } from "@/lib/services/reports";
@@ -26,11 +27,11 @@ export default async function StockMovementPage({ searchParams }: PageProps<"/re
   const now = today();
   const from = dateParam(sp.from, new Date(Date.UTC(now.getUTCFullYear(), 0, 1)));
   const to = dateParam(sp.to, now);
-  const { rows, total } = await stockMovements(from, to);
+  const [{ rows, total }, sees] = await Promise.all([stockMovements(from, to), canSeeMoney()]);
 
   return (
     <>
-      <PageHeader title={t("Stock movement")} subtitle={t("What was in stock at the start, what came in and went out, and what was left at the end, at cost in EGP")} />
+      <PageHeader title={t("Stock movement")} subtitle={sees ? t("What was in stock at the start, what came in and went out, and what was left at the end, at cost in EGP") : t("What was in stock at the start, what came in and went out, and what was left at the end")} />
       <Card className="mb-4">
         <DateFilter from={from} to={to} />
       </Card>
@@ -43,7 +44,7 @@ export default async function StockMovementPage({ searchParams }: PageProps<"/re
             </tr>
           }
           empty={t("No stock moved in these dates.")}
-          footer={rows.length > 0 && <tr><td>{t("Total")}</td>{BUCKETS.map((b) => <td key={b.key} className="num">{money(total[b.key].value)}</td>)}</tr>}
+          footer={sees && rows.length > 0 && <tr><td>{t("Total")}</td>{BUCKETS.map((b) => <td key={b.key} className="num">{money(total[b.key].value)}</td>)}</tr>}
         >
           {rows.map((r) => (
             <tr key={r.itemId}>
@@ -54,8 +55,8 @@ export default async function StockMovementPage({ searchParams }: PageProps<"/re
               {/* The value at cost, with the quantity under it: one column per movement, so the table fits the page. */}
               {BUCKETS.map((b) => (
                 <td key={b.key} className={`num ${b.key === "closing" ? "font-medium" : ""}`}>
-                  {!r[b.key].value.isZero() && money(r[b.key].value)}
-                  {!r[b.key].qty.isZero() && <div className="text-xs font-normal text-slate-500">{qty(r[b.key].qty)} {t(r.unit)}</div>}
+                  {sees && !r[b.key].value.isZero() && money(r[b.key].value)}
+                  {!r[b.key].qty.isZero() && <div className={sees ? "text-xs font-normal text-slate-500" : ""}>{qty(r[b.key].qty)} {t(r.unit)}</div>}
                 </td>
               ))}
             </tr>

@@ -1,4 +1,5 @@
 import Decimal from "decimal.js";
+import { canSeeMoney } from "@/lib/auth";
 import { productOption } from "@/lib/pick";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -12,7 +13,7 @@ import { getT } from "@/i18n/server";
 import { money, qty } from "@/lib/format";
 import { supplierAccounts } from "@/lib/services/accounts";
 import { batchesMissing, CERTIFICATE_TYPE } from "@/lib/services/batches";
-import { documentTypes, shipmentDocuments } from "@/lib/services/documents";
+import { documentTypes, isPriced, shipmentDocuments } from "@/lib/services/documents";
 import { accountOptions, AccountSelect } from "../../payments/parts";
 import { addCharge, addLine, receiveShipment, removeCharge, removeDocument, removeLine, setShipmentStatus, settleCharge, splitLine, updateBatch, updateShipment, uploadDocument } from "../actions";
 import { StatusBadge } from "../status";
@@ -43,7 +44,9 @@ export default async function ShipmentPage({ params, searchParams }: PageProps<"
   const t = await getT();
   const id = Number((await params).id);
   const tabParam = String((await searchParams).tab ?? "");
-  const tab = (TABS as readonly string[]).includes(tabParam) ? tabParam : "";
+  // A role that hides money has no Costs tab: the page opens on the products instead, without prices.
+  const sees = await canSeeMoney();
+  const tab = (TABS as readonly string[]).includes(tabParam) && (sees || tabParam) ? tabParam : sees ? "" : "products";
   const s = await db.shipment.findUnique({
     where: { id },
     include: { supplier: true, purchaseOrder: { select: { id: true, number: true } }, lines: { include: { item: true, lot: true, certificates: { select: { id: true, fileName: true, size: true } } }, orderBy: { id: "asc" } }, charges: { include: { account: true }, orderBy: { id: "asc" } }, costAdjustments: { orderBy: [{ date: "asc" }, { id: "asc" }] }, payments: { orderBy: { date: "asc" } } },
@@ -129,7 +132,7 @@ export default async function ShipmentPage({ params, searchParams }: PageProps<"
       </ol>
 
       {/* The cost of the shipment as one sum: goods + costs = total. */}
-      <div className="mb-5 flex flex-col items-stretch gap-2 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:flex-row sm:items-center">
+      {sees && <div className="mb-5 flex flex-col items-stretch gap-2 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:flex-row sm:items-center">
         <div className="flex-1">
           <div className="text-xs text-slate-500">{t("Goods")}</div>
           <div className="num text-start text-lg font-semibold">{t.egp(money(goodsEgp))}</div>
@@ -147,7 +150,7 @@ export default async function ShipmentPage({ params, searchParams }: PageProps<"
           <div className="num text-start text-xl font-bold text-brand-900">{t.egp(money(goodsEgp.plus(charges)))}</div>
           <div className="text-xs text-brand-700">{t("Everything this shipment cost, in EGP")}</div>
         </div>
-      </div>
+      </div>}
 
       {!received && (
         <div className="mb-5 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
@@ -160,11 +163,11 @@ export default async function ShipmentPage({ params, searchParams }: PageProps<"
                   <Link href={href("products")} className="font-medium text-brand-700 hover:underline">{t("Fill them in")}</Link>
                 </p>
               ) : (
-                <p className="mt-1 text-sm text-slate-600">{t("Receive the shipment and every batch goes into stock, ready to sell, at the cost per unit below.")}</p>
+                <p className="mt-1 text-sm text-slate-600">{sees ? t("Receive the shipment and every batch goes into stock, ready to sell, at the cost per unit below.") : t("Receive the shipment and every batch goes into stock, ready to sell.")}</p>
               )}
             </div>
             <Field label={t("Arrival date")} name="arrivalDate" type="date" defaultValue={toInputDate(today())} required />
-            {s.currency !== "EGP" && (
+            {sees && s.currency !== "EGP" && (
               <Field
                 label={t("Exchange rate on arrival day (EGP per {currency})", { currency: s.currency })}
                 name="fxRate"
@@ -187,13 +190,13 @@ export default async function ShipmentPage({ params, searchParams }: PageProps<"
             { key: "products", label: t("Products and batches"), count: s.lines.length },
             { key: "documents", label: t("Documents"), count: standardDone },
             { key: "details", label: t("Details") },
-          ]}
+          ].filter((x) => sees || x.key !== "")}
           current={tab}
           href={href}
         />
       </div>
 
-      {tab === "" && (
+      {sees && tab === "" && (
         <div className="grid items-start gap-6 lg:grid-cols-5">
           <Card title={t("Costs paid for this shipment")} className="lg:col-span-3" padded={false}>
             <Table
@@ -374,7 +377,7 @@ export default async function ShipmentPage({ params, searchParams }: PageProps<"
                     </div>
                     <div className="flex flex-wrap items-baseline gap-x-5 text-sm">
                       <span className="num">{qty(l.qty)} {t(l.item.unit)}</span>
-                      <span className="num text-slate-600">{s.currency} {money(l.unitPrice, 2)}</span>
+                      {sees && <span className="num text-slate-600">{s.currency} {money(l.unitPrice, 2)}</span>}
                       {l.lot ? (
                         <RowLink href={`/stock/batches/${l.lot.id}`}>{t("In stock")}</RowLink>
                       ) : (
@@ -422,7 +425,8 @@ export default async function ShipmentPage({ params, searchParams }: PageProps<"
               );
             })}
           </ul>
-          {!received && (
+          {/* A new line needs its price, so a role that hides money leaves adding products to someone else. */}
+          {!received && sees && (
             <details className="border-t border-slate-100 p-4" open={s.lines.length === 0}>
               <summary className="cursor-pointer text-sm font-semibold text-brand-700">+ {t("Add a product")}</summary>
               <p className="my-3 text-xs text-slate-500">{t("Add one line per batch. If a product came in two batches, add it twice, each with its own batch number and certificate.")}</p>
@@ -458,7 +462,11 @@ export default async function ShipmentPage({ params, searchParams }: PageProps<"
                     {files.length === 0 && <span className="text-xs text-slate-400">{t("Not uploaded yet")}</span>}
                     {files.map((doc) => (
                       <div key={doc.id} className="flex items-center justify-end gap-3">
-                        <a href={`/shipments/${s.id}/documents/${doc.id}`} target="_blank" rel="noreferrer" className="text-brand-700 hover:underline">{doc.fileName}</a>
+                        {sees || !isPriced(ty) ? (
+                          <a href={`/shipments/${s.id}/documents/${doc.id}`} target="_blank" rel="noreferrer" className="text-brand-700 hover:underline">{doc.fileName}</a>
+                        ) : (
+                          <span className="text-slate-600" title={t("It shows the supplier's prices, which your role doesn't see.")}>{doc.fileName}</span>
+                        )}
                         <span className="text-xs text-slate-500">{fileSize(doc.size)} · {t.date(doc.uploadedAt)}</span>
                         <form action={removeDocument.bind(null, s.id, doc.id)}>
                           <button className="text-xs text-slate-400 hover:text-red-600">{t("Remove")}</button>
@@ -481,15 +489,16 @@ export default async function ShipmentPage({ params, searchParams }: PageProps<"
           <Card title={t("Details")} className="lg:col-span-2">
             {received && (
               <dl className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
-                <Detail label={t("Exchange rate")}>{s.fxRate.toString()} EGP / {s.currency}</Detail>
+                {sees && <Detail label={t("Exchange rate")}>{s.fxRate.toString()} EGP / {s.currency}</Detail>}
                 <Detail label={t("Arrived")}>{t.date(s.arrivalDate)}</Detail>
-                <Detail label={t("Charges spread by")}>{s.allocation === "VALUE" ? t("Value") : t("Quantity")}</Detail>
+                {sees && <Detail label={t("Charges spread by")}>{s.allocation === "VALUE" ? t("Value") : t("Quantity")}</Detail>}
               </dl>
             )}
             <ActionForm action={updateShipment.bind(null, s.id)} className="grid gap-4 sm:grid-cols-2">
               {!received && (
                 <>
                   <input type="hidden" name="status" value={s.status} />
+                  {sees && <>
                   <Field label={t("Exchange rate (EGP per {currency})", { currency: s.currency })} name="fxRate" defaultValue={s.fxRate.toString()} inputMode="decimal" required hint={t("Your best estimate until the goods arrive. It is fixed at the rate on the arrival day.")} />
                   <Select
                     label={t("Spread charges by")}
@@ -498,6 +507,7 @@ export default async function ShipmentPage({ params, searchParams }: PageProps<"
                     options={[{ value: "VALUE", label: t("Value of each product") }, { value: "QUANTITY", label: t("Quantity (kg) of each product") }]}
                     hint={t("How freight, duty and other costs are shared between products")}
                   />
+                  </>}
                   <Field label={t("Order date")} name="orderDate" type="date" defaultValue={toInputDate(s.orderDate)} required />
                 </>
               )}
@@ -511,7 +521,7 @@ export default async function ShipmentPage({ params, searchParams }: PageProps<"
               <div><Submit variant="secondary">{t("Save")}</Submit></div>
             </ActionForm>
           </Card>
-          {bill && (
+          {sees && bill && (
             <Card title={t("Payment to supplier")} actions={<RowLink href={`/suppliers/${s.supplierId}`}>{t("Pay")}</RowLink>}>
               <dl className="grid grid-cols-2 gap-3">
                 <Detail label={t("Due")}>{t.date(bill.dueDate)}</Detail>

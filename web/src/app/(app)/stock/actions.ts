@@ -4,11 +4,13 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { FormState } from "@/components/forms";
 import { date, decimal, fail, int, optionalDate, text } from "@/lib/actions";
-import { requireAccess } from "@/lib/auth";
+import { requireAccess, requireMoney } from "@/lib/auth";
 import { addOpeningStock, adjustLot as adjust } from "@/lib/services/inventory";
 
 export async function createOpeningStock(_: FormState, fd: FormData): Promise<FormState> {
   await requireAccess("edit:stock");
+  // Opening stock needs its cost, which a role that hides money can't see or give.
+  await requireMoney();
   let lotId: number;
   try {
     lotId = (

@@ -52,4 +52,15 @@ export const roles: Record<string, string> = {
   "Choose a role.": "اختر دورًا.",
   "That role was deleted. Choose another one.": "تم حذف هذا الدور. اختر دورًا آخر.",
   "This is the only admin. Make someone else an admin first.": "هذا هو المدير الوحيد. اجعل شخصًا آخر مديرًا أولًا.",
+  "Hide all money": "إخفاء كل المبالغ المالية",
+  "Show no prices, costs, totals, balances or margins anywhere: on pages, prints, PDFs and Excel downloads. Pages that are only about money (invoices, quotations, purchase orders, payments, the books and money reports) can't be opened.":
+    "لا تظهر أي أسعار أو تكاليف أو إجماليات أو أرصدة أو هوامش في أي مكان: في الصفحات والطباعة وملفات PDF وتنزيلات Excel. والصفحات الخاصة بالمال فقط (الفواتير وعروض الأسعار وأوامر الشراء والمدفوعات والدفاتر والتقارير المالية) لا يمكن فتحها.",
+  "Closed: this role hides money": "مغلقة: هذا الدور يخفي المبالغ المالية",
+  "Hides all money": "يخفي كل المبالغ المالية",
+  "Sales from {from} to {to}, net of returns.": "المبيعات من {from} إلى {to}، بعد خصم المرتجعات.",
+  "Sold, last 12 months": "المباع، آخر 12 شهرًا",
+  "Receive the shipment and every batch goes into stock, ready to sell.": "استلم الشحنة فتدخل كل تشغيلة المخزون، جاهزة للبيع.",
+  "It shows the supplier's prices, which your role doesn't see.": "يعرض أسعار المورد، ودورك لا يراها.",
+  "What was in stock at the start, what came in and went out, and what was left at the end": "ما كان في المخزون في البداية، وما دخل وما خرج، وما تبقى في النهاية",
+  "Quotation made. Someone who handles prices checks it before it goes out.": "تم إنشاء عرض السعر. يراجعه من يتولى الأسعار قبل إرساله.",
 };

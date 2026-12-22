@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { FormState } from "@/components/forms";
 import { date, decimal, fail, int, text } from "@/lib/actions";
-import { requireAccess } from "@/lib/auth";
+import { allowed, requireAccess } from "@/lib/auth";
 import { UserError } from "@/lib/services/errors";
 import * as svc from "@/lib/services/requests";
 import type { InvoiceKind } from "@prisma/client";
@@ -114,7 +114,9 @@ export async function convertRequest(id: number, _: FormState, fd: FormData): Pr
   }
   refresh(id);
   revalidatePath("/quotes");
-  if (quoteId) redirect(`/quotes/${quoteId}`);
+  // Someone who can't open quotations (a role that hides money, say) stays on the request, which links to it.
+  if (quoteId && (await allowed("view:quotes"))) redirect(`/quotes/${quoteId}`);
+  if (quoteId) return { ok: "Quotation made. Someone who handles prices checks it before it goes out." };
   return { ok: "Nothing was free in stock, so no quotation was made. Everything went to the supply gap." };
 }
 

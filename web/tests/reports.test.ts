@@ -163,6 +163,23 @@ describe("exports", () => {
     expect([idleRow[5], idleRow[6]]).toEqual(["64-17-5", "EG-100324932-RPT001"]);
   });
 
+  it("leaves every amount of money out for a role that hides it", async () => {
+    const t = translator("en");
+    const titles = async (name: string, q = new URLSearchParams()) => (await buildReport(name, q, t, { money: false }))!.sections.flatMap((s) => s.columns.map((c) => c.title));
+    expect(await titles("products", new URLSearchParams({ sort: "revenue" }))).not.toContain("Sales (EGP)");
+    expect(await titles("products")).not.toContain("Share of sales");
+    expect(await titles("products")).toContain("Qty sold");
+    expect(await titles("customers")).toEqual(["#", "Customer", "Invoices", "Last invoice"]);
+    expect(await titles("suppliers")).toEqual(["#", "Supplier", "Country", "Shipments", "Last shipment", "On time", "Average days late"]);
+    expect(await titles("expiry")).not.toContain("Value (EGP)");
+    expect(await titles("product-moves", new URLSearchParams({ id: String(slow) }))).toEqual(["Date", "Type", "Document", "Customer", "Supplier", "In", "Out", "Balance (kg)"]);
+    // A report that is nothing but money has nothing left.
+    expect((await buildReport("dashboard", new URLSearchParams(), t, { money: false }))!.sections.every((s) => s.columns.length > 1)).toBe(true);
+    // Rows and totals lose the same cells as the columns.
+    const customers = (await buildReport("customers", new URLSearchParams(), t, { money: false }))!.sections[0];
+    for (const row of customers.rows) expect(row).toHaveLength(4);
+  });
+
   it("exports one product's movements", async () => {
     const report = (await buildReport("product-moves", new URLSearchParams({ id: String(slow) }), translator("en")))!;
     expect(report.sections[0].rows.map((r) => [r[1], n(r[5] as never), n(r[6] as never)])).toEqual([
