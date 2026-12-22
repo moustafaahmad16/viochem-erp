@@ -154,7 +154,6 @@ export async function buildSheet({ rfq, company, supplier, lines: given, quotes 
     cell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
     cell.border = { top: DOUBLE, bottom: { style: "medium" }, left: c === 1 ? DOUBLE : THIN, right: c === last ? DOUBLE : THIN };
   }
-  const headRow = head.number;
 
   lines.forEach((l, i) => {
     const row = sheet.addRow({
@@ -178,7 +177,7 @@ export async function buildSheet({ rfq, company, supplier, lines: given, quotes 
     // The unit shows beside the number, but the cell stays a number.
     row.getCell("qty").numFmt = `#,##0.###" ${l.item.unit.replace(/"/g, "")}"`;
   });
-  sheet.views = [{ state: "frozen", ySplit: headRow }];
+  // Nothing is frozen: the details and notes above the table can be taller than the window, and frozen they would leave no room to scroll.
 
   const meta = book.addWorksheet(META, { state: "veryHidden" });
   meta.addRow(["rfq", rfq.id]);
