@@ -72,6 +72,7 @@ describe("delivery notes", () => {
     const full = await db.invoice.findUniqueOrThrow({ where: { id: inv.id }, include: { lines: true, deliveryNote: true, quote: true } });
     expect(full.status).toBe("DRAFT");
     expect(full.deliveryNoteNo).toBe(n.number);
+    expect(full.supplyDate).toEqual(d("2026-03-06"));
     expect(full.deliveryNote?.id).toBe(n.id);
     expect(full.quote?.id).toBe(q.id);
     expect(full.lines.map((l) => [l.itemId, num(l.qty), num(l.unitPrice)])).toEqual([[itemA, 35, 90]]);

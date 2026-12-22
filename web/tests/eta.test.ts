@@ -5,7 +5,7 @@ import path from "node:path";
 import { db } from "@/lib/db";
 import { parseInputDate } from "@/lib/dates";
 import { buildDocument, issuedAt, problems, serialize, type Party } from "@/lib/eta/document";
-import { prepare, receiverAddress, refreshStatus, sendInvoice, textToSign } from "@/lib/services/einvoice";
+import { prepare, receiverAddress, refreshStatus, sendInvoice, setSupplyDate, textToSign } from "@/lib/services/einvoice";
 import { documentPdf, signingMode } from "@/lib/eta/client";
 import { addOpeningStock, createInvoice, postInvoice } from "@/lib/services/inventory";
 
@@ -33,6 +33,14 @@ describe("ETA documents", () => {
     expect(doc.invoiceLines[0]).toMatchObject({ netTotal: 100000, total: 113000, taxableItems: [{ taxType: "T1", amount: 14000 }, { taxType: "T4", amount: 1000, subType: "W002", rate: 1 }] });
     expect(doc.taxTotals).toEqual([{ taxType: "T1", amount: 14000 }, { taxType: "T4", amount: 1000 }]);
     expect(doc.totalAmount).toBe(113000);
+  });
+
+  it("sends the supply date as serviceDeliveryDate only when there is one", () => {
+    const base = { issuer, receiver, internalId: "INV-2026-0003", dateTimeIssued: "2026-10-08T10:00:00Z", activityCode: "4669", version: "1.0", lines: [line(1, 100)] };
+    expect(buildDocument(base)).not.toHaveProperty("serviceDeliveryDate");
+    const doc = buildDocument({ ...base, serviceDeliveryDate: "2026-10-05" });
+    expect(doc.serviceDeliveryDate).toBe("2026-10-05");
+    expect(serialize(doc)).toContain('"SERVICEDELIVERYDATE""2026-10-05"');
   });
 
   it("never dates a document in the future", () => {
@@ -111,6 +119,14 @@ describe("sending to ETA", () => {
     await db.item.update({ where: { id: source.lines[0].itemId }, data: { publicName: null } });
   });
 
+  it("carries the supply date, which can change until the tax authority has the invoice", async () => {
+    expect((await prepare(invoiceId)).document).not.toHaveProperty("serviceDeliveryDate");
+    await setSupplyDate(invoiceId, d("2022-01-30"));
+    expect((await prepare(invoiceId)).document.serviceDeliveryDate).toBe("2022-01-30");
+    await setSupplyDate(invoiceId, null);
+    expect((await prepare(invoiceId)).document).not.toHaveProperty("serviceDeliveryDate");
+  });
+
   it("keeps a rejection's reasons so they can be fixed", async () => {
     vi.stubGlobal("fetch", respond({ "connect/token": { access_token: "t" }, documentsubmissions: { acceptedDocuments: [], rejectedDocuments: [{ internalId: "x", error: { message: "Validation Error", details: [{ propertyPath: "receiver.id", message: "Invalid taxpayer" }] } }] } }));
     const inv = await sendInvoice(invoiceId);
@@ -127,6 +143,7 @@ describe("sending to ETA", () => {
     expect(sent).toMatchObject({ internalID: inv.number, documentTypeVersion: "0.9", totalAmount: 1140 });
     expect(sent.signatures).toBeUndefined();
     await expect(sendInvoice(invoiceId)).rejects.toThrow(/already with the tax authority/);
+    await expect(setSupplyDate(invoiceId, d("2022-01-30"))).rejects.toThrow(/can't be changed once the invoice is with the tax authority/);
 
     inv = await refreshStatus(invoiceId);
     expect(inv.etaStatus).toBe("VALID");

@@ -54,6 +54,12 @@ function InvoiceSheet({ inv }: { inv: Invoice }) {
               <dd>{inv.deliveryNoteNo}</dd>
             </>
           )}
+          {inv.supplyDate && (
+            <>
+              <dt className="text-slate-500">Supply date · تاريخ التوريد</dt>
+              <dd>{formatDate(inv.supplyDate)}</dd>
+            </>
+          )}
           {inv.dueDate && (
             <>
               <dt className="text-slate-500">Due · تاريخ الاستحقاق</dt>

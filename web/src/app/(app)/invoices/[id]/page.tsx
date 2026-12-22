@@ -11,7 +11,7 @@ import { daysLate } from "@/lib/ledger";
 import { customerAccounts } from "@/lib/services/accounts";
 import { creditCheck } from "@/lib/services/credit";
 import { currentUser } from "@/lib/auth";
-import { addLine, cancelInvoice, checkEta, deleteDraft, postInvoice, removeLine, updateInvoice, updateLine } from "../actions";
+import { addLine, cancelInvoice, checkEta, deleteDraft, postInvoice, removeLine, saveSupplyDate, updateInvoice, updateLine } from "../actions";
 import { EtaBadge, InvoiceNumber, InvoiceStatusBadge } from "../status";
 import { etaSettings, prepare } from "@/lib/services/einvoice";
 import { EtaSend } from "@/components/eta-send";
@@ -79,7 +79,7 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
     <>
       <PageHeader
         title={<span className="flex items-center gap-3"><InvoiceNumber number={inv.number} /> <InvoiceStatusBadge status={inv.status} />{!taxed && <Badge color="gray">{t("Non-taxed")}</Badge>}</span>}
-        subtitle={<><RowLink href={`/customers/${inv.customerId}`}>{inv.customer.name}</RowLink> · {t.date(inv.date)}{inv.deliveryNote ? <> · {t("Delivery note")} <RowLink href={`/delivery-notes/${inv.deliveryNote.id}`}>{inv.deliveryNote.number}</RowLink></> : inv.deliveryNoteNo && <> · {t("Delivery note {no}", { no: inv.deliveryNoteNo })}</>}{inv.quote && <> · {t("From quotation")} <RowLink href={`/quotes/${inv.quote.id}`}>{inv.quote.number}</RowLink></>}</>}
+        subtitle={<><RowLink href={`/customers/${inv.customerId}`}>{inv.customer.name}</RowLink> · {t.date(inv.date)}{inv.deliveryNote ? <> · {t("Delivery note")} <RowLink href={`/delivery-notes/${inv.deliveryNote.id}`}>{inv.deliveryNote.number}</RowLink></> : inv.deliveryNoteNo && <> · {t("Delivery note {no}", { no: inv.deliveryNoteNo })}</>}{inv.supplyDate && <> · {t("Supplied {date}", { date: t.date(inv.supplyDate) })}</>}{inv.quote && <> · {t("From quotation")} <RowLink href={`/quotes/${inv.quote.id}`}>{inv.quote.number}</RowLink></>}</>}
         back={{ href: "/invoices", label: t("Invoices") }}
         actions={!isDraft && <ButtonLink href={`/print/invoices/${inv.id}`} variant="secondary">{t("Print")}</ButtonLink>}
       />
@@ -225,6 +225,7 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
                   ) : (
                     <Field label={t("Delivery note no.")} name="deliveryNoteNo" defaultValue={inv.deliveryNoteNo ?? ""} dir="ltr" />
                   )}
+                  <Field label={t("Supply date")} name="supplyDate" type="date" defaultValue={toInputDate(inv.supplyDate)} hint={inv.deliveryNote ? t("From the delivery note. Sent with the e-invoice; leave empty to leave it out.") : t("Sent with the e-invoice; leave empty to leave it out.")} />
                   {taxed && (
                     <>
                       <Field label={t("VAT %")} name="vatRate" defaultValue={inv.vatRate.toString()} inputMode="decimal" required />
@@ -261,6 +262,14 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
                         {isAdmin && <a href="/settings/eta" className="mt-2 inline-block font-medium text-brand-700 hover:underline">{t("Open e-invoice settings")}</a>}
                       </details>
                     )}
+                    {inv.status === "POSTED" && ["NOT_SENT", "REJECTED", "INVALID"].includes(inv.etaStatus) && (
+                      <ActionForm action={saveSupplyDate.bind(null, inv.id)}>
+                        <div className="flex items-end gap-2">
+                          <div className="flex-1"><Field label={t("Supply date")} name="supplyDate" type="date" defaultValue={toInputDate(inv.supplyDate)} hint={t("Sent with the e-invoice; leave empty to leave it out.")} /></div>
+                          <Submit variant="secondary">{t("Save")}</Submit>
+                        </div>
+                      </ActionForm>
+                    )}
                     {inv.status === "POSTED" && etaMissing.length === 0 && ["NOT_SENT", "REJECTED", "INVALID"].includes(inv.etaStatus) && (
                       <EtaSend kind="invoice" id={inv.id} number={inv.number} again={inv.etaStatus !== "NOT_SENT"} mode={signingMode((await etaSettings()).documentVersion)} oldDate={inv.date < today() ? { date: t.date(inv.date), today: t.date(today()) } : undefined} />
                     )}
@@ -291,6 +300,14 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
                         <ul className="mt-2 list-disc ps-5">{etaMissing.map((m) => <li key={m}>{t.message(m)}</li>)}</ul>
                         {isAdmin && <a href="/settings/eta" className="mt-2 inline-block font-medium text-brand-700 hover:underline">{t("Open e-invoice settings")}</a>}
                       </details>
+                    )}
+                    {inv.status === "POSTED" && ["NOT_SENT", "REJECTED", "INVALID"].includes(inv.etaStatus) && (
+                      <ActionForm action={saveSupplyDate.bind(null, inv.id)}>
+                        <div className="flex items-end gap-2">
+                          <div className="flex-1"><Field label={t("Supply date")} name="supplyDate" type="date" defaultValue={toInputDate(inv.supplyDate)} hint={t("Sent with the e-invoice; leave empty to leave it out.")} /></div>
+                          <Submit variant="secondary">{t("Save")}</Submit>
+                        </div>
+                      </ActionForm>
                     )}
                     {inv.status === "POSTED" && etaMissing.length === 0 && ["NOT_SENT", "REJECTED", "INVALID"].includes(inv.etaStatus) && (
                       <EtaSend kind="invoice" id={inv.id} number={inv.number} again={inv.etaStatus !== "NOT_SENT"} mode={signingMode((await etaSettings()).documentVersion)} oldDate={inv.date < today() ? { date: t.date(inv.date), today: t.date(today()) } : undefined} />

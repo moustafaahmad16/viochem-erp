@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { FormState } from "@/components/forms";
-import { date, decimal, fail, int, text } from "@/lib/actions";
+import { date, decimal, fail, int, optionalDate, text } from "@/lib/actions";
 import { requireAccess } from "@/lib/auth";
 import { accessFor, can } from "@/lib/permissions";
 import { db } from "@/lib/db";
@@ -12,7 +12,7 @@ import { creditCheck } from "@/lib/services/credit";
 import { formatDate } from "@/lib/dates";
 import { batchName, isExpired } from "@/lib/services/batches";
 import { UserError } from "@/lib/services/errors";
-import { cancelOnEta, refreshStatus } from "@/lib/services/einvoice";
+import { cancelOnEta, refreshStatus, setSupplyDate } from "@/lib/services/einvoice";
 import { draftNumber } from "@/lib/services/invoice-numbers";
 import { cancelInvoice as cancel, createInvoice as create, postInvoice as post, stockOnDateProblems, uniqueInvoiceNumber } from "@/lib/services/inventory";
 import { shortages } from "@/lib/services/reservations";
@@ -54,6 +54,7 @@ export async function updateInvoice(id: number, _: FormState, fd: FormData): Pro
         deliveryNoteNo: text(fd, "deliveryNoteNo"),
         customerId: int(fd, "customerId", "Customer"),
         date: date(fd, "date", "Invoice date"),
+        supplyDate: optionalDate(fd, "supplyDate"),
         // Non-taxed invoices carry no VAT or withholding tax.
         // Switching a non-taxed draft to taxed brings back the usual 14%.
         vatRate: kind === "NON_TAXED" ? 0 : fd.has("vatRate") ? decimal(fd, "vatRate", "VAT rate", { allowZero: true }) : "14",
@@ -155,6 +156,18 @@ export async function deleteDraft(id: number) {
   await releaseDeliveryNote(id);
   await db.invoice.delete({ where: { id } });
   redirect("/invoices");
+}
+
+/** The supply date on a posted invoice not yet with the tax authority. */
+export async function saveSupplyDate(id: number, _: FormState, fd: FormData): Promise<FormState> {
+  await requireAccess("edit:invoices");
+  try {
+    await setSupplyDate(id, optionalDate(fd, "supplyDate"));
+  } catch (e) {
+    return fail(e);
+  }
+  revalidatePath(`/invoices/${id}`);
+  return { ok: "Saved." };
 }
 
 export async function checkEta(id: number): Promise<FormState> {

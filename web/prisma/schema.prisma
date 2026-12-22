@@ -344,6 +344,8 @@ model Invoice {
   whtAtPosting      Boolean           @default(false)
   // The warehouse delivery note (رقم الإذن) the goods left on.
   deliveryNoteNo    String?
+  // When the goods were supplied (تاريخ التوريد), sent to ETA as serviceDeliveryDate. Optional.
+  supplyDate        DateTime?         @db.Date
   notes             String?
   createdAt         DateTime          @default(now())
   postedAt          DateTime?
