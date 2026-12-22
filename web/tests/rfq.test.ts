@@ -48,9 +48,9 @@ describe("supplier sheet", () => {
   it("goes out the same to everyone and comes back with prices, matched by the name written on it", async () => {
     await db.rfq.update({ where: { id: rfqId }, data: { incoterm: "CIF Alexandria" } });
     const rfq = await db.rfq.findUniqueOrThrow({ where: { id: rfqId }, include: { lines: { include: { item: true }, orderBy: { id: "asc" } } } });
-    const file = await buildSheet({ rfq, lines: rfq.lines });
+    const file = await buildSheet({ rfq, company: "Viochem Test Company", lines: rfq.lines });
 
-    // Only #, CAS Number, Product name, Qty and Price per unit in the table; the rest is above it.
+    // #, CAS Number, Product name, quantity, price and comments in the table; the rest is above it.
     const book = new ExcelJS.Workbook();
     await book.xlsx.load(file as unknown as ArrayBuffer);
     const sheet = book.getWorksheet("Quotation")!;
@@ -60,8 +60,16 @@ describe("supplier sheet", () => {
       if (row.getCell(1).value === "#") head = i;
       else if (!head) above.set(String(row.getCell(1).value), row);
     });
-    expect([1, 2, 3, 4, 5, 6].map((c) => sheet.getRow(head).getCell(c).value)).toEqual(["#", "CAS Number", "Product name", "Qty", "Price per unit", null]);
+    expect([1, 2, 3, 4, 5, 6, 7].map((c) => sheet.getRow(head).getCell(c).value)).toEqual(["#", "CAS Number", "Product name", "QTY ( KG )", "Price ( per KG )", "Comments", null]);
     expect([above.get("Incoterms")!.getCell(3).value, above.get("Currency")!.getCell(3).value]).toEqual(["CIF Alexandria", ""]);
+    // Everything above the table comes from the request and the company settings.
+    expect(sheet.getRow(1).getCell(1).value).toBe("Viochem Test Company");
+    expect([above.get("RFQ")!.getCell(3).value, above.get("Date")!.getCell(3).value, above.get("Please reply by")!.getCell(3).value]).toEqual([rfq.number, d("2037-02-01"), d("2037-02-10")]);
+    const notesCell = [...above.values()].map((r) => r.getCell(1).value).find((v) => typeof v === "object" && v !== null && "richText" in v) as ExcelJS.CellRichTextValue;
+    expect(notesCell.richText.map((t) => t.text).join("")).toBe("Notes:CIF Alexandria");
+    const withCurrency = new ExcelJS.Workbook();
+    await withCurrency.xlsx.load((await buildSheet({ rfq: { ...rfq, currency: "USD" }, lines: rfq.lines })) as unknown as ArrayBuffer);
+    expect(withCurrency.getWorksheet("Quotation")!.getRow(head).getCell(5).value).toBe("Price ( USD / KG )");
     const a = sheet.getRow(head + 1);
     const b = sheet.getRow(head + 2);
     expect([a.getCell(1).value, a.getCell(3).value, a.getCell(4).value, a.getCell(4).numFmt, b.getCell(1).value]).toEqual([1, "RFQ Linalool", 100, '#,##0.###" kg"', 2]);
@@ -72,12 +80,13 @@ describe("supplier sheet", () => {
     above.get("Lead time (days)")!.getCell(3).value = "30 days";
     a.getCell(5).value = 10;
     b.getCell(5).value = "5";
+    b.getCell(6).value = "Steel drums only";
     const reply = await readReply((await book.xlsx.writeBuffer()) as ArrayBuffer);
 
     expect([reply.rfqId, reply.supplierId, reply.supplierName, reply.errors]).toEqual([rfqId, null, "rfq supplier ONE", []]);
-    expect(reply.rows.map((r) => [r.lineId, r.unitPrice, r.currency, r.leadTimeDays, r.incoterm])).toEqual([
-      [lineA, "10", "USD", 30, "CIF ALEXANDRIA"],
-      [lineB, "5", "USD", 30, "CIF ALEXANDRIA"],
+    expect(reply.rows.map((r) => [r.lineId, r.unitPrice, r.currency, r.leadTimeDays, r.incoterm, r.notes])).toEqual([
+      [lineA, "10", "USD", 30, "CIF ALEXANDRIA", null],
+      [lineB, "5", "USD", 30, "CIF ALEXANDRIA", "Steel drums only"],
     ]);
     expect(await loadReply(rfqId, null, reply)).toEqual({ supplier: "RFQ Supplier One", priced: 2, swapped: [] });
     const q = await db.rfqQuote.findUniqueOrThrow({ where: { rfqLineId_supplierId: { rfqLineId: lineA, supplierId: s1 } } });

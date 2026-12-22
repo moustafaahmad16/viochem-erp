@@ -1,23 +1,27 @@
 import ExcelJS from "exceljs";
-import { formatDate } from "@/lib/dates";
 import { readDate, type Cell } from "@/lib/import/kinds";
 import { byName } from "@/lib/sort";
 
 /**
  * The Excel sheet sent to suppliers for a request for quotation, and reading it back when they reply.
- * One sheet goes to every supplier; each writes their company name at the top. The table holds only
- * #, CAS number, product, quantity and price. Currency and incoterms come from the request and sit
- * above it, with one lead time the supplier fills in for the whole offer. A hidden sheet remembers
- * which request it was made for and which product each # is, so a reply can't be loaded onto the wrong one.
+ * One sheet goes to every supplier; each writes their company name at the top. The layout copies
+ * VIOCHEM's own quotation sheet: the company name, the request's details in a bordered block, the notes
+ * to suppliers, then a table of #, CAS number, product, quantity, price and comments. Everything in it
+ * comes from the request and the company settings. A hidden sheet remembers which request it was made
+ * for and which product each # is, so a reply can't be loaded onto the wrong one.
  */
 
 export const COLUMNS = [
   { key: "no", title: "#", width: 6 },
-  { key: "cas", title: "CAS Number", width: 14 },
-  { key: "name", title: "Product name", width: 40 },
-  { key: "qty", title: "Qty", width: 14 },
-  { key: "unitPrice", title: "Price per unit", width: 14, input: true },
+  { key: "cas", title: "CAS Number", width: 22 },
+  { key: "name", title: "Product name", width: 48 },
+  { key: "qty", title: "QTY", width: 14 },
+  { key: "unitPrice", title: "Price", width: 14 },
+  { key: "notes", title: "Comments", width: 20 },
 ] as const;
+
+/** Header titles carry the unit and currency, e.g. "QTY ( KG )", so a reply's columns are found by how their title starts. */
+const TITLE_STARTS: Record<string, string> = { qty: "qty", unitPrice: "price", notes: "comment" };
 
 /** The columns of sheets sent before the table was simplified, still read when a supplier replies on one. */
 const OLD_COLUMNS: { key: string; title: string }[] = [
@@ -36,12 +40,26 @@ const OLD_COLUMNS: { key: string; title: string }[] = [
 const LABEL = { supplier: "Supplier", currency: "Currency", incoterm: "Incoterms", leadTime: "Lead time (days)" } as const;
 
 const META = "viochem";
-const INPUT_FILL: ExcelJS.Fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFFF7D6" } };
-const HEAD_FILL: ExcelJS.Fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFD5ECE7" } };
-const HINT_FONT: Partial<ExcelJS.Font> = { italic: true, color: { argb: "FF64748B" } };
+const solid = (argb: string): ExcelJS.Fill => ({ type: "pattern", pattern: "solid", fgColor: { argb } });
+const INPUT_FILL = solid("FFFFF7D6");
+/** Light orange behind the table's titles, light blue behind product names, white behind the rest of the table. */
+const HEAD_FILL = solid("FFFAC090");
+const NAME_FILL = solid("FF8DB4E2");
+const WHITE_FILL = solid("FFFFFFFF");
+const FONT = "Arial";
+const HINT_FONT: Partial<ExcelJS.Font> = { name: FONT, size: 11, italic: true, color: { argb: "FF64748B" } };
+const THIN: Partial<ExcelJS.Border> = { style: "thin" };
+const DOUBLE: Partial<ExcelJS.Border> = { style: "double" };
+const BOX: Partial<ExcelJS.Borders> = { top: THIN, left: THIN, bottom: THIN, right: THIN };
+/** How wide the notes box is: columns A to K, as on VIOCHEM's own sheet. */
+const NOTES_TO_COLUMN = 11;
+/** The help line spans A to P. */
+const HELP_TO_COLUMN = 16;
 
 export type SheetInput = {
   rfq: { id: number; number: string; date: Date; replyBy: Date | null; neededBy: Date | null; currency: string | null; incoterm: string | null; notes: string | null };
+  /** The company's name for the top of the sheet, from the e-invoice settings. */
+  company?: string | null;
   /** Only when the sheet is for one supplier; otherwise they write their name in. */
   supplier?: { id: number; name: string; currency: string } | null;
   lines: { id: number; qty: { toString(): string }; notes: string | null; item: { code: string; name: string; casNumber: string | null; unit: string } }[];
@@ -49,54 +67,93 @@ export type SheetInput = {
   quotes?: Map<number, { unitPrice?: Cell; leadTimeDays?: Cell }>;
 };
 
-export async function buildSheet({ rfq, supplier, lines: given, quotes }: SheetInput): Promise<Buffer> {
+/** A date as Excel keeps it: the day at midnight UTC, which Excel shows as that day whatever the computer's time zone. */
+const excelDate = (d: Date) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+
+/** Roughly how tall the notes box must be to show all of the notes: a line per ~150 characters of each paragraph. */
+function notesHeight(text: string) {
+  const lines = text.split("\n").reduce((n, p) => n + Math.max(1, Math.ceil(p.length / 150)), 0);
+  return Math.max(30, lines * 14.5);
+}
+
+export async function buildSheet({ rfq, company, supplier, lines: given, quotes }: SheetInput): Promise<Buffer> {
   // Products A to Z. The hidden sheet records which line each # is, so a reply still matches.
   const lines = byName(given, (l) => l.item.name);
   const book = new ExcelJS.Workbook();
   book.creator = "VIOCHEM";
   const sheet = book.addWorksheet("Quotation");
   sheet.columns = COLUMNS.map((c) => ({ key: c.key, width: c.width }));
+  const last = COLUMNS.length;
 
-  sheet.addRow(["VIOCHEM · Request for quotation"]).font = { bold: true, size: 14 };
+  const title = sheet.addRow([company?.trim() || "VIOCHEM"]);
+  title.height = 26.4;
+  title.getCell(1).font = { name: FONT, size: 14, bold: true, underline: true };
+  title.getCell(1).alignment = { horizontal: "center", vertical: "middle" };
+  sheet.mergeCells(1, 1, 1, 3);
+
   const currency = rfq.currency ?? supplier?.currency ?? null;
   const leadTime = [...(quotes?.values() ?? [])].find((q) => q.leadTimeDays != null)?.leadTimeDays ?? "";
   // Label, value, and a hint beside it when the supplier is to fill it in.
   const info: [string, Cell, string?][] = [
     ["RFQ", rfq.number],
     [LABEL.supplier, supplier?.name ?? "", supplier ? undefined : "← your company name"],
-    ["Date", formatDate(rfq.date)],
-    ["Please reply by", formatDate(rfq.replyBy)],
-    ["Needed in Egypt by", formatDate(rfq.neededBy)],
+    ["Date", excelDate(rfq.date)],
+    ["Please reply by", rfq.replyBy ? excelDate(rfq.replyBy) : ""],
     [LABEL.currency, currency ?? "", currency ? undefined : "← e.g. USD"],
     [LABEL.incoterm, rfq.incoterm ?? "", rfq.incoterm ? undefined : "← e.g. CIF Alexandria"],
     [LABEL.leadTime, leadTime, "← days, order to Egypt"],
-    ["Notes", rfq.notes ?? ""],
   ];
   for (const [label, value, hint] of info) {
     const row = sheet.addRow([label, "", value]);
     sheet.mergeCells(row.number, 1, row.number, 2);
-    row.getCell(1).font = { bold: true };
-    row.getCell(3).alignment = { horizontal: "left" };
+    for (const c of [1, 2, 3]) {
+      const cell = row.getCell(c);
+      cell.font = { name: FONT, size: 12, bold: true };
+      cell.alignment = { horizontal: "center", vertical: "middle" };
+      cell.border = BOX;
+    }
+    if (value instanceof Date) row.getCell(3).numFmt = "dd-mmm-yy";
     if (hint) {
       row.getCell(3).fill = INPUT_FILL;
       row.getCell(4).value = hint;
       row.getCell(4).font = HINT_FONT;
     }
   }
-  sheet.addRow([]);
-  const help = sheet.addRow(["Fill in the yellow cells: your company name, the lead time and a price per unit for each product you can supply. Leave the price empty for any you can't, and send this file back."]);
-  help.font = HINT_FONT;
-  help.height = 30;
-  help.getCell(1).alignment = { wrapText: true, vertical: "top" };
-  sheet.mergeCells(help.number, 1, help.number, COLUMNS.length);
-  sheet.addRow([]);
 
-  const head = sheet.addRow(COLUMNS.map((c) => c.title));
-  head.font = { bold: true };
-  head.eachCell((cell, col) => {
-    cell.fill = "input" in COLUMNS[col - 1] ? INPUT_FILL : HEAD_FILL;
-    cell.alignment = { wrapText: true, vertical: "middle", horizontal: col === 1 ? "center" : undefined };
-  });
+  const notesText = rfq.notes?.trim() ?? "";
+  // "Notes:" large and underlined, then the request's notes.
+  const notes = sheet.addRow([{ richText: [{ text: "Notes:", font: { name: FONT, size: 16, bold: true, underline: true } }, { text: notesText, font: { name: FONT, size: 11, bold: true } }] }]);
+  sheet.mergeCells(notes.number, 1, notes.number, NOTES_TO_COLUMN);
+  notes.height = notesHeight(notesText) + 6;
+  notes.getCell(1).alignment = { horizontal: "left", vertical: "middle", wrapText: true };
+  for (let c = 1; c <= NOTES_TO_COLUMN; c++) notes.getCell(c).border = BOX;
+
+  const help = sheet.addRow(["Fill in the yellow cells (your company name and the lead time) and a price for each product you can supply. Leave the price empty for any you can't, and send this file back."]);
+  help.getCell(1).font = { name: FONT, size: 11, color: { argb: "FF64748B" } };
+  help.getCell(1).alignment = { horizontal: "center", vertical: "top", wrapText: true };
+  sheet.addRow([]);
+  sheet.mergeCells(help.number, 1, help.number + 1, HELP_TO_COLUMN);
+  help.height = 7.8;
+  sheet.getRow(help.number + 1).height = 7.8;
+  sheet.addRow([]).height = 7.8;
+
+  // The unit and currency go in the titles when every product shares them, e.g. "QTY ( KG )" and "Price ( USD / KG )".
+  const units = new Set(lines.map((l) => l.item.unit.toUpperCase()));
+  const unit = units.size === 1 ? [...units][0] : null;
+  const cur = currency?.toUpperCase();
+  const titles: Record<string, string> = {
+    qty: unit ? `QTY ( ${unit} )` : "QTY",
+    unitPrice: cur && unit ? `Price ( ${cur} / ${unit} )` : cur ? `Price ( ${cur} per unit )` : unit ? `Price ( per ${unit} )` : "Price per unit",
+  };
+  const head = sheet.addRow(COLUMNS.map((c) => titles[c.key] ?? c.title));
+  head.height = 40.8;
+  for (let c = 1; c <= last; c++) {
+    const cell = head.getCell(c);
+    cell.font = { name: FONT, size: 14, bold: true };
+    cell.fill = HEAD_FILL;
+    cell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+    cell.border = { top: DOUBLE, bottom: { style: "medium" }, left: c === 1 ? DOUBLE : THIN, right: c === last ? DOUBLE : THIN };
+  }
   const headRow = head.number;
 
   lines.forEach((l, i) => {
@@ -106,11 +163,20 @@ export async function buildSheet({ rfq, supplier, lines: given, quotes }: SheetI
       name: l.notes ? `${l.item.name} (${l.notes})` : l.item.name,
       qty: Number(l.qty.toString()),
       unitPrice: quotes?.get(l.id)?.unitPrice ?? null,
+      notes: null,
     });
-    row.getCell("no").alignment = { horizontal: "center" };
+    const end = i === lines.length - 1;
+    for (let c = 1; c <= last; c++) {
+      const cell = row.getCell(c);
+      const key = COLUMNS[c - 1].key;
+      cell.font = { name: FONT, size: 12, bold: true };
+      cell.alignment = { horizontal: key === "name" ? "left" : key === "qty" ? "right" : "center", vertical: "middle" };
+      cell.border = { left: c === 1 ? DOUBLE : THIN, right: c === last ? DOUBLE : THIN, bottom: end ? DOUBLE : THIN };
+      if (key === "name") cell.fill = NAME_FILL;
+      else if (key !== "no" && key !== "cas") cell.fill = WHITE_FILL;
+    }
     // The unit shows beside the number, but the cell stays a number.
     row.getCell("qty").numFmt = `#,##0.###" ${l.item.unit.replace(/"/g, "")}"`;
-    row.getCell("unitPrice").fill = INPUT_FILL;
   });
   sheet.views = [{ state: "frozen", ySplit: headRow }];
 
@@ -253,8 +319,8 @@ export async function readReply(data: ArrayBuffer): Promise<Reply> {
   const col = new Map<string, number>();
   sheet.getRow(headRow).eachCell((cell, n) => {
     const title = str(plain(cell.value))?.toLowerCase();
-    const c = columns.find((x) => x.title.toLowerCase() === title);
-    if (c) col.set(c.key, n);
+    const c = columns.find((x) => x.title.toLowerCase() === title) ?? (old || !title ? undefined : columns.find((x) => TITLE_STARTS[x.key] && title.startsWith(TITLE_STARTS[x.key])));
+    if (c && !col.has(c.key)) col.set(c.key, n);
   });
   if (!col.has("unitPrice")) throw new Error(`The column "${columns.find((c) => c.key === "unitPrice")!.title}" is missing from the sheet.`);
   const cell = (r: ExcelJS.Row, key: string) => (col.has(key) ? plain(r.getCell(col.get(key)!).value) : null);
