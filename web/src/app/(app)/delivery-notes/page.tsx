@@ -20,6 +20,9 @@ const FILTERS = [
   { key: "CANCELLED", label: "Cancelled" },
 ] as const;
 
+/** How many products a row lists before it says "+N more". */
+const PRODUCTS_SHOWN = 3;
+
 export default async function DeliveryNotesPage({ searchParams }: PageProps<"/delivery-notes">) {
   const t = await getT();
   const params = await searchParams;
@@ -67,18 +70,31 @@ export default async function DeliveryNotesPage({ searchParams }: PageProps<"/de
           head={<tr><th className="w-8"><SelectAllBox ids={notes.map((n) => n.id)} /></th><th>{t("Delivery note")}</th><th>{t("Customer")}</th><th>{t("Date")}</th><th>{t("Products")}</th><th>{t("Quotation")}</th><th>{t("Status")}</th><th>{t("Invoice")}</th></tr>}
           empty={search ? t("No delivery notes match “{text}”.", { text: search }) : t("No delivery notes here.")}
         >
-          {notes.map((n) => (
-            <tr key={n.id} className="hover:bg-slate-50">
-              <td><SelectBox id={n.id} label={n.number} /></td>
-              <td><RowLink href={`/delivery-notes/${n.id}`}>{n.number}</RowLink></td>
-              <td><NameLink href={`/customers/${n.customerId}`}>{n.customer.name}</NameLink></td>
-              <td>{t.date(n.date)}</td>
-              <td className="text-slate-600">{n.lines.map((l) => `${l.item.name} ${qty(l.qty)} ${t(l.item.unit)}`).join(" · ")}</td>
-              <td><RowLink href={`/quotes/${n.quoteId}`}>{n.quote.number}</RowLink></td>
-              <td><DeliveryNoteStatusBadge status={n.status} /></td>
-              <td>{n.invoice && <RowLink href={`/invoices/${n.invoice.id}`}><InvoiceNumber number={n.invoice.number} /></RowLink>}</td>
-            </tr>
-          ))}
+          {notes.map((n) => {
+            // A note can carry dozens of products: the row shows the first few and a count,
+            // and the whole list is on hover and on the note itself.
+            const products = n.lines.map((l) => `${l.item.name} ${qty(l.qty)} ${t(l.item.unit)}`);
+            const shown = products.slice(0, PRODUCTS_SHOWN);
+            return (
+              <tr key={n.id} className="hover:bg-slate-50">
+                <td><SelectBox id={n.id} label={n.number} /></td>
+                <td className="whitespace-nowrap"><RowLink href={`/delivery-notes/${n.id}`}>{n.number}</RowLink></td>
+                <td className="min-w-32"><NameLink href={`/customers/${n.customerId}`}>{n.customer.name}</NameLink></td>
+                <td className="whitespace-nowrap">{t.date(n.date)}</td>
+                <td className="text-slate-600" title={products.length > PRODUCTS_SHOWN ? products.join("\n") : undefined}>
+                  <div>
+                  <div className="line-clamp-2">{shown.join(" · ")}</div>
+                  {products.length > PRODUCTS_SHOWN && (
+                    <a href={`/delivery-notes/${n.id}`} className="text-xs font-medium text-brand-700 hover:underline">{t("+{n} more", { n: products.length - PRODUCTS_SHOWN })}</a>
+                  )}
+                  </div>
+                </td>
+                <td className="whitespace-nowrap"><RowLink href={`/quotes/${n.quoteId}`}>{n.quote.number}</RowLink></td>
+                <td className="whitespace-nowrap"><DeliveryNoteStatusBadge status={n.status} /></td>
+                <td className="whitespace-nowrap">{n.invoice && <RowLink href={`/invoices/${n.invoice.id}`}><InvoiceNumber number={n.invoice.number} /></RowLink>}</td>
+              </tr>
+            );
+          })}
         </Table>
         <Pager total={total} page={page} size={PAGE_SIZE} />
       </Card>
