@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { getT } from "@/i18n/server";
-import { requireUser } from "@/lib/auth";
+import { canSeeMoney, requireUser } from "@/lib/auth";
 import { buildReport } from "@/lib/reports/definitions";
 import { display, isNumeric } from "@/lib/reports/table";
 import { PrintButton } from "../../invoices/[id]/print-button";
@@ -33,7 +33,7 @@ export default async function PrintReportPage({ params, searchParams }: PageProp
   const t = await getT();
   const sp = await searchParams;
   const q = new URLSearchParams(Object.entries(sp).flatMap(([k, v]) => (typeof v === "string" ? [[k, v]] : [])));
-  const report = await buildReport((await params).report, q, t).catch(() => null);
+  const report = await buildReport((await params).report, q, t, { money: await canSeeMoney() }).catch(() => null);
   if (!report) notFound();
   const wide = report.sections.some((s) => s.columns.length > 7);
 

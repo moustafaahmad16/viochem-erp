@@ -13,7 +13,7 @@ import { RequestStatusBadge } from "../requests/status";
 type T = Awaited<ReturnType<typeof getT>>;
 
 /** Everything done with one customer, a tab per kind of document. */
-export async function CustomerHistory({ customerId, tab, t }: { customerId: number; tab: string; t: T }) {
+export async function CustomerHistory({ customerId, tab, t, only }: { customerId: number; tab: string; t: T; only?: "requests" }) {
   const where = { customerId };
   const [invoices, quotes, credits, cheques, requests] = await Promise.all([
     db.invoice.findMany({ where, include: { lines: true }, orderBy: [{ date: "desc" }, { id: "desc" }] }),
@@ -28,8 +28,8 @@ export async function CustomerHistory({ customerId, tab, t }: { customerId: numb
     { key: "quotes", label: t("Quotations"), count: quotes.length },
     { key: "credits", label: t("Credit notes"), count: credits.length },
     { key: "cheques", label: t("Cheques"), count: cheques.length },
-  ];
-  const current = tabs.some((x) => x.key === tab) ? tab : "";
+  ].filter((x) => !only || x.key === only);
+  const current = tabs.some((x) => x.key === tab) ? tab : (only ?? "");
 
   return (
     <Card title={<span id="history">{t("History")}</span>} padded={false}>

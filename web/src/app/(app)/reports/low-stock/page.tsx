@@ -1,4 +1,6 @@
 import { Badge, ButtonLink, Card, PageHeader, RowLink, Table } from "@/components/ui";
+import { currentAccess } from "@/lib/auth";
+import { canEditPath } from "@/lib/permissions";
 import { getT } from "@/i18n/server";
 import { qty } from "@/lib/format";
 import { lowStock } from "@/lib/services/alerts";
@@ -12,7 +14,8 @@ export async function generateMetadata() {
 
 export default async function LowStockPage() {
   const t = await getT();
-  const [rows, movement] = await Promise.all([lowStock(), productMovement()]);
+  const [rows, movement, access] = await Promise.all([lowStock(), productMovement(), currentAccess()]);
+  const askPrices = canEditPath(access, "/rfqs/new");
   const safety = safetyStock(movement);
 
   return (
@@ -23,8 +26,8 @@ export default async function LowStockPage() {
         actions={
           <>
             <ExportButtons report="low-stock" />
-            <ButtonLink href="/rfqs/new?from=low-stock" variant="secondary">{t("Ask suppliers for prices")}</ButtonLink>
-            <ButtonLink href="/purchase-orders/new">{t("New purchase order")}</ButtonLink>
+            {askPrices && <ButtonLink href="/rfqs/new?from=low-stock" variant="secondary">{t("Ask suppliers for prices")}</ButtonLink>}
+            {canEditPath(access, "/purchase-orders/new") && <ButtonLink href="/purchase-orders/new">{t("New purchase order")}</ButtonLink>}
           </>
         }
       />
@@ -52,7 +55,7 @@ export default async function LowStockPage() {
         title={t("Safety stock")}
         actions={
           <span className="flex flex-wrap gap-3 text-sm">
-            {SAFETY_MONTHS.map((n) => (
+            {askPrices && SAFETY_MONTHS.map((n) => (
               <RowLink key={n} href={`/rfqs/new?from=safety&months=${n}`}>{t("Ask prices for {period}", { period: monthsLabel(t, n) })}</RowLink>
             ))}
           </span>

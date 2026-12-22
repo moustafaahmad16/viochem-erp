@@ -17,7 +17,7 @@ import { batchName } from "@/lib/services/batches";
 import { isCloud, isDesktop } from "@/lib/desktop/config";
 import { offsiteStatus, offsiteTarget } from "@/lib/desktop/offsite";
 import { currentAccess } from "@/lib/auth";
-import { can, canEditPath, view } from "@/lib/permissions";
+import { can, canEditPath, seesMoney, view } from "@/lib/permissions";
 
 const BEST_LABEL = { amount: "Amount", margin: "Margin", qty: "Quantity" } as const;
 
@@ -112,10 +112,10 @@ export default async function Dashboard({ searchParams }: PageProps<"/">) {
         </div>
       </Card>}
 
-      {(sees("profit") || sees("stock") || sees("expiry")) && <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      {(sees("profit") || (sees("stock") && seesMoney(access)) || sees("expiry")) && <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {sees("profit") && <Stat label={t("Sales in {month}", { month })} value={t.egp(money(s.salesThisMonth, 0))} hint={t("Before VAT")} />}
         {sees("profit") && <Stat label={t("Gross margin in {month}", { month })} value={t.egp(money(s.marginThisMonth, 0))} hint={s.salesThisMonth.isZero() ? t("No sales yet") : t("{pct} of sales", { pct: pct(s.marginPctThisMonth) })} tone="good" />}
-        {sees("stock") && <Stat label={t("Stock value")} value={t.egp(money(s.stockValue, 0))} hint={t("At landed cost")} />}
+        {sees("stock") && seesMoney(access) && <Stat label={t("Stock value")} value={t.egp(money(s.stockValue, 0))} hint={t("At landed cost")} />}
         {sees("expiry") && <Stat label={t("Batches expiring in 90 days")} value={s.expiring.length} tone={s.expiring.length ? "warn" : "default"} hint={<RowLink href="/reports/expiry">{t("See them")}</RowLink>} />}
       </div>}
 

@@ -4,6 +4,10 @@ import { UserError } from "@/lib/services/errors";
 /** The standard import documents. The migration adds them; this keeps them there if they were removed. */
 export const BUILT_IN_TYPES = ["Proforma Invoice", "Commercial Invoice", "Certificate of Origin (COO)", "Packing List", "Bill of Lading"];
 
+/** The supplier's invoices carry their prices, so a role that hides money can't open them. */
+export const PRICED_TYPES = ["Proforma Invoice", "Commercial Invoice"];
+export const isPriced = (type: { name: string; builtIn: boolean }) => type.builtIn && PRICED_TYPES.includes(type.name);
+
 export const MAX_DOCUMENT_BYTES = 15 * 1024 * 1024;
 
 /** Every document type, the built-in ones first in their usual order, then people's own by name. */

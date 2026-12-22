@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { ActionForm } from "@/components/forms";
 import { ButtonLink, Card, PageHeader, RowLink, Stat, Table } from "@/components/ui";
 import { db } from "@/lib/db";
-import { currentUser } from "@/lib/auth";
+import { canSeeMoney, currentUser } from "@/lib/auth";
 import { money } from "@/lib/format";
 import { getT } from "@/i18n/server";
 import { DateFilter, optionalDate } from "../../ledger/parts";
@@ -21,11 +21,12 @@ export default async function SupplierPage({ params, searchParams }: PageProps<"
   const sp = await searchParams;
   const tab = String(sp.tab ?? "");
   const period = { from: optionalDate(sp.from), to: optionalDate(sp.to) };
-  const [[acc], user, accounts, openOrders] = await Promise.all([
+  const [[acc], user, accounts, openOrders, sees] = await Promise.all([
     supplierAccounts({ id }),
     currentUser(),
     accountOptions(),
     db.purchaseOrder.findMany({ where: { supplierId: id, status: "OPEN" }, orderBy: [{ date: "desc" }, { id: "desc" }], take: 10 }),
+    canSeeMoney(),
   ]);
   if (!acc) notFound();
   const s = acc.supplier;
@@ -38,8 +39,21 @@ export default async function SupplierPage({ params, searchParams }: PageProps<"
         title={s.name}
         subtitle={[s.country, s.currency, s.paymentTermsDays ? t("Paid {n} days after order", { n: s.paymentTermsDays }) : t("Paid when ordered")].filter(Boolean).join(" · ")}
         back={{ href: "/suppliers", label: t("Suppliers") }}
-        actions={<ButtonLink href={`/purchase-orders/new?supplier=${s.id}`} variant="secondary">{t("New purchase order")}</ButtonLink>}
+        actions={sees && <ButtonLink href={`/purchase-orders/new?supplier=${s.id}`} variant="secondary">{t("New purchase order")}</ButtonLink>}
       />
+      {/* A role that hides money: the supplier's details and shipments, without a single amount. */}
+      {!sees ? (
+        <div className="grid gap-6 lg:grid-cols-3">
+          <div className="lg:col-span-2">
+            <SupplierHistory supplierId={s.id} tab={tab} t={t} only={[""]} />
+          </div>
+          <Card title={t("Details")}>
+            <ActionForm action={updateSupplier.bind(null, s.id)}>
+              <SupplierFields s={s} t={t} money={false} />
+            </ActionForm>
+          </Card>
+        </div>
+      ) : <>
       <div className="mb-6 grid gap-4 sm:grid-cols-3">
         <Stat
           label={t("You owe")}
@@ -101,6 +115,7 @@ export default async function SupplierPage({ params, searchParams }: PageProps<"
           </Card>
         </div>
       </div>
+      </>}
     </>
   );
 }

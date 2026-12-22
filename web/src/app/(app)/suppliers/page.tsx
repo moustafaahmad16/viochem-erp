@@ -7,6 +7,7 @@ import { supplierSort } from "@/lib/reports/definitions";
 import { supplierRanking } from "@/lib/services/rankings";
 import { Share } from "@/components/share";
 import { getT } from "@/i18n/server";
+import { canSeeMoney } from "@/lib/auth";
 import { ListSearch, Pager } from "@/components/list-tools";
 import { listHref } from "@/lib/format";
 import { nameMatches, PAGE_SIZE, pageParam, queryParam, slicePage } from "@/lib/paging";
@@ -27,7 +28,9 @@ const SORTS = [
 export default async function SuppliersPage({ searchParams }: PageProps<"/suppliers">) {
   const t = await getT();
   const params = await searchParams;
-  const sort = supplierSort(params.sort);
+  // A role that hides money sees names only, A to Z: even the order of a purchases ranking says something.
+  const sees = await canSeeMoney();
+  const sort = sees ? supplierSort(params.sort) : "name";
   const search = queryParam(params);
   const page = pageParam(params);
   // Each keeps its place in the whole ranking, so a search still shows where it stands.
@@ -45,14 +48,14 @@ export default async function SuppliersPage({ searchParams }: PageProps<"/suppli
         subtitle={t("{n} suppliers", { n: rows.length })}
         actions={
           <>
-            <ExportButtons report="suppliers" query={{ sort }} />
+            {sees && <ExportButtons report="suppliers" query={{ sort }} />}
             <a href="#add" className="inline-flex items-center rounded-lg bg-brand-600 px-3.5 py-2 text-sm font-medium text-white shadow-sm hover:bg-brand-700">{t("Add a supplier")}</a>
           </>
         }
       />
       <Card padded={false} className="mb-6">
         <div className="flex flex-wrap items-center gap-1 border-b border-slate-100 p-3">
-          {SORTS.map((s) => (
+          {sees && SORTS.map((s) => (
             <a key={s.key} href={listHref("/suppliers", { sort: s.key === "purchases" ? undefined : s.key, q: search || undefined })} className={pill(sort === s.key)}>{t(s.label)}</a>
           ))}
           <div className="ms-2 w-full sm:w-auto"><ListSearch placeholder={t("Search suppliers by name")} /></div>
@@ -63,16 +66,16 @@ export default async function SuppliersPage({ searchParams }: PageProps<"/suppli
             <tr>
               {ranked && <th className="num">#</th>}
               <th>{t("Supplier")}</th>
-              <th className="num">{t("Purchases (EGP)")}</th>
+              {sees && <th className="num">{t("Purchases (EGP)")}</th>}
               <th className="num">{t("Shipments")}</th>
               <th>{t("Last shipment")}</th>
               <th className="num">{t("On time")}</th>
-              <th className="num">{t("You owe")}</th>
-              <th className="num">{t("Overdue (EGP)")}</th>
+              {sees && <th className="num">{t("You owe")}</th>}
+              {sees && <th className="num">{t("Overdue (EGP)")}</th>}
             </tr>
           }
           empty={search ? t("No suppliers match “{text}”.", { text: search }) : t("No suppliers yet.")}
-          footer={rows.length > 0 && (
+          footer={sees && rows.length > 0 && (
             <tr>
               {ranked && <td />}
               <td>{t("Total")}</td>
@@ -92,10 +95,10 @@ export default async function SuppliersPage({ searchParams }: PageProps<"/suppli
                 <RowLink href={`/suppliers/${r.id}`}>{r.name}</RowLink>
                 {r.country && <div className="text-xs text-slate-500">{r.country}</div>}
               </td>
-              <td className="num">
+              {sees && <td className="num">
                 {!r.purchases.isZero() && money(r.purchases, 0)}
                 {!r.share.isZero() && <Share value={r.share} />}
-              </td>
+              </td>}
               <td className="num">{r.shipments || ""}</td>
               <td className="whitespace-nowrap">{t.date(r.lastShipment)}</td>
               <td className="num">
@@ -105,24 +108,26 @@ export default async function SuppliersPage({ searchParams }: PageProps<"/suppli
                   </span>
                 )}
               </td>
+              {sees && <>
               <td className="num whitespace-nowrap font-medium">
                 {r.balances.map((b) => (
                   <div key={b.currency} className={b.balance.lt(0) ? "text-brand-700" : ""}>{b.currency} {money(b.balance, 0)}</div>
                 ))}
               </td>
               <td className={`num ${r.overdue.gt(0) ? "font-medium text-red-700" : ""}`}>{r.overdue.isZero() ? "" : money(r.overdue, 0)}</td>
+              </>}
             </tr>
           ))}
         </Table>
         <Pager total={rows.length} page={page} size={PAGE_SIZE} />
-        <p className="border-t border-slate-100 px-4 py-3 text-xs text-slate-500">
+        {sees && <p className="border-t border-slate-100 px-4 py-3 text-xs text-slate-500">
           {t("Purchases are in EGP at each shipment's rate. Owed and overdue totals use the latest shipment rate. On time counts shipments that arrived by their ETA.")}
-        </p>
+        </p>}
       </Card>
       <div id="add" className="max-w-xl scroll-mt-6">
         <Card title={t("Add a supplier")}>
           <ActionForm action={createSupplier} resetOnSuccess>
-            <SupplierFields t={t} />
+            <SupplierFields t={t} money={sees} />
           </ActionForm>
         </Card>
       </div>

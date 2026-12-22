@@ -24,7 +24,7 @@ import {
   type SupplierSort,
 } from "@/lib/services/rankings";
 import { expiringLots, marginReport, type MarginGroup } from "@/lib/services/reports";
-import type { Report, Section, Value } from "./table";
+import { withoutMoney, type Report, type Section, type Value } from "./table";
 import { batchName } from "@/lib/services/batches";
 
 /**
@@ -169,7 +169,7 @@ const products: Build = async (q, t) => {
       {
         columns: [
           { title: "#", kind: "int" }, { title: t("Code") }, { title: t("Product") }, { title: t("Public name") }, { title: t("Other names") }, { title: "CAS" }, { title: t("EGS code") }, { title: t("Movement") },
-          { title: t("Qty sold"), kind: "qty" }, { title: t("Unit") }, { title: t("Sales (EGP)"), kind: "money0" }, { title: t("Share of sales"), kind: "pct" },
+          { title: t("Qty sold"), kind: "qty" }, { title: t("Unit") }, { title: t("Sales (EGP)"), kind: "money0" }, { title: t("Share of sales"), kind: "pct", money: true },
           { title: t("Invoices"), kind: "int" }, { title: t("Sold per month"), kind: "qty" }, { title: t("Last sale") }, { title: t("In stock"), kind: "qty" }, { title: t("Months of stock"), kind: "qty" },
         ],
         rows: rows.map((r) => [r.rank, r.code, r.name, r.publicName, r.otherNames?.split("\n").join("; ") ?? null, r.cas, r.egsCode, t(MOVEMENT_LABEL[r.movement]), r.qty, t(r.unit), r.revenue, r.share, r.invoices, r.monthlyRate, r.lastSale, r.onHand, r.coverMonths?.toDecimalPlaces(1) ?? null]),
@@ -214,8 +214,8 @@ const customers: Build = async (q, t) => {
     sections: [
       {
         columns: [
-          { title: "#", kind: "int" }, { title: t("Customer") }, { title: t("Sales (EGP)"), kind: "money0" }, { title: t("Share of sales"), kind: "pct" }, { title: t("Margin (EGP)"), kind: "money0" },
-          { title: t("Margin %"), kind: "pct" }, { title: t("Invoices"), kind: "int" }, { title: t("Last invoice") }, { title: t("Balance (EGP)"), kind: "money0" }, { title: t("Overdue (EGP)"), kind: "money0" },
+          { title: "#", kind: "int" }, { title: t("Customer") }, { title: t("Sales (EGP)"), kind: "money0" }, { title: t("Share of sales"), kind: "pct", money: true }, { title: t("Margin (EGP)"), kind: "money0" },
+          { title: t("Margin %"), kind: "pct", money: true }, { title: t("Invoices"), kind: "int" }, { title: t("Last invoice") }, { title: t("Balance (EGP)"), kind: "money0" }, { title: t("Overdue (EGP)"), kind: "money0" },
         ],
         rows: rows.map((r, i) => [i + 1, r.name, r.sales, r.share, r.margin, r.marginPct, r.invoices, r.lastInvoice, r.balance, r.overdue]),
         total: [null, t("Total"), sum(rows, "sales"), null, sum(rows, "margin"), null, rows.reduce((s, r) => s + r.invoices, 0), null, sum(rows, "balance"), sum(rows, "overdue")],
@@ -233,9 +233,9 @@ const suppliers: Build = async (q, t) => {
     sections: [
       {
         columns: [
-          { title: "#", kind: "int" }, { title: t("Supplier") }, { title: t("Country") }, { title: t("Purchases (EGP)"), kind: "money0" }, { title: t("Share of purchases"), kind: "pct" },
+          { title: "#", kind: "int" }, { title: t("Supplier") }, { title: t("Country") }, { title: t("Purchases (EGP)"), kind: "money0" }, { title: t("Share of purchases"), kind: "pct", money: true },
           { title: t("Shipments"), kind: "int" }, { title: t("Last shipment") }, { title: t("On time"), kind: "pct" }, { title: t("Average days late"), kind: "qty" },
-          { title: t("You owe") }, { title: t("You owe (EGP)"), kind: "money0" }, { title: t("Overdue (EGP)"), kind: "money0" },
+          { title: t("You owe"), money: true }, { title: t("You owe (EGP)"), kind: "money0" }, { title: t("Overdue (EGP)"), kind: "money0" },
         ],
         rows: rows.map((r, i) => [
           i + 1, r.name, r.country, r.purchases, r.share, r.shipments, r.lastShipment, r.onTimePct == null ? null : new Decimal(r.onTimePct), r.avgDaysLate == null ? null : new Decimal(r.avgDaysLate).toDecimalPlaces(1),
@@ -461,9 +461,21 @@ export const REPORTS: Record<string, Build> = {
   vat,
 };
 
-export async function buildReport(name: string, q: URLSearchParams, t: T): Promise<Report | null> {
+/** Reports whose order is itself a ranking by money: a role that hides money gets them in plain order. */
+const MONEY_SORTS: Record<string, string[]> = { products: ["revenue"], customers: ["sales", "margin", "balance", "overdue"], suppliers: ["purchases", "balance", "overdue"] };
+
+/**
+ * A report by name. `money` false (a role that hides money) takes out every column of money, and ranks
+ * customers, suppliers and products by name instead of by an amount.
+ */
+export async function buildReport(name: string, q: URLSearchParams, t: T, { money = true }: { money?: boolean } = {}): Promise<Report | null> {
   const build = REPORTS[name];
-  return build ? build(q, t) : null;
+  if (!build) return null;
+  if (money) return build(q, t);
+  const plain = new URLSearchParams(q);
+  if (name === "customers" || name === "suppliers") plain.set("sort", "name");
+  else if (MONEY_SORTS[name]?.includes(plain.get("sort") ?? "")) plain.delete("sort");
+  return withoutMoney(await build(plain, t));
 }
 
 export type { Section };

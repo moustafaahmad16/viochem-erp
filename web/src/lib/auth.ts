@@ -5,7 +5,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { db } from "@/lib/db";
-import { accessFor, can, type Access } from "@/lib/permissions";
+import { accessFor, can, seesMoney, type Access } from "@/lib/permissions";
 import { UserError } from "@/lib/services/errors";
 import { sessionUserId } from "@/lib/session";
 
@@ -62,6 +62,17 @@ export const currentAccess = cache(async (): Promise<Access> => {
   const user = await currentUser();
   return user ? accessFor(user) : { admin: false, perms: [] };
 });
+
+/**
+ * True when the signed-in user may see amounts of money. A role with "Hide all money" gets false: pages leave
+ * prices, costs, totals and balances out of what they send, and actions keep the money fields as they were.
+ */
+export const canSeeMoney = cache(async () => seesMoney(await currentAccess()));
+
+/** Refuses a step that needs amounts of money (a price, a cost, an exchange rate) when the signed-in user's role hides money. */
+export async function requireMoney() {
+  if (!(await canSeeMoney())) throw new UserError("You don't have permission to do this. Ask an admin to change your role.");
+}
 
 /** True when the signed-in user holds the permission (see src/lib/permissions.ts). */
 export const allowed = async (perm: string) => can(await currentAccess(), perm);

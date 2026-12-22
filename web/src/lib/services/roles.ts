@@ -11,7 +11,7 @@ function clean(input: RoleInput) {
   if (!name) throw new UserError("Name is required.");
   if (["admin", "staff"].includes(name.toLowerCase())) throw new UserError("Admin and Staff are already roles. Choose another name.");
   const permissions = parsePermissions(input.permissions.join("\n"));
-  if (!permissions.length) throw new UserError("Tick at least one page this role can open.");
+  if (!permissions.some((p) => p.startsWith("view:"))) throw new UserError("Tick at least one page this role can open.");
   return { name, description: input.description?.trim() || null, permissions: permissions.join("\n") };
 }
 

@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { canSeeMoney } from "@/lib/auth";
 import { publicName, splitNames } from "@/lib/names";
 import { ActionForm } from "@/components/forms";
 import { ExportButtons } from "@/components/export-buttons";
@@ -24,6 +25,7 @@ export default async function ProductPage({ params, searchParams }: PageProps<"/
   const t = await getT();
   const id = Number((await params).id);
   const tab = String((await searchParams).tab ?? "");
+  const sees = await canSeeMoney();
   const item = await db.item.findUnique({
     where: { id },
     include: { lots: { orderBy: { receivedDate: "desc" }, include: { shipmentLine: { include: { shipment: true } } } } },
@@ -44,7 +46,7 @@ export default async function ProductPage({ params, searchParams }: PageProps<"/
         actions={
           <>
             {tab === "movements" && <ExportButtons report="product-moves" query={{ id: String(item.id) }} />}
-            <ButtonLink href={`/stock/opening?item=${item.id}`} variant="secondary">{t("Add opening stock")}</ButtonLink>
+            {sees && <ButtonLink href={`/stock/opening?item=${item.id}`} variant="secondary">{t("Add opening stock")}</ButtonLink>}
           </>
         }
       />
@@ -71,11 +73,11 @@ export default async function ProductPage({ params, searchParams }: PageProps<"/
       )}
 
       {tab === "movements" ? (
-        <Movements itemId={item.id} unit={unit} t={t} />
+        <Movements itemId={item.id} unit={unit} t={t} sees={sees} />
       ) : tab === "lots" ? (
         <div className="grid gap-6 lg:grid-cols-5">
           <Card title={t("Batches")} className="lg:col-span-3" padded={false}>
-            <Table head={<tr><th>{t("Batch")}</th><th>{t("Received")}</th><th>{t("Expiry")}</th><th className="num">{t("On hand")}</th><th className="num">{t("Cost / {unit}", { unit })}</th></tr>} empty={t("No stock received yet.")}>
+            <Table head={<tr><th>{t("Batch")}</th><th>{t("Received")}</th><th>{t("Expiry")}</th><th className="num">{t("On hand")}</th>{sees && <th className="num">{t("Cost / {unit}", { unit })}</th>}</tr>} empty={t("No stock received yet.")}>
               {item.lots.map((l) => (
                 <tr key={l.id}>
                   <td>
@@ -85,7 +87,7 @@ export default async function ProductPage({ params, searchParams }: PageProps<"/
                   <td>{t.date(l.receivedDate)}</td>
                   <td>{t.date(l.expiryDate)}</td>
                   <td className="num">{Number(l.qtyOnHand) > 0 ? qty(l.qtyOnHand) : <Badge>{t("Used up")}</Badge>}</td>
-                  <td className="num">{money(l.unitCostEgp)}</td>
+                  {sees && <td className="num">{money(l.unitCostEgp)}</td>}
                 </tr>
               ))}
             </Table>
@@ -97,13 +99,14 @@ export default async function ProductPage({ params, searchParams }: PageProps<"/
           </Card>
         </div>
       ) : (
-        <Analysis itemId={item.id} unit={unit} t={t} />
+        <Analysis itemId={item.id} unit={unit} t={t} sees={sees} />
       )}
     </>
   );
 }
 
-async function Analysis({ itemId, unit, t }: { itemId: number; unit: string; t: T }) {
+/** `sees` false for a role that hides money: quantities, cover and customers only, without a price, cost or margin. */
+async function Analysis({ itemId, unit, t, sees }: { itemId: number; unit: string; t: T; sees: boolean }) {
   const [a, history] = await Promise.all([productAnalysis(itemId), productHistory(itemId)]);
   const avgCost = history.at(-1)?.avgCost;
   const month = (d: Date) => t.date(d).slice(3);
@@ -113,25 +116,27 @@ async function Analysis({ itemId, unit, t }: { itemId: number; unit: string; t: 
 
   return (
     <div className="space-y-6">
-      <p className="text-sm text-slate-500">{t("Sales from {from} to {to}, net of returns and price allowances.", { from: t.date(a.from), to: t.date(a.to) })}</p>
+      <p className="text-sm text-slate-500">{sees ? t("Sales from {from} to {to}, net of returns and price allowances.", { from: t.date(a.from), to: t.date(a.to) }) : t("Sales from {from} to {to}, net of returns.", { from: t.date(a.from), to: t.date(a.to) })}</p>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <Stat
           label={t("On hand")}
           value={`${qty(a.onHand)} ${unit}`}
-          hint={<>{t("Worth EGP {amount} at batch cost", { amount: money(a.stockValue) })}{a.onOrder.gt(0) && <> · {t("{qty} ordered or on the way", { qty: `${qty(a.onOrder)} ${unit}` })}</>}</>}
+          hint={<>{sees && t("Worth EGP {amount} at batch cost", { amount: money(a.stockValue) })}{a.onOrder.gt(0) && <>{sees && " · "}{t("{qty} ordered or on the way", { qty: `${qty(a.onOrder)} ${unit}` })}</>}</>}
           tone={low ? "warn" : "default"}
         />
-        <Stat
+        {sees && <Stat
           label={t("Average cost / {unit}", { unit })}
           value={avgCost ? t.egp(money(avgCost)) : "—"}
           hint={a.lastPurchase ? t("Last bought {date} at EGP {cost}", { date: t.date(a.lastPurchase.date), cost: money(a.lastPurchase.landedCost) }) : t("Weighted average of everything bought")}
-        />
+        />}
         <Stat
           label={t("Stock cover")}
           value={a.coverMonths ? t("{n} months", { n: a.coverMonths.toDecimalPlaces(1).toString() }) : "—"}
           hint={a.monthlyRate.gt(0) ? t("Selling about {qty} a month (last 6 full months ÷ 6)", { qty: `${qty(a.monthlyRate.toDecimalPlaces(1))} ${unit}` }) : t("Nothing sold in the last 6 full months")}
           tone={a.coverMonths && a.coverMonths.lt(2) ? "warn" : "default"}
         />
+        {!sees && <Stat label={t("Sold, last 12 months")} value={`${qty(a.sales.qty)} ${unit}`} hint={a.lastSale ? t("Last sold {date}", { date: t.date(a.lastSale) }) : t("Not sold in the last 12 months")} />}
+        {sees && <>
         <Stat label={t("Sales, last 12 months")} value={t.egp(money(a.sales.revenue, 0))} hint={t("{qty} sold", { qty: `${qty(a.sales.qty)} ${unit}` })} />
         <Stat
           label={t("Gross margin")}
@@ -144,41 +149,44 @@ async function Analysis({ itemId, unit, t }: { itemId: number; unit: string; t: 
           value={a.sales.qty.isZero() ? "—" : t.egp(money(a.sales.avgPrice))}
           hint={a.lastSale ? t("Last sold {date}", { date: t.date(a.lastSale) }) : t("Not sold in the last 12 months")}
         />
+        </>}
       </div>
 
       <div className="grid items-start gap-6 lg:grid-cols-5">
         <Card title={t("Sales by month")} className="lg:col-span-3" padded={false}>
-          <Table head={<tr><th>{t("Month")}</th><th className="num">{t("Qty")}</th><th className="num">{t("Sales (EGP)")}</th><th className="w-1/4"></th><th className="num">{t("Margin")}</th></tr>}>
+          <Table head={<tr><th>{t("Month")}</th><th className="num">{t("Qty")}</th>{sees && <><th className="num">{t("Sales (EGP)")}</th><th className="w-1/4"></th><th className="num">{t("Margin")}</th></>}</tr>}>
             {[...a.months].reverse().map((m) => (
               <tr key={m.month.toISOString()} className={m.qty.isZero() && m.revenue.isZero() ? "text-slate-400" : ""}>
                 <td className="whitespace-nowrap">{month(m.month)}</td>
                 <td className="num">{m.qty.isZero() ? "" : qty(m.qty)}</td>
+                {sees && <>
                 <td className="num">{m.revenue.isZero() ? "" : money(m.revenue, 0)}</td>
                 <td>
                   {top.gt(0) && m.revenue.gt(0) && <div className="h-2 rounded-full bg-brand-500" style={{ width: `${m.revenue.div(top).times(100).toFixed(1)}%` }} />}
                 </td>
                 <td className="num">{m.revenue.isZero() ? "" : margin(m.margin, pct(m.marginPct))}</td>
+                </>}
               </tr>
             ))}
           </Table>
         </Card>
         <Card title={t("Top customers")} className="lg:col-span-2" padded={false}>
-          <Table head={<tr><th>{t("Customer")}</th><th className="num">{t("Qty")}</th><th className="num">{t("Sales (EGP)")}</th><th className="num">{t("Margin")}</th></tr>} empty={t("Not sold in the last 12 months")}>
+          <Table head={<tr><th>{t("Customer")}</th><th className="num">{t("Qty")}</th>{sees && <><th className="num">{t("Sales (EGP)")}</th><th className="num">{t("Margin")}</th></>}</tr>} empty={t("Not sold in the last 12 months")}>
             {a.customers.map((c) => (
               <tr key={c.id}>
                 <td><RowLink href={`/customers/${c.id}`}>{c.name}</RowLink></td>
                 <td className="num">{qty(c.qty)}</td>
-                <td className="num">{money(c.revenue, 0)}</td>
-                <td className="num">{margin(c.margin, pct(c.marginPct))}</td>
+                {sees && <td className="num">{money(c.revenue, 0)}</td>}
+                {sees && <td className="num">{margin(c.margin, pct(c.marginPct))}</td>}
               </tr>
             ))}
           </Table>
         </Card>
       </div>
 
-      <Card title={t("Buying prices")} padded={false}>
+      <Card title={sees ? t("Buying prices") : t("Purchases")} padded={false}>
         <Table
-          head={<tr><th>{t("Received")}</th><th>{t("Shipment")}</th><th>{t("Supplier")}</th><th className="num">{t("Qty")}</th><th className="num">{t("Price")}</th><th className="num">{t("Landed cost / {unit}", { unit })}</th><th className="num">{t("Price change")}</th></tr>}
+          head={<tr><th>{t("Received")}</th><th>{t("Shipment")}</th><th>{t("Supplier")}</th><th className="num">{t("Qty")}</th>{sees && <><th className="num">{t("Price")}</th><th className="num">{t("Landed cost / {unit}", { unit })}</th><th className="num">{t("Price change")}</th></>}</tr>}
           empty={t("No stock received yet.")}
         >
           {a.purchases.map((p) => (
@@ -187,9 +195,11 @@ async function Analysis({ itemId, unit, t }: { itemId: number; unit: string; t: 
               <td>{p.shipment ? <RowLink href={`/shipments/${p.shipment.id}`}>{p.shipment.ref}</RowLink> : <RowLink href={`/stock/batches/${p.lotId}`}>{t("Opening stock")}</RowLink>}</td>
               <td>{p.supplier && <RowLink href={`/suppliers/${p.supplier.id}`}>{p.supplier.name}</RowLink>}</td>
               <td className="num">{qty(p.qty)}</td>
+              {sees && <>
               <td className="num whitespace-nowrap">{p.currency} {money(p.unitPrice)}</td>
               <td className="num">{t.egp(money(p.landedCost))}</td>
               <td className="num">{p.change === null || p.change.isZero() ? "" : <span dir="ltr" className={p.change.gt(0) ? "text-red-700" : "text-emerald-700"}>{p.change.gt(0) ? "+" : ""}{pct(p.change)}</span>}</td>
+              </>}
             </tr>
           ))}
         </Table>
@@ -198,15 +208,15 @@ async function Analysis({ itemId, unit, t }: { itemId: number; unit: string; t: 
   );
 }
 
-async function Movements({ itemId, unit, t }: { itemId: number; unit: string; t: T }) {
+async function Movements({ itemId, unit, t, sees }: { itemId: number; unit: string; t: T; sees: boolean }) {
   const rows = toMoveRows(await productHistory(itemId));
   return (
     <Card
       title={t("All movements")}
       padded={false}
-      actions={<span className="text-xs text-slate-500">{t("The average cost changes only when stock is bought. Margins use the real cost of each batch.")}</span>}
+      actions={sees && <span className="text-xs text-slate-500">{t("The average cost changes only when stock is bought. Margins use the real cost of each batch.")}</span>}
     >
-      <MovementsTable rows={rows} unit={unit} t={t} />
+      <MovementsTable rows={rows} unit={unit} t={t} money={sees} />
     </Card>
   );
 }

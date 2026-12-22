@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import type { FormState } from "@/components/forms";
 import { decimal, fail, optionalDate, required, text } from "@/lib/actions";
 import { UserError } from "@/lib/services/errors";
-import { requireAccess } from "@/lib/auth";
+import { canSeeMoney, requireAccess } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { assertOpeningOpen } from "@/lib/services/lock";
 
@@ -27,10 +27,14 @@ function terms(fd: FormData) {
   return n;
 }
 
+/** The opening balance, for a role that hides money: left as it was, since that person never saw it. */
+const noMoney = (before?: { openingBalance: unknown; openingBalanceDate: Date | null; openingFxRate: unknown }) =>
+  ({ openingBalance: before ? before.openingBalance : "0", openingBalanceDate: before ? before.openingBalanceDate : null, openingFxRate: before ? before.openingFxRate : null }) as Pick<ReturnType<typeof data>, "openingBalance" | "openingBalanceDate" | "openingFxRate">;
+
 export async function createSupplier(_: FormState, fd: FormData): Promise<FormState> {
   await requireAccess("edit:suppliers");
   try {
-    await db.supplier.create({ data: data(fd) });
+    await db.supplier.create({ data: (await canSeeMoney()) ? data(fd) : { ...data(fd), ...noMoney() } });
   } catch (e) {
     return fail(e);
   }
@@ -42,7 +46,7 @@ export async function updateSupplier(id: number, _: FormState, fd: FormData): Pr
   await requireAccess("edit:suppliers");
   try {
     const before = await db.supplier.findUniqueOrThrow({ where: { id } });
-    const d = data(fd);
+    const d = (await canSeeMoney()) ? data(fd) : { ...data(fd), ...noMoney(before) };
     await assertOpeningOpen(db, { openingBalance: before.openingBalance, date: before.openingBalanceDate, rate: before.openingFxRate, createdAt: before.createdAt }, { openingBalance: d.openingBalance, date: d.openingBalanceDate, rate: d.openingFxRate });
     await db.supplier.update({ where: { id }, data: d });
   } catch (e) {

@@ -1,4 +1,5 @@
 import Decimal from "decimal.js";
+import { canSeeMoney } from "@/lib/auth";
 import type { Prisma } from "@prisma/client";
 import { Card, PageHeader, RowLink, Table, NameLink } from "@/components/ui";
 import { MonthFilter } from "@/components/month-filter";
@@ -32,6 +33,7 @@ export default async function ShipmentsPage({ searchParams }: PageProps<"/shipme
     db.shipment.findMany({ where, include: { supplier: true, lines: true, charges: true }, orderBy: [{ orderDate: "desc" }, { id: "desc" }], ...pageWindow(page) }),
   ]);
   const t = await getT();
+  const sees = await canSeeMoney();
   const open = await db.shipment.count({ where: { status: { not: "RECEIVED" } } });
 
   return (
@@ -43,7 +45,7 @@ export default async function ShipmentsPage({ searchParams }: PageProps<"/shipme
       </div>
       <Card padded={false}>
         <Table
-          head={<tr><th>{t("Shipment")}</th><th>{t("Supplier")}</th><th>{t("Ordered")}</th><th>{t("Expected")}</th><th>{t("Status")}</th><th className="num">{t("Landed cost (EGP)")}</th></tr>}
+          head={<tr><th>{t("Shipment")}</th><th>{t("Supplier")}</th><th>{t("Ordered")}</th><th>{t("Expected")}</th><th>{t("Status")}</th>{sees && <th className="num">{t("Landed cost (EGP)")}</th>}</tr>}
           empty={search ? t("No shipments match “{text}”.", { text: search }) : t("No shipments yet. Create one when you place an order with a supplier.")}
         >
           {shipments.map((s) => {
@@ -63,7 +65,7 @@ export default async function ShipmentsPage({ searchParams }: PageProps<"/shipme
                 <td>{t.date(s.orderDate)}</td>
                 <td>{s.status === "RECEIVED" ? t.date(s.arrivalDate) : t.date(s.eta)}</td>
                 <td><StatusBadge status={s.status} /></td>
-                <td className="num">{money(total)}</td>
+                {sees && <td className="num">{money(total)}</td>}
               </tr>
             );
           })}

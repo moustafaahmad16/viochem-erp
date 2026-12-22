@@ -12,7 +12,7 @@ import { StatusBadge } from "../shipments/status";
 type T = Awaited<ReturnType<typeof getT>>;
 
 /** Everything done with one supplier, a tab per kind of document. */
-export async function SupplierHistory({ supplierId, tab, t }: { supplierId: number; tab: string; t: T }) {
+export async function SupplierHistory({ supplierId, tab, t, only }: { supplierId: number; tab: string; t: T; only?: string[] }) {
   const where = { supplierId };
   const [shipments, orders, rfqs, cheques] = await Promise.all([
     db.shipment.findMany({ where, include: { purchaseOrder: true }, orderBy: [{ orderDate: "desc" }, { id: "desc" }] }),
@@ -25,7 +25,7 @@ export async function SupplierHistory({ supplierId, tab, t }: { supplierId: numb
     { key: "orders", label: t("Purchase orders"), count: orders.length },
     { key: "rfqs", label: t("Requests for quotation"), count: rfqs.length },
     { key: "cheques", label: t("Cheques"), count: cheques.length },
-  ];
+  ].filter((x) => !only || only.includes(x.key));
   const current = tabs.some((x) => x.key === tab) ? tab : "";
 
   return (

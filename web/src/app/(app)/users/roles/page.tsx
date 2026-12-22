@@ -2,7 +2,7 @@ import { ButtonLink, Card, PageHeader, RowLink, Table } from "@/components/ui";
 import { getT } from "@/i18n/server";
 import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { AREAS, STAFF_PERMISSIONS, edit, parsePermissions, view } from "@/lib/permissions";
+import { AREAS, HIDE_MONEY, STAFF_PERMISSIONS, edit, parsePermissions, view } from "@/lib/permissions";
 
 export async function generateMetadata() {
   return { title: (await getT())("Roles and permissions") };
@@ -12,7 +12,8 @@ export async function generateMetadata() {
 function summary(perms: string[], t: Awaited<ReturnType<typeof getT>>) {
   const opens = AREAS.filter((a) => perms.includes(view(a.key))).length;
   const changes = AREAS.filter((a) => perms.includes(edit(a.key))).length;
-  return t("Opens {opens} of {all} pages, changes {changes}", { opens, all: AREAS.length, changes });
+  const text = t("Opens {opens} of {all} pages, changes {changes}", { opens, all: AREAS.length, changes });
+  return perms.includes(HIDE_MONEY) ? `${text} · ${t("Hides all money")}` : text;
 }
 
 export default async function RolesPage() {

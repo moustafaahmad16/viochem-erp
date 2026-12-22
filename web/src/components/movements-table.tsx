@@ -33,8 +33,11 @@ export function toMoveRows(rows: HistoryRow[]): MoveRow[] {
   }));
 }
 
-/** Every movement of a product with the running balance and average cost: on the product page and in the quotation's pop-up. */
-export function MovementsTable({ rows, unit, t, newTab = false }: { rows: MoveRow[]; unit: string; t: T; newTab?: boolean }) {
+/**
+ * Every movement of a product with the running balance and average cost: on the product page and in the quotation's pop-up.
+ * `money` false (a role that hides money) leaves out the price, average cost and value.
+ */
+export function MovementsTable({ rows, unit, t, newTab = false, money: sees = true }: { rows: MoveRow[]; unit: string; t: T; newTab?: boolean; money?: boolean }) {
   const last = rows.at(-1);
   // In a pop-up, links open in a new tab so the page underneath (a quotation being written) stays as it is.
   const link = (href: string, label: string) =>
@@ -49,19 +52,19 @@ export function MovementsTable({ rows, unit, t, newTab = false }: { rows: MoveRo
           <th>{t("Supplier")}</th>
           <th className="num">{t("In")}</th>
           <th className="num">{t("Out")}</th>
-          <th className="num">{t("Price (EGP)")}</th>
+          {sees && <th className="num">{t("Price (EGP)")}</th>}
           <th className="num">{t("Balance ({unit})", { unit })}</th>
-          <th className="num">{t("Average cost")}</th>
-          <th className="num">{t("Stock value")}</th>
+          {sees && <th className="num">{t("Average cost")}</th>}
+          {sees && <th className="num">{t("Stock value")}</th>}
         </tr>
       }
       empty={t("No stock received yet.")}
       footer={last && (
         <tr>
-          <td colSpan={7}>{t("Now")}</td>
+          <td colSpan={sees ? 7 : 6}>{t("Now")}</td>
           <td className="num">{qty(last.balance)}</td>
-          <td className="num">{money(last.avgCost)}</td>
-          <td className="num">{money(last.value)}</td>
+          {sees && <td className="num">{money(last.avgCost)}</td>}
+          {sees && <td className="num">{money(last.value)}</td>}
         </tr>
       )}
     >
@@ -89,10 +92,10 @@ export function MovementsTable({ rows, unit, t, newTab = false }: { rows: MoveRo
             </td>
             <td className="num text-emerald-700">{Number(r.qtyIn) === 0 ? "" : qty(r.qtyIn)}</td>
             <td className="num text-red-700">{Number(r.qtyOut) === 0 ? "" : qty(r.qtyOut)}</td>
-            <td className="num">{money(r.price)}</td>
+            {sees && <td className="num">{money(r.price)}</td>}
             <td className="num font-medium">{qty(r.balance)}</td>
-            <td className={`num ${changed ? "font-semibold text-slate-900" : "text-slate-500"}`}>{money(r.avgCost)}</td>
-            <td className="num">{money(r.value)}</td>
+            {sees && <td className={`num ${changed ? "font-semibold text-slate-900" : "text-slate-500"}`}>{money(r.avgCost)}</td>}
+            {sees && <td className="num">{money(r.value)}</td>}
           </tr>
         );
       })}

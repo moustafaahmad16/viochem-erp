@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import type { FormState } from "@/components/forms";
 import { decimal, fail, optionalDate, required, text } from "@/lib/actions";
 import { UserError } from "@/lib/services/errors";
-import { requireAccess } from "@/lib/auth";
+import { canSeeMoney, requireAccess } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { assertOpeningOpen } from "@/lib/services/lock";
 
@@ -33,10 +33,14 @@ function terms(fd: FormData) {
   return n;
 }
 
+/** The money fields, for a role that hides money: left as they were, since that person never saw them. */
+const noMoney = (before?: { creditLimit: unknown; openingBalance: unknown; openingBalanceDate: Date | null }) =>
+  ({ creditLimit: before ? before.creditLimit : null, openingBalance: before ? before.openingBalance : "0", openingBalanceDate: before ? before.openingBalanceDate : null }) as Pick<ReturnType<typeof data>, "creditLimit" | "openingBalance" | "openingBalanceDate">;
+
 export async function createCustomer(_: FormState, fd: FormData): Promise<FormState> {
   await requireAccess("edit:customers");
   try {
-    await db.customer.create({ data: data(fd) });
+    await db.customer.create({ data: (await canSeeMoney()) ? data(fd) : { ...data(fd), ...noMoney() } });
   } catch (e) {
     return fail(e);
   }
@@ -48,7 +52,7 @@ export async function updateCustomer(id: number, _: FormState, fd: FormData): Pr
   await requireAccess("edit:customers");
   try {
     const before = await db.customer.findUniqueOrThrow({ where: { id } });
-    const d = data(fd);
+    const d = (await canSeeMoney()) ? data(fd) : { ...data(fd), ...noMoney(before) };
     await assertOpeningOpen(db, { openingBalance: before.openingBalance, date: before.openingBalanceDate, createdAt: before.createdAt }, { openingBalance: d.openingBalance, date: d.openingBalanceDate });
     await db.customer.update({ where: { id }, data: d });
   } catch (e) {
