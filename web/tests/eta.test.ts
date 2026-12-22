@@ -5,7 +5,7 @@ import path from "node:path";
 import { db } from "@/lib/db";
 import { parseInputDate } from "@/lib/dates";
 import { buildDocument, issuedAt, problems, serialize, type Party } from "@/lib/eta/document";
-import { prepare, receiverAddress, refreshStatus, sendInvoice, setSupplyDate, textToSign } from "@/lib/services/einvoice";
+import { prepare, receiverAddress, refreshStatus, sendInvoice, setEtaDetails, textToSign } from "@/lib/services/einvoice";
 import { documentPdf, signingMode } from "@/lib/eta/client";
 import { addOpeningStock, createInvoice, postInvoice } from "@/lib/services/inventory";
 
@@ -41,6 +41,15 @@ describe("ETA documents", () => {
     const doc = buildDocument({ ...base, serviceDeliveryDate: "2026-10-05" });
     expect(doc.serviceDeliveryDate).toBe("2026-10-05");
     expect(serialize(doc)).toContain('"SERVICEDELIVERYDATE""2026-10-05"');
+  });
+
+  it("sends the customer's PO number as purchaseOrderReference only when there is one", () => {
+    const base = { issuer, receiver, internalId: "INV-2026-0003", dateTimeIssued: "2026-10-08T10:00:00Z", activityCode: "4669", version: "1.0", lines: [line(1, 100)] };
+    expect(buildDocument(base)).not.toHaveProperty("purchaseOrderReference");
+    expect(buildDocument({ ...base, purchaseOrderReference: "" })).not.toHaveProperty("purchaseOrderReference");
+    const doc = buildDocument({ ...base, purchaseOrderReference: "PO-4471/2026" });
+    expect(doc.purchaseOrderReference).toBe("PO-4471/2026");
+    expect(serialize(doc)).toContain('"PURCHASEORDERREFERENCE""PO-4471/2026"');
   });
 
   it("never dates a document in the future", () => {
@@ -119,12 +128,18 @@ describe("sending to ETA", () => {
     await db.item.update({ where: { id: source.lines[0].itemId }, data: { publicName: null } });
   });
 
-  it("carries the supply date, which can change until the tax authority has the invoice", async () => {
+  it("carries the supply date and customer PO number, which can change until the tax authority has the invoice", async () => {
     expect((await prepare(invoiceId)).document).not.toHaveProperty("serviceDeliveryDate");
-    await setSupplyDate(invoiceId, d("2022-01-30"));
-    expect((await prepare(invoiceId)).document.serviceDeliveryDate).toBe("2022-01-30");
-    await setSupplyDate(invoiceId, null);
+    expect((await prepare(invoiceId)).document).not.toHaveProperty("purchaseOrderReference");
+    await setEtaDetails(invoiceId, { supplyDate: d("2022-01-30"), customerPoNo: "  PO-88  " });
+    const doc = (await prepare(invoiceId)).document;
+    expect(doc.serviceDeliveryDate).toBe("2022-01-30");
+    expect(doc.purchaseOrderReference).toBe("PO-88");
+    await expect(setEtaDetails(invoiceId, { supplyDate: null, customerPoNo: "x".repeat(51) })).rejects.toThrow(/at most 50 characters/);
+    await setEtaDetails(invoiceId, { supplyDate: null, customerPoNo: "   " });
+    expect((await db.invoice.findUniqueOrThrow({ where: { id: invoiceId } })).customerPoNo).toBeNull();
     expect((await prepare(invoiceId)).document).not.toHaveProperty("serviceDeliveryDate");
+    expect((await prepare(invoiceId)).document).not.toHaveProperty("purchaseOrderReference");
   });
 
   it("keeps a rejection's reasons so they can be fixed", async () => {
@@ -143,7 +158,7 @@ describe("sending to ETA", () => {
     expect(sent).toMatchObject({ internalID: inv.number, documentTypeVersion: "0.9", totalAmount: 1140 });
     expect(sent.signatures).toBeUndefined();
     await expect(sendInvoice(invoiceId)).rejects.toThrow(/already with the tax authority/);
-    await expect(setSupplyDate(invoiceId, d("2022-01-30"))).rejects.toThrow(/can't be changed once the invoice is with the tax authority/);
+    await expect(setEtaDetails(invoiceId, { supplyDate: d("2022-01-30"), customerPoNo: "PO-1" })).rejects.toThrow(/can't be changed once the invoice is with the tax authority/);
 
     inv = await refreshStatus(invoiceId);
     expect(inv.etaStatus).toBe("VALID");

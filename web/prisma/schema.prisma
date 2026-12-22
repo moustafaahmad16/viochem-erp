@@ -346,6 +346,8 @@ model Invoice {
   deliveryNoteNo    String?
   // When the goods were supplied (تاريخ التوريد), sent to ETA as serviceDeliveryDate. Optional.
   supplyDate        DateTime?         @db.Date
+  // The customer's own purchase order number (رقم أمر التوريد), sent to ETA as purchaseOrderReference. Optional.
+  customerPoNo      String?
   notes             String?
   createdAt         DateTime          @default(now())
   postedAt          DateTime?
