@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import type { FormState } from "@/components/forms";
 import { requireAccess } from "@/lib/auth";
+import { logActivity } from "@/lib/activity";
 import { readRows } from "@/lib/import/excel";
 import { KINDS, type KindName } from "@/lib/import/kinds";
 import { importRows } from "@/lib/services/importer";
@@ -25,6 +26,7 @@ export async function importFile(kind: KindName, _: FormState, fd: FormData): Pr
     }
     revalidatePath("/", "layout");
     const parts = [result.created && `${result.created} added`, result.updated && `${result.updated} updated`].filter(Boolean);
+    await logActivity("Imported from Excel", "data", null, { ref: KINDS[kind].label, detail: `${file.name}: ${parts.join(", ")}` });
     return { ok: `Done: ${parts.join(", ")}.` };
   } catch (e) {
     console.error(e);

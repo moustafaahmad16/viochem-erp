@@ -13,6 +13,7 @@ import { addBatchLine, batchesMissing, removeCertificate, saveBatch, splitBatch 
 import { addShipmentDocument, documentType, removeShipmentDocument } from "@/lib/services/documents";
 import { createShipment as create, receiveShipment as receive } from "@/lib/services/inventory";
 import { addCharge as add, removeCharge as remove, settleCharge as settle } from "@/lib/services/shipment-costs";
+import { logActivity } from "@/lib/activity";
 
 const ALLOCATIONS = ["VALUE", "QUANTITY"] as const;
 const STATUSES = ["ORDERED", "IN_TRANSIT", "AT_CUSTOMS"] as const;
@@ -55,6 +56,7 @@ export async function createShipment(_: FormState, fd: FormData): Promise<FormSt
   } catch (e) {
     return fail(e);
   }
+  await logActivity("Created shipment", "shipment", id);
   revalidatePath("/shipments");
   redirect(`/shipments/${id}`);
 }
@@ -101,6 +103,7 @@ export async function updateShipment(id: number, _: FormState, fd: FormData): Pr
   } catch (e) {
     return fail(e);
   }
+  await logActivity("Edited shipment", "shipment", id);
   revalidatePath(`/shipments/${id}`);
   return { ok: "Saved." };
 }
@@ -111,6 +114,7 @@ export async function setShipmentStatus(id: number, status: string) {
   if (!STATUSES.includes(status as never)) throw new UserError("Choose a status.");
   await editable(id);
   await db.shipment.update({ where: { id }, data: { status: status as (typeof STATUSES)[number] } });
+  await logActivity("Changed shipment status", "shipment", id, { detail: { ORDERED: "Ordered", IN_TRANSIT: "In transit", AT_CUSTOMS: "At customs" }[status as (typeof STATUSES)[number]] });
   revalidatePath(`/shipments/${id}`);
   revalidatePath("/shipments");
 }
@@ -190,7 +194,9 @@ export async function addCharge(id: number, _: FormState, fd: FormData): Promise
   await requireAccess("edit:shipments");
   await requireMoney();
   const estimated = text(fd, "status") === "estimate";
+  let detail = "";
   try {
+    detail = `${required(fd, "kind", "Charge")}: ${text(fd, "currency") ?? "EGP"} ${decimal(fd, "amount", "Amount")}${estimated ? " (estimate)" : ""}`;
     await add(id, {
       kind: required(fd, "kind", "Charge"),
       description: text(fd, "description"),
@@ -204,6 +210,7 @@ export async function addCharge(id: number, _: FormState, fd: FormData): Promise
   } catch (e) {
     return fail(e);
   }
+  await logActivity("Added a charge to shipment", "shipment", id, { detail });
   revalidatePath(`/shipments/${id}`);
   return { ok: estimated ? "Estimate added. Enter the actual invoice when it arrives." : "Charge added." };
 }
@@ -223,6 +230,7 @@ export async function settleCharge(id: number, chargeId: number, _: FormState, f
   } catch (e) {
     return fail(e);
   }
+  await logActivity("Entered the actual invoice for a charge on shipment", "shipment", id, { detail: decimal(fd, "amount", "Amount") });
   revalidatePath(`/shipments/${id}`);
   return { ok: "Actual invoice saved." };
 }
@@ -235,6 +243,7 @@ export async function removeCharge(id: number, chargeId: number): Promise<FormSt
   } catch (e) {
     return fail(e);
   }
+  await logActivity("Removed a charge from shipment", "shipment", id);
   revalidatePath(`/shipments/${id}`);
   return { ok: "Removed." };
 }
@@ -253,6 +262,7 @@ export async function receiveShipment(id: number, _: FormState, fd: FormData): P
   } catch (e) {
     return fail(e);
   }
+  await logActivity("Received shipment", "shipment", id);
   revalidatePath(`/shipments/${id}`);
   revalidatePath("/stock");
   revalidatePath("/stock/batches");
@@ -272,6 +282,7 @@ export async function uploadDocument(id: number, _: FormState, fd: FormData): Pr
   } catch (e) {
     return fail(e);
   }
+  await logActivity("Uploaded a document to shipment", "shipment", id, { detail: (fd.get("file") as File | null)?.name ?? null });
   revalidatePath(`/shipments/${id}`);
   return { ok: "Document uploaded." };
 }
@@ -279,5 +290,6 @@ export async function uploadDocument(id: number, _: FormState, fd: FormData): Pr
 export async function removeDocument(id: number, documentId: number) {
   await requireAccess("edit:shipments");
   await removeShipmentDocument(id, documentId);
+  await logActivity("Removed a document from shipment", "shipment", id);
   revalidatePath(`/shipments/${id}`);
 }

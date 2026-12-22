@@ -5,6 +5,7 @@ import { fail } from "@/lib/actions";
 import { getT } from "@/i18n/server";
 import { requireAdmin } from "@/lib/auth";
 import { invoiceNumbering, setTaxedStart } from "@/lib/services/invoice-numbers";
+import { logActivity } from "@/lib/activity";
 
 export async function generateMetadata() {
   return { title: (await getT())("Invoice numbers") };
@@ -18,6 +19,7 @@ async function save(_: FormState, fd: FormData): Promise<FormState> {
   } catch (e) {
     return fail(e);
   }
+  await logActivity("Changed invoice numbering", "settings", null, { detail: String(fd.get("start") ?? "").trim() });
   revalidatePath("/settings/invoices");
   return { ok: "Saved." };
 }

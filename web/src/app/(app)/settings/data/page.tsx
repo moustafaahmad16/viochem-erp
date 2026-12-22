@@ -9,6 +9,7 @@ import { backupNow } from "@/lib/desktop/backup";
 import { isCloud, isDesktop } from "@/lib/desktop/config";
 import { clearAll } from "@/lib/services/clear";
 import { UserError } from "@/lib/services/errors";
+import { logActivity } from "@/lib/activity";
 
 export async function generateMetadata() {
   return { title: (await getT())("Clear all data") };
@@ -25,6 +26,7 @@ async function clear(_: FormState, fd: FormData): Promise<FormState> {
   } catch (e) {
     return fail(e);
   }
+  await logActivity("Cleared all data", "data");
   revalidatePath("/", "layout");
   return { ok: "All data is cleared." };
 }

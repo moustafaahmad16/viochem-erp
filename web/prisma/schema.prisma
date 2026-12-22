@@ -346,6 +346,8 @@ model Invoice {
   deliveryNoteNo    String?
   // When the goods were supplied (تاريخ التوريد), sent to ETA as serviceDeliveryDate. Optional.
   supplyDate        DateTime?         @db.Date
+  // The customer's own purchase order number (رقم أمر التوريد), sent to ETA as purchaseOrderReference. Optional.
+  customerPoNo      String?
   notes             String?
   createdAt         DateTime          @default(now())
   postedAt          DateTime?
@@ -1051,4 +1053,26 @@ model SqlLog {
   error    String?
   // The backup made just before a change.
   backup   String?
+}
+
+// Who did what, for the admin page: a document created, posted, cancelled or deleted, a payment, a setting changed.
+// Written by the system after each step succeeds. Nothing in the system changes or deletes it.
+model ActivityLog {
+  id       Int      @id @default(autoincrement())
+  at       DateTime @default(now())
+  userId   Int?
+  // The name when it was done, so it still reads if the user is renamed or removed.
+  userName String
+  // What was done, in English, like "Posted invoice". Translated when shown.
+  action   String
+  // The kind of record, like "invoice", and its id, to link to it.
+  kind     String?
+  recordId Int?
+  // Its number or name when it was done, like INV-2026-0012, so it still reads after the record is deleted.
+  ref      String?
+  // Anything more, like the reason for a cancellation or the amount of a payment.
+  detail   String?
+
+  @@index([at])
+  @@index([kind, recordId])
 }

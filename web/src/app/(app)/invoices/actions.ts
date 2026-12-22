@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import type { FormState } from "@/components/forms";
 import { date, decimal, fail, int, optionalDate, text } from "@/lib/actions";
 import { requireAccess } from "@/lib/auth";
+import { logActivity } from "@/lib/activity";
 import { accessFor, can } from "@/lib/permissions";
 import { db } from "@/lib/db";
 import { invoiceTotals, WHT_RATE } from "@/lib/costing";
@@ -12,7 +13,7 @@ import { creditCheck } from "@/lib/services/credit";
 import { formatDate } from "@/lib/dates";
 import { batchName, isExpired } from "@/lib/services/batches";
 import { UserError } from "@/lib/services/errors";
-import { cancelOnEta, refreshStatus, setSupplyDate } from "@/lib/services/einvoice";
+import { cancelOnEta, poNumber, refreshStatus, setEtaDetails } from "@/lib/services/einvoice";
 import { draftNumber } from "@/lib/services/invoice-numbers";
 import { cancelInvoice as cancel, createInvoice as create, postInvoice as post, stockOnDateProblems, uniqueInvoiceNumber } from "@/lib/services/inventory";
 import { shortages } from "@/lib/services/reservations";
@@ -35,6 +36,7 @@ export async function createInvoice(_: FormState, fd: FormData): Promise<FormSta
   } catch (e) {
     return fail(e);
   }
+  await logActivity("Created invoice", "invoice", id);
   redirect(`/invoices/${id}`);
 }
 
@@ -55,6 +57,7 @@ export async function updateInvoice(id: number, _: FormState, fd: FormData): Pro
         customerId: int(fd, "customerId", "Customer"),
         date: date(fd, "date", "Invoice date"),
         supplyDate: optionalDate(fd, "supplyDate"),
+        customerPoNo: poNumber(text(fd, "customerPoNo")),
         // Non-taxed invoices carry no VAT or withholding tax.
         // Switching a non-taxed draft to taxed brings back the usual 14%.
         vatRate: kind === "NON_TAXED" ? 0 : fd.has("vatRate") ? decimal(fd, "vatRate", "VAT rate", { allowZero: true }) : "14",
@@ -65,6 +68,7 @@ export async function updateInvoice(id: number, _: FormState, fd: FormData): Pro
   } catch (e) {
     return fail(e);
   }
+  await logActivity("Edited invoice", "invoice", id);
   revalidatePath(`/invoices/${id}`);
   return { ok: "Saved." };
 }
@@ -132,6 +136,7 @@ export async function postInvoice(id: number, _: FormState, fd: FormData): Promi
   } catch (e) {
     return fail(e);
   }
+  await logActivity("Posted invoice", "invoice", id);
   revalidatePath(`/invoices/${id}`);
   revalidatePath("/stock");
   return { ok: "Posted. The stock has been taken out." };
@@ -145,27 +150,30 @@ export async function cancelInvoice(id: number, _: FormState, fd: FormData): Pro
   } catch (e) {
     return fail(e);
   }
+  await logActivity("Cancelled invoice", "invoice", id, { detail: text(fd, "reason") });
   revalidatePath(`/invoices/${id}`);
   return { ok: "Cancelled. The stock is back in its batches." };
 }
 
 export async function deleteDraft(id: number) {
   await requireAccess("edit:invoices");
-  await draft(id);
+  const inv = await draft(id);
   // A delivery note it was made from can be invoiced again.
   await releaseDeliveryNote(id);
   await db.invoice.delete({ where: { id } });
+  await logActivity("Deleted draft invoice", "invoice", id, { ref: inv.number });
   redirect("/invoices");
 }
 
-/** The supply date on a posted invoice not yet with the tax authority. */
-export async function saveSupplyDate(id: number, _: FormState, fd: FormData): Promise<FormState> {
+/** The supply date and customer purchase order number on a posted invoice not yet with the tax authority. */
+export async function saveEtaDetails(id: number, _: FormState, fd: FormData): Promise<FormState> {
   await requireAccess("edit:invoices");
   try {
-    await setSupplyDate(id, optionalDate(fd, "supplyDate"));
+    await setEtaDetails(id, { supplyDate: optionalDate(fd, "supplyDate"), customerPoNo: text(fd, "customerPoNo") });
   } catch (e) {
     return fail(e);
   }
+  await logActivity("Changed the supply date of invoice", "invoice", id);
   revalidatePath(`/invoices/${id}`);
   return { ok: "Saved." };
 }

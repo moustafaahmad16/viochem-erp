@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import type { FormState } from "@/components/forms";
 import { decimal, fail, required, text } from "@/lib/actions";
 import { requireAccess } from "@/lib/auth";
+import { logActivity } from "@/lib/activity";
 import { firstInvalid, isValidCas, isValidHsCode, normalizeCasList, normalizeHsList } from "@/lib/chemistry";
 import { db } from "@/lib/db";
 import { cleanPublicName, joinNames } from "@/lib/names";
@@ -47,6 +48,7 @@ export async function createItem(_: FormState, fd: FormData): Promise<FormState>
   } catch (e) {
     return fail(e);
   }
+  await logActivity("Added product", "product", id);
   revalidatePath("/products");
   redirect(`/products/${id}`);
 }
@@ -58,6 +60,7 @@ export async function updateItem(id: number, _: FormState, fd: FormData): Promis
   } catch (e) {
     return fail(e);
   }
+  await logActivity("Edited product", "product", id);
   revalidatePath(`/products/${id}`);
   return { ok: "Saved." };
 }

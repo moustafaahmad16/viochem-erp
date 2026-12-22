@@ -9,6 +9,8 @@ import { addAsset, deleteAsset, disposeAsset } from "@/lib/services/assets";
 import { setClosedThrough } from "@/lib/services/lock";
 import { addAccount } from "@/lib/services/chart";
 import { requireAccess } from "@/lib/auth";
+import { logActivity } from "@/lib/activity";
+import { activityRef } from "@/lib/services/activity";
 import { db } from "@/lib/db";
 import { UserError } from "@/lib/services/errors";
 import { createJournal, deleteJournal } from "@/lib/services/journal";
@@ -22,6 +24,7 @@ export async function addLedgerAccount(_: FormState, fd: FormData): Promise<Form
   } catch (e) {
     return fail(e);
   }
+  await logActivity("Added ledger account", "ledgerAccount", null, { ref: text(fd, "name") });
   revalidatePath("/ledger");
   return { ok: "Account added." };
 }
@@ -33,6 +36,7 @@ export async function renameLedgerAccount(id: number, _: FormState, fd: FormData
   } catch (e) {
     return fail(e);
   }
+  await logActivity("Edited ledger account", "ledgerAccount", id);
   revalidatePath("/ledger", "layout");
   return { ok: "Saved." };
 }
@@ -51,13 +55,16 @@ export async function addJournal(_: FormState, fd: FormData): Promise<FormState>
   } catch (e) {
     return fail(e);
   }
+  await logActivity("Added journal entry", "journal", id);
   revalidatePath("/ledger", "layout");
   redirect(`/ledger/journal/${id}`);
 }
 
 export async function removeJournal(id: number) {
   await requireAccess("edit:journal");
+  const ref = await activityRef("journal", id);
   await deleteJournal(id);
+  await logActivity("Deleted journal entry", "journal", id, { ref });
   revalidatePath("/ledger", "layout");
   redirect("/ledger/journal");
 }
@@ -68,6 +75,7 @@ export async function closeBooks(_: FormState, fd: FormData): Promise<FormState>
     const through = optionalDate(fd, "closedThrough");
     if (through && through >= today()) throw new UserError("Close the books only up to a day that has passed.");
     await setClosedThrough(through);
+    await logActivity(through ? "Closed the books" : "Opened the books", "settings", null, { detail: through ? formatDate(through) : null });
     revalidatePath("/ledger", "layout");
     return { ok: through ? `Books closed up to ${formatDate(through)}.` : "The books are open." };
   } catch (e) {
@@ -79,6 +87,7 @@ export async function closeYear(year: number): Promise<FormState> {
   await requireAccess("edit:ledger");
   try {
     const through = await lockYear(year);
+    await logActivity("Closed the year", "settings", null, { detail: String(year) });
     revalidatePath("/ledger", "layout");
     return { ok: `Books closed up to ${formatDate(through)}.` };
   } catch (e) {
@@ -106,6 +115,7 @@ export async function createAsset(_: FormState, fd: FormData): Promise<FormState
   } catch (e) {
     return fail(e);
   }
+  await logActivity("Added fixed asset", "asset", id);
   revalidatePath("/ledger", "layout");
   redirect(`/ledger/assets/${id}`);
 }
@@ -121,17 +131,20 @@ export async function sellAsset(id: number, _: FormState, fd: FormData): Promise
   } catch (e) {
     return fail(e);
   }
+  await logActivity("Sold or disposed of fixed asset", "asset", id);
   revalidatePath("/ledger", "layout");
   return { ok: "Saved." };
 }
 
 export async function removeAsset(id: number): Promise<FormState> {
   await requireAccess("edit:assets");
+  const ref = await activityRef("asset", id);
   try {
     await deleteAsset(id);
   } catch (e) {
     return fail(e);
   }
+  await logActivity("Deleted fixed asset", "asset", id, { ref });
   revalidatePath("/ledger", "layout");
   redirect("/ledger/assets");
 }

@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import type { FormState } from "@/components/forms";
 import { date, decimal, fail, int, required, text } from "@/lib/actions";
 import { requireAccess } from "@/lib/auth";
+import { logActivity } from "@/lib/activity";
 import { getT } from "@/i18n/server";
 import { UserError } from "@/lib/services/errors";
 import { addInvestor, addPartner, OWNER_KINDS, recordOwnerMoney, type OwnerKind } from "@/lib/services/owners";
@@ -25,6 +26,7 @@ export async function recordPartnerMoney(_: FormState, fd: FormData): Promise<Fo
   } catch (e) {
     return fail(e);
   }
+  await logActivity("Recorded partner money", "settings", null, { detail: `${OWNER_KINDS[required(fd, "kind", "What happened") as OwnerKind].label}: ${decimal(fd, "amount", "Amount")}` });
   revalidatePath("/ledger", "layout");
   revalidatePath("/accounts", "layout");
   return { ok: "Saved." };
@@ -39,6 +41,7 @@ export async function createPartner(_: FormState, fd: FormData): Promise<FormSta
   } catch (e) {
     return fail(e);
   }
+  await logActivity("Added partner", "settings", null, { ref: text(fd, "name") });
   revalidatePath("/ledger", "layout");
   return { ok: "Partner added." };
 }
@@ -50,6 +53,7 @@ export async function createInvestor(_: FormState, fd: FormData): Promise<FormSt
   } catch (e) {
     return fail(e);
   }
+  await logActivity("Added investor", "settings", null, { ref: text(fd, "name") });
   revalidatePath("/ledger", "layout");
   return { ok: "Investor added." };
 }

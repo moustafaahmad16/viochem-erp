@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import type { FormState } from "@/components/forms";
 import { fail } from "@/lib/actions";
 import { requireAccess } from "@/lib/auth";
+import { logActivity } from "@/lib/activity";
 import { today } from "@/lib/dates";
 import { redateInvoice } from "@/lib/services/inventory";
 import { sendCreditNote, sendInvoice, textToSign, type BrowserSignature, type EtaKind } from "@/lib/services/einvoice";
@@ -29,6 +30,7 @@ export async function etaSend(kind: EtaKind, id: number, signed: BrowserSignatur
   } catch (e) {
     return fail(e);
   }
+  await logActivity(kind === "invoice" ? "Sent invoice to the tax authority" : "Sent credit note to the tax authority", kind === "invoice" ? "invoice" : "creditNote", id, { detail: status === "SUBMITTED" ? null : "Refused" });
   revalidatePath(kind === "invoice" ? `/invoices/${id}` : `/credit-notes/${id}`);
   return status === "SUBMITTED" ? { ok: "Sent. The tax authority is checking it; check again in a minute." } : { error: "The tax authority refused it. The reasons are shown above." };
 }
@@ -41,6 +43,7 @@ export async function etaRedateToday(id: number): Promise<FormState> {
   } catch (e) {
     return fail(e);
   }
+  await logActivity("Dated invoice today", "invoice", id);
   revalidatePath(`/invoices/${id}`);
   return { ok: "Dated today." };
 }

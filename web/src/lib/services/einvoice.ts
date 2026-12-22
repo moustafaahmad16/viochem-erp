@@ -39,6 +39,7 @@ async function buildFor(d: {
   date: Date;
   postedAt: Date | null;
   supplyDate?: Date | null;
+  customerPoNo?: string | null;
   vatRate: { toString(): string };
   whtRate: { toString(): string };
   lines: EtaSourceLine[];
@@ -76,6 +77,7 @@ async function buildFor(d: {
     dateTimeIssued: issuedAt(d.date, d.postedAt),
     // ETA's serviceDeliveryDate is a date only. It comes from the stored date, never the time now, so it signs the same as it sends.
     serviceDeliveryDate: d.supplyDate ? d.supplyDate.toISOString().slice(0, 10) : undefined,
+    purchaseOrderReference: d.customerPoNo?.trim() || undefined,
     activityCode: s.activityCode,
     version: s.documentVersion,
     documentType: d.documentType,
@@ -133,15 +135,26 @@ async function ready(kind: EtaKind, id: number) {
   return { document, number: cn.number };
 }
 
+/** Longest customer purchase order number kept, the most ETA takes for its other references. */
+export const PO_NO_MAX = 50;
+
 /**
- * Set or clear the supply date (تاريخ التوريد) sent to ETA. It can change on a draft, and on a posted
- * invoice until ETA has it: it changes nothing in the books, only the e-invoice.
+ * Set or clear the supply date (تاريخ التوريد) and the customer's purchase order number (رقم أمر التوريد)
+ * sent to ETA. They can change on a draft, and on a posted invoice until ETA has it: they change nothing
+ * in the books, only the e-invoice and the printed invoice.
  */
-export async function setSupplyDate(invoiceId: number, supplyDate: Date | null) {
+export async function setEtaDetails(invoiceId: number, details: { supplyDate: Date | null; customerPoNo: string | null }) {
   const inv = await db.invoice.findUniqueOrThrow({ where: { id: invoiceId } });
   const open = inv.status === "DRAFT" || (inv.status === "POSTED" && SENDABLE.includes(inv.etaStatus));
-  if (!open) throw new UserError("The supply date can't be changed once the invoice is with the tax authority.");
-  return db.invoice.update({ where: { id: invoiceId }, data: { supplyDate } });
+  if (!open) throw new UserError("These details can't be changed once the invoice is with the tax authority.");
+  return db.invoice.update({ where: { id: invoiceId }, data: { supplyDate: details.supplyDate, customerPoNo: poNumber(details.customerPoNo) } });
+}
+
+/** A customer purchase order number as kept: trimmed, empty as none, and no longer than ETA takes. */
+export function poNumber(v: string | null | undefined) {
+  const s = v?.trim() || null;
+  if (s && s.length > PO_NO_MAX) throw new UserError(`The purchase order number can be at most ${PO_NO_MAX} characters.`);
+  return s;
 }
 
 /** The exact text the e-seal must sign for a document, after checking it can be sent. */

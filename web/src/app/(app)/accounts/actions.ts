@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import type { FormState } from "@/components/forms";
 import { date, decimal, fail, int, optionalDate, required, text } from "@/lib/actions";
 import { requireAccess } from "@/lib/auth";
+import { logActivity } from "@/lib/activity";
+import { activityRef } from "@/lib/services/activity";
 import { db } from "@/lib/db";
 import { assertOpeningOpen } from "@/lib/services/lock";
 import { recordTransfer } from "@/lib/services/banking";
@@ -25,11 +27,13 @@ const data = (fd: FormData) => {
 
 export async function createAccount(_: FormState, fd: FormData): Promise<FormState> {
   await requireAccess("manage-money");
+  let id: number;
   try {
-    await db.moneyAccount.create({ data: data(fd) });
+    id = (await db.moneyAccount.create({ data: data(fd) })).id;
   } catch (e) {
     return fail(e);
   }
+  await logActivity("Added bank or cash account", "account", id);
   revalidatePath("/accounts");
   return { ok: "Account added." };
 }
@@ -45,6 +49,7 @@ export async function updateAccount(id: number, _: FormState, fd: FormData): Pro
   } catch (e) {
     return fail(e);
   }
+  await logActivity("Edited bank or cash account", "account", id);
   revalidatePath("/accounts", "layout");
   return { ok: "Saved." };
 }
@@ -63,6 +68,7 @@ export async function transfer(fromAccountId: number, _: FormState, fd: FormData
   } catch (e) {
     return fail(e);
   }
+  await logActivity("Transferred money from account", "account", fromAccountId, { detail: `${decimal(fd, "amount", "Amount")} → ${(await activityRef("account", int(fd, "toAccountId", "Account"))) ?? ""}` });
   revalidatePath("/accounts", "layout");
   return { ok: "Transfer saved." };
 }

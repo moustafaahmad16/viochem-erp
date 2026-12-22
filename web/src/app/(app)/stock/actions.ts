@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import type { FormState } from "@/components/forms";
 import { date, decimal, fail, int, optionalDate, text } from "@/lib/actions";
 import { requireAccess, requireMoney } from "@/lib/auth";
+import { logActivity } from "@/lib/activity";
 import { addOpeningStock, adjustLot as adjust } from "@/lib/services/inventory";
 
 export async function createOpeningStock(_: FormState, fd: FormData): Promise<FormState> {
@@ -27,6 +28,7 @@ export async function createOpeningStock(_: FormState, fd: FormData): Promise<Fo
   } catch (e) {
     return fail(e);
   }
+  await logActivity("Added opening stock", "lot", lotId, { detail: `${decimal(fd, "qty", "Quantity")}` });
   revalidatePath("/stock");
   redirect(`/stock/batches/${lotId}`);
 }
@@ -38,6 +40,7 @@ export async function adjustLot(lotId: number, _: FormState, fd: FormData): Prom
   } catch (e) {
     return fail(e);
   }
+  await logActivity("Corrected the stock of batch", "lot", lotId, { detail: [`Counted ${decimal(fd, "counted", "Counted quantity", { allowZero: true })}`, text(fd, "note")].filter(Boolean).join(": ") });
   revalidatePath(`/stock/batches/${lotId}`);
   return { ok: "Stock corrected." };
 }

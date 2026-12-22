@@ -10,6 +10,7 @@ import { accessToken, etaConfig, signingMode } from "@/lib/eta/client";
 import { etaSettings } from "@/lib/services/einvoice";
 import { UserError } from "@/lib/services/errors";
 import { SignerCheck } from "./signer-check";
+import { logActivity } from "@/lib/activity";
 
 export async function generateMetadata() {
   return { title: (await getT())("E-invoice settings") };
@@ -40,6 +41,7 @@ async function save(_: FormState, fd: FormData): Promise<FormState> {
   } catch (e) {
     return fail(e);
   }
+  await logActivity("Changed e-invoice settings", "settings");
   revalidatePath("/settings/eta");
   return { ok: "Saved." };
 }
@@ -59,6 +61,7 @@ async function saveConnection(_: FormState, fd: FormData): Promise<FormState> {
       sealOn: text(fd, "sealOn") === "sender" ? "sender" : "here",
     },
   });
+  await logActivity("Changed the tax authority connection", "settings");
   revalidatePath("/settings/eta");
   return { ok: "Saved." };
 }
