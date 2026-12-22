@@ -5,6 +5,8 @@ import { redirect } from "next/navigation";
 import type { FormState } from "@/components/forms";
 import { date, decimal, fail, optionalDate, required, text } from "@/lib/actions";
 import { requireAccess } from "@/lib/auth";
+import { logActivity } from "@/lib/activity";
+import { activityRef } from "@/lib/services/activity";
 import { accessFor, can } from "@/lib/permissions";
 import { UserError } from "@/lib/services/errors";
 import * as svc from "@/lib/services/delivery-notes";
@@ -31,6 +33,7 @@ export async function createDeliveryNote(quoteId: number, _: FormState, fd: Form
     if (e instanceof ShortError) return fail(new UserError(`${e.message}\n${admin ? "Tick \"Confirm anyway\" to reserve what there is." : "Ask an admin to confirm it."}`));
     return fail(e);
   }
+  await logActivity("Created delivery note", "deliveryNote", id, { detail: `Based on quotation ${(await activityRef("quote", quoteId)) ?? quoteId}` });
   revalidatePath("/quotes");
   revalidatePath(`/quotes/${quoteId}`);
   revalidatePath("/stock");
@@ -44,6 +47,7 @@ export async function updateDeliveryNote(id: number, _: FormState, fd: FormData)
   } catch (e) {
     return fail(e);
   }
+  await logActivity("Edited delivery note", "deliveryNote", id);
   revalidatePath(`/delivery-notes/${id}`);
   return { ok: "Saved." };
 }
@@ -72,6 +76,7 @@ export async function cancelDeliveryNote(id: number): Promise<FormState> {
   } catch (e) {
     return fail(e);
   }
+  await logActivity("Cancelled delivery note", "deliveryNote", id);
   revalidatePath(`/delivery-notes/${id}`);
   revalidatePath("/stock");
   return { ok: "Cancelled. The quotation is confirmed again, so a new delivery note can be made from it." };
@@ -86,6 +91,7 @@ export async function toInvoice(id: number, _: FormState, fd: FormData): Promise
   } catch (e) {
     return fail(e);
   }
+  await logActivity("Created invoice", "invoice", invoiceId, { detail: `Based on delivery note ${(await activityRef("deliveryNote", id)) ?? id}` });
   revalidatePath("/delivery-notes");
   revalidatePath(`/delivery-notes/${id}`);
   redirect(`/invoices/${invoiceId}`);

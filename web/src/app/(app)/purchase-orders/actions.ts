@@ -6,6 +6,8 @@ import { redirect } from "next/navigation";
 import type { FormState } from "@/components/forms";
 import { date, decimal, fail, int, optionalDate, required, text } from "@/lib/actions";
 import { requireAccess } from "@/lib/auth";
+import { logActivity } from "@/lib/activity";
+import { activityRef } from "@/lib/services/activity";
 import { UserError } from "@/lib/services/errors";
 import * as orders from "@/lib/services/orders";
 
@@ -32,6 +34,7 @@ export async function createOrder(_: FormState, fd: FormData): Promise<FormState
   } catch (e) {
     return fail(e);
   }
+  await logActivity("Created purchase order", "purchaseOrder", id);
   revalidatePath("/purchase-orders");
   redirect(path(id));
 }
@@ -49,6 +52,7 @@ export async function updateOrder(id: number, _: FormState, fd: FormData): Promi
   } catch (e) {
     return fail(e);
   }
+  await logActivity("Edited purchase order", "purchaseOrder", id);
   refresh(id);
   return { ok: "Saved." };
 }
@@ -116,41 +120,45 @@ export async function shipFromOrder(id: number, lineIds: number[], _: FormState,
   } catch (e) {
     return fail(e);
   }
+  await logActivity("Created shipment", "shipment", shipmentId, { detail: `Based on purchase order ${(await activityRef("purchaseOrder", id)) ?? id}` });
   refresh(id);
   revalidatePath("/shipments");
   redirect(`/shipments/${shipmentId}`);
 }
 
-async function run(id: number, fn: (id: number) => Promise<unknown>, ok: string): Promise<FormState> {
+async function run(id: number, fn: (id: number) => Promise<unknown>, ok: string, action: string): Promise<FormState> {
   await requireAccess("edit:purchase-orders");
   try {
     await fn(id);
   } catch (e) {
     return fail(e);
   }
+  await logActivity(action, "purchaseOrder", id);
   refresh(id);
   return { ok };
 }
 
 export async function closeOrder(id: number): Promise<FormState> {
-  return run(id, orders.closeOrder, "Closed. Nothing more is expected on this order.");
+  return run(id, orders.closeOrder, "Closed. Nothing more is expected on this order.", "Closed purchase order");
 }
 
 export async function reopenOrder(id: number): Promise<FormState> {
-  return run(id, orders.reopenOrder, "Reopened.");
+  return run(id, orders.reopenOrder, "Reopened.", "Reopened purchase order");
 }
 
 export async function cancelOrder(id: number): Promise<FormState> {
-  return run(id, orders.cancelOrder, "Cancelled.");
+  return run(id, orders.cancelOrder, "Cancelled.", "Cancelled purchase order");
 }
 
 export async function deleteOrder(id: number): Promise<FormState> {
   await requireAccess("edit:purchase-orders");
+  const ref = await activityRef("purchaseOrder", id);
   try {
     await orders.deleteOrder(id);
   } catch (e) {
     return fail(e);
   }
+  await logActivity("Deleted purchase order", "purchaseOrder", id, { ref });
   revalidatePath("/purchase-orders");
   redirect("/purchase-orders");
 }

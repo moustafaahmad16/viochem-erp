@@ -6,7 +6,7 @@ import { UserError } from "./errors";
  * The admin page's SQL screen. Reading is the default: every statement runs in a transaction that is
  * always rolled back (and on PostgreSQL is also read-only), so nothing can change by accident.
  * Changes need "Allow changes" and the admin's password (checked by the page), and a backup of the
- * whole database is made just before. Every run is written to SqlLog, which this screen can't change.
+ * whole database is made just before. Every run is written to SqlLog, which this screen can't change, and neither can it change the ActivityLog.
  */
 
 export const MAX_ROWS = 1000;
@@ -98,6 +98,7 @@ export function refusal(stmt: string): string | null {
     return "Each run is already one transaction; transaction and session commands can't run from here.";
   }
   if (/\bSQLLOG\b/.test(w) && !readsOnly(stmt)) return "The SQL history can't be changed from here.";
+  if (/\bACTIVITYLOG\b/.test(w) && !readsOnly(stmt)) return "The activity log can't be changed from here.";
   return null;
 }
 

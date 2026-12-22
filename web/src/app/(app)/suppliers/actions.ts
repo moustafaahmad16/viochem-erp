@@ -7,6 +7,7 @@ import { UserError } from "@/lib/services/errors";
 import { canSeeMoney, requireAccess } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { assertOpeningOpen } from "@/lib/services/lock";
+import { logActivity } from "@/lib/activity";
 
 const data = (fd: FormData) => ({
   name: required(fd, "name", "Name"),
@@ -33,11 +34,13 @@ const noMoney = (before?: { openingBalance: unknown; openingBalanceDate: Date | 
 
 export async function createSupplier(_: FormState, fd: FormData): Promise<FormState> {
   await requireAccess("edit:suppliers");
+  let id: number;
   try {
-    await db.supplier.create({ data: (await canSeeMoney()) ? data(fd) : { ...data(fd), ...noMoney() } });
+    id = (await db.supplier.create({ data: (await canSeeMoney()) ? data(fd) : { ...data(fd), ...noMoney() } })).id;
   } catch (e) {
     return fail(e);
   }
+  await logActivity("Added supplier", "supplier", id);
   revalidatePath("/suppliers");
   return { ok: "Supplier added." };
 }
@@ -52,6 +55,7 @@ export async function updateSupplier(id: number, _: FormState, fd: FormData): Pr
   } catch (e) {
     return fail(e);
   }
+  await logActivity("Edited supplier", "supplier", id);
   revalidatePath(`/suppliers/${id}`);
   return { ok: "Saved." };
 }

@@ -5,6 +5,8 @@ import { revalidatePath } from "next/cache";
 import type { FormState } from "@/components/forms";
 import { date, decimal, fail, required, text } from "@/lib/actions";
 import { requireAccess } from "@/lib/auth";
+import { logActivity } from "@/lib/activity";
+import { activityRef } from "@/lib/services/activity";
 import { money } from "@/lib/format";
 import * as payments from "@/lib/services/payments";
 import { recordCustomerPayment, recordSupplierPayment } from "@/lib/services/payments";
@@ -36,6 +38,7 @@ export async function receivePayment(customerId: number, _: FormState, fd: FormD
   } catch (e) {
     return fail(e);
   }
+  await logActivity("Recorded payment received", "customerPayment", p.id, { ref: p.number, detail: `EGP ${money(p.amount)} · ${(await activityRef("customer", customerId)) ?? ""}` });
   revalidatePath("/", "layout");
   return { ok: `Saved as ${p.number}: EGP ${money(p.amount)} received.` };
 }
@@ -55,28 +58,33 @@ export async function paySupplier(supplierId: number, _: FormState, fd: FormData
   } catch (e) {
     return fail(e);
   }
+  await logActivity("Recorded payment to supplier", "supplierPayment", p.id, { ref: p.number, detail: `${p.currency} ${money(p.amount)} · ${(await activityRef("supplier", supplierId)) ?? ""}` });
   revalidatePath("/", "layout");
   return { ok: `Saved as ${p.number}: ${p.currency} ${money(p.amount)} paid.` };
 }
 
 export async function deleteCustomerPayment(id: number): Promise<FormState> {
   await requireAccess("manage-money");
+  const ref = await activityRef("customerPayment", id);
   try {
     await payments.deleteCustomerPayment(id);
   } catch (e) {
     return fail(e);
   }
+  await logActivity("Deleted payment received", "customerPayment", id, { ref });
   revalidatePath("/", "layout");
   return { ok: "Deleted." };
 }
 
 export async function deleteSupplierPayment(id: number): Promise<FormState> {
   await requireAccess("manage-money");
+  const ref = await activityRef("supplierPayment", id);
   try {
     await payments.deleteSupplierPayment(id);
   } catch (e) {
     return fail(e);
   }
+  await logActivity("Deleted payment to supplier", "supplierPayment", id, { ref });
   revalidatePath("/", "layout");
   return { ok: "Deleted." };
 }

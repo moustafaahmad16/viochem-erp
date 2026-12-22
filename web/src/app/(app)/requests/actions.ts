@@ -8,6 +8,8 @@ import { allowed, requireAccess } from "@/lib/auth";
 import { UserError } from "@/lib/services/errors";
 import * as svc from "@/lib/services/requests";
 import type { InvoiceKind } from "@prisma/client";
+import { logActivity } from "@/lib/activity";
+import { activityRef } from "@/lib/services/activity";
 
 const path = (id: number) => `/requests/${id}`;
 
@@ -51,23 +53,25 @@ export async function createRequest(_: FormState, fd: FormData): Promise<FormSta
   } catch (e) {
     return fail(e);
   }
+  await logActivity("Created customer request", "request", id);
   refresh();
   redirect(path(id));
 }
 
-async function run(id: number, fn: () => Promise<unknown>, ok: string): Promise<FormState> {
+async function run(id: number, fn: () => Promise<unknown>, ok: string, action?: string): Promise<FormState> {
   await requireAccess("edit:requests");
   try {
     await fn();
   } catch (e) {
     return fail(e);
   }
+  if (action) await logActivity(action, "request", id);
   refresh(id);
   return { ok };
 }
 
 export async function updateRequest(id: number, _: FormState, fd: FormData): Promise<FormState> {
-  return run(id, async () => svc.updateRequest(id, { customerId: int(fd, "customerId", "Customer"), date: date(fd, "date", "Date"), notes: text(fd, "notes") }), "Saved.");
+  return run(id, async () => svc.updateRequest(id, { customerId: int(fd, "customerId", "Customer"), date: date(fd, "date", "Date"), notes: text(fd, "notes") }), "Saved.", "Edited customer request");
 }
 
 export async function addLines(id: number, _: FormState, fd: FormData): Promise<FormState> {
@@ -85,20 +89,22 @@ export async function removeLine(id: number, lineId: number) {
 }
 
 export async function cancelRequest(id: number): Promise<FormState> {
-  return run(id, () => svc.cancelRequest(id), "Cancelled.");
+  return run(id, () => svc.cancelRequest(id), "Cancelled.", "Cancelled customer request");
 }
 
 export async function reopenRequest(id: number): Promise<FormState> {
-  return run(id, () => svc.reopenRequest(id), "Reopened.");
+  return run(id, () => svc.reopenRequest(id), "Reopened.", "Reopened customer request");
 }
 
 export async function deleteRequest(id: number): Promise<FormState> {
   await requireAccess("edit:requests");
+  const ref = await activityRef("request", id);
   try {
     await svc.deleteRequest(id);
   } catch (e) {
     return fail(e);
   }
+  await logActivity("Deleted customer request", "request", id, { ref });
   refresh();
   redirect("/requests");
 }
@@ -112,6 +118,8 @@ export async function convertRequest(id: number, _: FormState, fd: FormData): Pr
   } catch (e) {
     return fail(e);
   }
+  await logActivity("Sent customer request on", "request", id);
+  if (quoteId) await logActivity("Created quotation", "quote", quoteId, { detail: `Based on customer request ${(await activityRef("request", id)) ?? id}` });
   refresh(id);
   revalidatePath("/quotes");
   // Someone who can't open quotations (a role that hides money, say) stays on the request, which links to it.

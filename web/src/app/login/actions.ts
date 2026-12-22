@@ -7,10 +7,14 @@ import { hashPassword, signIn, signOut } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { isCloud, isDesktop } from "@/lib/desktop/config";
 import { UserError } from "@/lib/services/errors";
+import { logActivity } from "@/lib/activity";
+import { recordActivity } from "@/lib/services/activity";
 
 export async function login(_: FormState, fd: FormData): Promise<FormState> {
   const ok = await signIn(String(fd.get("email") ?? ""), String(fd.get("password") ?? ""));
   if (!ok) return { error: "Wrong email or password." };
+  const user = await db.user.findUnique({ where: { email: String(fd.get("email") ?? "").trim().toLowerCase() } });
+  await recordActivity(user, { action: "Signed in" });
   redirect("/");
 }
 
@@ -31,6 +35,7 @@ export async function setup(_: FormState, fd: FormData): Promise<FormState> {
 }
 
 export async function logout() {
+  await logActivity("Signed out");
   await signOut();
   redirect("/login");
 }

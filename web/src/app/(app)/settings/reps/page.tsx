@@ -8,6 +8,7 @@ import { getT } from "@/i18n/server";
 import { requireAdmin } from "@/lib/auth";
 import { isDesktop, readConfig } from "@/lib/desktop/config";
 import { addRep, checkInbox, ensureKey, inboxStatus, newKey, newRepLink, removeRep, repLink, setInbox, setRepActive } from "@/lib/desktop/inbox";
+import { logActivity } from "@/lib/activity";
 
 export async function generateMetadata() {
   return { title: (await getT())("Sales reps outside the office") };
@@ -16,13 +17,14 @@ export async function generateMetadata() {
 const PATH = "/settings/reps";
 
 /** Changes to reps reach the inbox at once, so a new link works straight away. */
-async function act(fn: () => unknown | Promise<unknown>, ok: string): Promise<FormState> {
+async function act(fn: () => unknown | Promise<unknown>, ok: string, action: string, detail?: string | null): Promise<FormState> {
   await requireAdmin();
   try {
     await fn();
   } catch (e) {
     return fail(e);
   }
+  await logActivity(action, "settings", null, { detail });
   let warning: string | null = null;
   if (inboxStatus().on) {
     try {
@@ -73,28 +75,29 @@ async function replaceKey(): Promise<FormState> {
   "use server";
   await requireAdmin();
   setInbox(readConfig().inbox.url, newKey());
+  await logActivity("Made a new inbox key", "settings");
   revalidatePath(PATH);
   return { ok: "New key made. Put it in the inbox's INBOX_KEY secret in Cloudflare, or the app can't collect requests." };
 }
 
 async function add(_: FormState, fd: FormData): Promise<FormState> {
   "use server";
-  return act(() => addRep(text(fd, "name") ?? ""), "Rep added. Send them their link.");
+  return act(() => addRep(text(fd, "name") ?? ""), "Rep added. Send them their link.", "Added sales rep", text(fd, "name"));
 }
 
 async function toggle(id: number, active: boolean): Promise<FormState> {
   "use server";
-  return act(() => setRepActive(id, active), active ? "Link turned on." : "Link turned off.");
+  return act(() => setRepActive(id, active), active ? "Link turned on." : "Link turned off.", active ? "Turned on a sales rep's link" : "Turned off a sales rep's link");
 }
 
 async function relink(id: number): Promise<FormState> {
   "use server";
-  return act(() => newRepLink(id), "New link made. The old one no longer works.");
+  return act(() => newRepLink(id), "New link made. The old one no longer works.", "Made a new link for a sales rep");
 }
 
 async function remove(id: number): Promise<FormState> {
   "use server";
-  return act(() => removeRep(id), "Rep removed.");
+  return act(() => removeRep(id), "Rep removed.", "Removed sales rep");
 }
 
 /** Where sales reps outside the office send customer requests, and their personal links. */

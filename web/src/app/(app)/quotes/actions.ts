@@ -5,6 +5,8 @@ import { redirect } from "next/navigation";
 import type { FormState } from "@/components/forms";
 import { date, decimal, fail, int, optionalDate, text } from "@/lib/actions";
 import { requireAccess } from "@/lib/auth";
+import { logActivity } from "@/lib/activity";
+import { activityRef } from "@/lib/services/activity";
 import { accessFor, can } from "@/lib/permissions";
 import { UserError } from "@/lib/services/errors";
 import * as svc from "@/lib/services/quotes";
@@ -20,6 +22,7 @@ export async function createQuote(_: FormState, fd: FormData): Promise<FormState
   } catch (e) {
     return fail(e);
   }
+  await logActivity("Created quotation", "quote", id);
   redirect(`/quotes/${id}`);
 }
 
@@ -37,6 +40,7 @@ export async function updateQuote(id: number, _: FormState, fd: FormData): Promi
   } catch (e) {
     return fail(e);
   }
+  await logActivity("Edited quotation", "quote", id);
   revalidatePath(`/quotes/${id}`);
   return { ok: "Saved." };
 }
@@ -77,6 +81,7 @@ export async function confirmQuote(id: number, _: FormState, fd: FormData): Prom
     if (e instanceof svc.ShortError) return fail(new UserError(`${e.message}\n${admin ? "Tick \"Confirm anyway\" to reserve what there is." : "Ask an admin to confirm it."}`));
     return fail(e);
   }
+  await logActivity("Confirmed quotation", "quote", id);
   revalidatePath(`/quotes/${id}`);
   revalidatePath("/stock");
   return { ok: "Confirmed. The products are reserved." };
@@ -89,6 +94,7 @@ export async function editQuote(id: number): Promise<FormState> {
   } catch (e) {
     return fail(e);
   }
+  await logActivity("Opened quotation for changes", "quote", id);
   revalidatePath(`/quotes/${id}`);
   revalidatePath("/stock");
   return { ok: "Open for changes. Confirm it again to reserve the products." };
@@ -107,6 +113,7 @@ export async function declineQuote(id: number): Promise<FormState> {
   } catch (e) {
     return fail(e);
   }
+  await logActivity("Marked quotation as declined", "quote", id);
   revalidatePath(`/quotes/${id}`);
   return { ok: "Marked as declined." };
 }
@@ -118,17 +125,20 @@ export async function reopenQuote(id: number): Promise<FormState> {
   } catch (e) {
     return fail(e);
   }
+  await logActivity("Reopened quotation", "quote", id);
   revalidatePath(`/quotes/${id}`);
   return { ok: "Reopened." };
 }
 
 export async function deleteQuote(id: number): Promise<FormState> {
   await requireAccess("edit:quotes");
+  const ref = await activityRef("quote", id);
   try {
     await svc.deleteQuote(id);
   } catch (e) {
     return fail(e);
   }
+  await logActivity("Deleted quotation", "quote", id, { ref });
   redirect("/quotes");
 }
 
@@ -141,6 +151,7 @@ export async function toInvoice(id: number, _: FormState, fd: FormData): Promise
   } catch (e) {
     return fail(e);
   }
+  await logActivity("Created invoice", "invoice", invoiceId, { detail: `Based on quotation ${(await activityRef("quote", id)) ?? id}` });
   revalidatePath("/quotes");
   revalidatePath(`/quotes/${id}`);
   redirect(`/invoices/${invoiceId}`);

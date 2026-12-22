@@ -8,6 +8,7 @@ import { db } from "@/lib/db";
 import { UserError } from "@/lib/services/errors";
 import { setPassword } from "@/lib/services/passwords";
 import { roleChoice, roleChoices, setUserRole } from "@/lib/services/roles";
+import { logActivity } from "@/lib/activity";
 
 export async function generateMetadata() {
   return { title: (await getT())("Users") };
@@ -16,13 +17,14 @@ export async function generateMetadata() {
 async function addUser(_: FormState, fd: FormData): Promise<FormState> {
   "use server";
   await requireAdmin();
+  let id: number;
   try {
     const password = required(fd, "password", "Password");
     if (password.length < 8) throw new UserError("Password must be at least 8 characters.");
     const choice = String(fd.get("role") ?? "STAFF");
     const custom = /^role:(\d+)$/.exec(choice);
     if (custom && !(await db.accessRole.findUnique({ where: { id: Number(custom[1]) } }))) throw new UserError("That role was deleted. Choose another one.");
-    await db.user.create({
+    id = (await db.user.create({
       data: {
         name: required(fd, "name", "Name"),
         email: required(fd, "email", "Email").toLowerCase(),
@@ -30,10 +32,11 @@ async function addUser(_: FormState, fd: FormData): Promise<FormState> {
         accessRoleId: custom ? Number(custom[1]) : null,
         passwordHash: await hashPassword(password),
       },
-    });
+    })).id;
   } catch (e) {
     return fail(e);
   }
+  await logActivity("Added user", "user", id);
   revalidatePath("/users");
   return { ok: "User added. Send them the email and password." };
 }
@@ -48,6 +51,7 @@ async function resetPassword(id: number, _: FormState, fd: FormData): Promise<Fo
   } catch (e) {
     return fail(e);
   }
+  await logActivity("Reset the password of user", "user", id);
   revalidatePath("/users");
   return { ok: "Password changed. Tell them the new one." };
 }
@@ -60,6 +64,7 @@ async function changeRole(id: number, _: FormState, fd: FormData): Promise<FormS
   } catch (e) {
     return fail(e);
   }
+  await logActivity("Changed the role of user", "user", id);
   revalidatePath("/users");
   return { ok: "Role changed. It applies from their next click." };
 }
@@ -70,6 +75,7 @@ async function toggleUser(id: number) {
   if (me.id === id) return;
   const u = await db.user.findUniqueOrThrow({ where: { id } });
   await db.user.update({ where: { id }, data: { active: !u.active } });
+  await logActivity(u.active ? "Turned off user" : "Turned on user", "user", id);
   revalidatePath("/users");
 }
 

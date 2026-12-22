@@ -11,6 +11,7 @@ import { backupDir, isCloud, isDesktop, networkAddresses, networkName, readConfi
 import { cloudFolders, copyOffsite, offsiteStatus } from "@/lib/desktop/offsite";
 import { UserError } from "@/lib/services/errors";
 import { CloudSettings } from "./cloud";
+import { logActivity } from "@/lib/activity";
 
 export async function generateMetadata() {
   return { title: (await getT())("Sharing and backups") };
@@ -38,6 +39,7 @@ async function saveBackups(_: FormState, fd: FormData): Promise<FormState> {
   } catch (e) {
     return fail(e);
   }
+  await logActivity("Changed backup settings", "settings");
   revalidatePath("/settings/desktop");
   return { ok: "Saved." };
 }
@@ -47,6 +49,7 @@ async function saveOffsite(_: FormState, fd: FormData): Promise<FormState> {
   await requireAdmin();
   const dir = text(fd, "offsiteDir") ?? "";
   writeConfig({ offsiteDir: dir });
+  await logActivity(dir ? "Changed the off-site backup folder" : "Turned off off-site backups", "settings", null, { detail: dir || null });
   revalidatePath("/settings/desktop");
   revalidatePath("/");
   if (!dir) return { ok: "Off-site copies are off." };

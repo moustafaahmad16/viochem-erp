@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import type { FormState } from "@/components/forms";
 import { date, decimal, fail, int, optionalDate, text } from "@/lib/actions";
 import { requireAccess } from "@/lib/auth";
+import { logActivity } from "@/lib/activity";
 import { accessFor, can } from "@/lib/permissions";
 import { db } from "@/lib/db";
 import { invoiceTotals, WHT_RATE } from "@/lib/costing";
@@ -35,6 +36,7 @@ export async function createInvoice(_: FormState, fd: FormData): Promise<FormSta
   } catch (e) {
     return fail(e);
   }
+  await logActivity("Created invoice", "invoice", id);
   redirect(`/invoices/${id}`);
 }
 
@@ -66,6 +68,7 @@ export async function updateInvoice(id: number, _: FormState, fd: FormData): Pro
   } catch (e) {
     return fail(e);
   }
+  await logActivity("Edited invoice", "invoice", id);
   revalidatePath(`/invoices/${id}`);
   return { ok: "Saved." };
 }
@@ -133,6 +136,7 @@ export async function postInvoice(id: number, _: FormState, fd: FormData): Promi
   } catch (e) {
     return fail(e);
   }
+  await logActivity("Posted invoice", "invoice", id);
   revalidatePath(`/invoices/${id}`);
   revalidatePath("/stock");
   return { ok: "Posted. The stock has been taken out." };
@@ -146,16 +150,18 @@ export async function cancelInvoice(id: number, _: FormState, fd: FormData): Pro
   } catch (e) {
     return fail(e);
   }
+  await logActivity("Cancelled invoice", "invoice", id, { detail: text(fd, "reason") });
   revalidatePath(`/invoices/${id}`);
   return { ok: "Cancelled. The stock is back in its batches." };
 }
 
 export async function deleteDraft(id: number) {
   await requireAccess("edit:invoices");
-  await draft(id);
+  const inv = await draft(id);
   // A delivery note it was made from can be invoiced again.
   await releaseDeliveryNote(id);
   await db.invoice.delete({ where: { id } });
+  await logActivity("Deleted draft invoice", "invoice", id, { ref: inv.number });
   redirect("/invoices");
 }
 
@@ -167,6 +173,7 @@ export async function saveEtaDetails(id: number, _: FormState, fd: FormData): Pr
   } catch (e) {
     return fail(e);
   }
+  await logActivity("Changed the supply date of invoice", "invoice", id);
   revalidatePath(`/invoices/${id}`);
   return { ok: "Saved." };
 }

@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import type { FormState } from "@/components/forms";
 import { date, decimal, fail, required, text } from "@/lib/actions";
 import { requireAccess } from "@/lib/auth";
+import { logActivity } from "@/lib/activity";
+import { activityRef } from "@/lib/services/activity";
 import { money } from "@/lib/format";
 import * as banking from "@/lib/services/banking";
 import { recordExpense } from "@/lib/services/banking";
@@ -26,17 +28,20 @@ export async function addExpense(_: FormState, fd: FormData): Promise<FormState>
   } catch (err) {
     return fail(err);
   }
+  await logActivity("Recorded expense", "expense", e.id, { ref: e.number, detail: `EGP ${money(e.amount)}` });
   revalidatePath("/", "layout");
   return { ok: `Saved as ${e.number}: EGP ${money(e.amount)}.` };
 }
 
 export async function deleteExpense(id: number): Promise<FormState> {
   await requireAccess("manage-money");
+  const ref = await activityRef("expense", id);
   try {
     await banking.deleteExpense(id);
   } catch (e) {
     return fail(e);
   }
+  await logActivity("Deleted expense", "expense", id, { ref });
   revalidatePath("/", "layout");
   return { ok: "Deleted." };
 }

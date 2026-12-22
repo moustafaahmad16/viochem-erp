@@ -7,6 +7,7 @@ import { UserError } from "@/lib/services/errors";
 import { canSeeMoney, requireAccess } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { assertOpeningOpen } from "@/lib/services/lock";
+import { logActivity } from "@/lib/activity";
 
 const data = (fd: FormData) => ({
   name: required(fd, "name", "Name"),
@@ -39,11 +40,13 @@ const noMoney = (before?: { creditLimit: unknown; openingBalance: unknown; openi
 
 export async function createCustomer(_: FormState, fd: FormData): Promise<FormState> {
   await requireAccess("edit:customers");
+  let id: number;
   try {
-    await db.customer.create({ data: (await canSeeMoney()) ? data(fd) : { ...data(fd), ...noMoney() } });
+    id = (await db.customer.create({ data: (await canSeeMoney()) ? data(fd) : { ...data(fd), ...noMoney() } })).id;
   } catch (e) {
     return fail(e);
   }
+  await logActivity("Added customer", "customer", id);
   revalidatePath("/customers");
   return { ok: "Customer added." };
 }
@@ -58,6 +61,7 @@ export async function updateCustomer(id: number, _: FormState, fd: FormData): Pr
   } catch (e) {
     return fail(e);
   }
+  await logActivity("Edited customer", "customer", id);
   revalidatePath(`/customers/${id}`);
   return { ok: "Saved." };
 }

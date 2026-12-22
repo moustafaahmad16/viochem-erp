@@ -9,6 +9,7 @@ import { isDesktop } from "@/lib/desktop/config";
 import { UserError } from "@/lib/services/errors";
 import { runSql, type SqlResult } from "@/lib/services/sql-console";
 import { recordError } from "@/lib/services/system-log";
+import { logActivity } from "@/lib/activity";
 
 export type SqlState = { result?: SqlResult; error?: string; sql?: string } | undefined;
 
@@ -50,6 +51,7 @@ export async function runQuery(_: SqlState, fd: FormData): Promise<SqlState> {
     // The Windows app and the online copy keep the data in one file, copied whole before any change.
     const backup = isSqlite() && isDesktop() ? async () => (await backupNow()).name : undefined;
     const result = await runSql({ sql, write, user, backup });
+    if (write && result.changed !== null) await logActivity("Changed data with SQL", "data", null, { detail: `${result.changed} rows: ${sql.slice(0, 500)}` });
     if (result.changed !== null) revalidatePath("/", "layout");
     else revalidatePath("/admin");
     return { result, sql };

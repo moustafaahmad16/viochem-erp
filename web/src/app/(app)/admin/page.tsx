@@ -9,6 +9,9 @@ import { isDesktop } from "@/lib/desktop/config";
 import { listTables, MAX_ROWS } from "@/lib/services/sql-console";
 import { runHealthCheck } from "@/lib/services/health";
 import { appliedMigrations, migrationLabel, recentChanges, systemInfo } from "@/lib/services/updates";
+import { Pager } from "@/components/list-tools";
+import { pageParam, pageWindow, PAGE_SIZE } from "@/lib/paging";
+import { ACTIVITY_KINDS, activityHref } from "@/lib/services/activity";
 import { deleteSeenErrors, lockAdmin, markErrorsSeen } from "./actions";
 import { UnlockForm } from "./unlock";
 import { SqlConsole } from "./sql";
@@ -17,7 +20,7 @@ export async function generateMetadata() {
   return { title: (await getT())("Admin") };
 }
 
-const TABS = ["errors", "check", "updates", "sql"] as const;
+const TABS = ["activity", "errors", "check", "updates", "sql"] as const;
 type Tab = (typeof TABS)[number];
 
 /** A moment as "15 Dec 2026, 23:41", in Egypt's time whatever the server's clock says. */
@@ -46,11 +49,11 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
     );
   }
   const sp = await searchParams;
-  const tab: Tab = TABS.includes(sp.tab as Tab) ? (sp.tab as Tab) : "errors";
+  const tab: Tab = TABS.includes(sp.tab as Tab) ? (sp.tab as Tab) : "activity";
   const errors = await db.errorLog.findMany({ orderBy: { lastAt: "desc" } });
   const isNew = (e: { seenAt: Date | null; lastAt: Date }) => !e.seenAt || e.seenAt < e.lastAt;
   const newCount = errors.filter(isNew).length;
-  const labels: Record<Tab, string> = { errors: t("Errors"), check: t("Check"), updates: t("Updates"), sql: "SQL" };
+  const labels: Record<Tab, string> = { activity: t("Activity"), errors: t("Errors"), check: t("Check"), updates: t("Updates"), sql: "SQL" };
 
   return (
     <>
@@ -71,11 +74,83 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
           </Link>
         ))}
       </div>
+      {tab === "activity" && <Activity t={t} sp={sp} />}
       {tab === "errors" && <Errors t={t} errors={errors} isNew={isNew} newCount={newCount} all={sp.show === "all"} />}
       {tab === "check" && <Health t={t} />}
       {tab === "updates" && <Updates t={t} />}
       {tab === "sql" && <Sql t={t} />}
     </>
+  );
+}
+
+type Params = Record<string, string | string[] | undefined>;
+const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
+
+/** Who did what: every document created, posted, cancelled or deleted, payments, and settings changed. Newest first. */
+async function Activity({ t, sp }: { t: T; sp: Params }) {
+  const user = one(sp.user);
+  const kind = one(sp.kind);
+  const q = one(sp.q).trim();
+  const page = pageParam(sp);
+  const where = {
+    ...(user ? { userName: user } : {}),
+    ...(kind ? { kind } : {}),
+    ...(q ? { OR: [{ ref: { contains: q } }, { detail: { contains: q } }, { action: { contains: q } }] } : {}),
+  };
+  const [rows, total, names] = await Promise.all([
+    db.activityLog.findMany({ where, orderBy: { id: "desc" }, ...pageWindow(page) }),
+    db.activityLog.count({ where }),
+    db.activityLog.findMany({ distinct: ["userName"], select: { userName: true }, orderBy: { userName: "asc" } }),
+  ]);
+  const kinds = Object.entries(ACTIVITY_KINDS).map(([k, v]) => ({ value: k, label: t(v.label) })).sort((a, b) => a.label.localeCompare(b.label, t.lang));
+  const field = "rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-brand-500 focus:outline-none";
+  return (
+    <Card
+      padded={false}
+      title={t("Who did what")}
+      actions={
+        <form method="get" action="/admin" className="flex flex-wrap items-center gap-2">
+          <input type="hidden" name="tab" value="activity" />
+          <select name="user" defaultValue={user} aria-label={t("User")} className={field}>
+            <option value="">{t("Everyone")}</option>
+            {names.map((n) => <option key={n.userName} value={n.userName}>{n.userName === "System" ? t("System") : n.userName}</option>)}
+          </select>
+          <select name="kind" defaultValue={kind} aria-label={t("Type")} className={field}>
+            <option value="">{t("Everything")}</option>
+            {kinds.map((k) => <option key={k.value} value={k.value}>{k.label}</option>)}
+          </select>
+          <input type="search" name="q" defaultValue={q} placeholder={t("Number or name")} aria-label={t("Search")} className={`${field} w-44`} />
+          <button className={buttonClass("secondary")}>{t("Show")}</button>
+          {(user || kind || q) && <Link href="/admin?tab=activity" className="text-sm text-brand-700 hover:underline">{t("Clear")}</Link>}
+        </form>
+      }
+    >
+      <Table
+        head={<tr><th>{t("When")}</th><th>{t("Who")}</th><th>{t("What")}</th></tr>}
+        empty={user || kind || q ? t("Nothing matches.") : t("Nothing yet. From now on, every document created, posted, cancelled or deleted shows here with who did it.")}
+      >
+        {rows.map((r) => {
+          const href = activityHref(r);
+          return (
+            <tr key={r.id}>
+              <td className="whitespace-nowrap align-top text-slate-600">{when(t, r.at)}</td>
+              <td className="whitespace-nowrap align-top font-medium text-slate-900">{r.userName === "System" ? t("System") : r.userName}</td>
+              <td className="align-top">
+                <span className="text-slate-800">{t(r.action)}</span>
+                {r.ref && (
+                  <>
+                    {" "}
+                    {href ? <Link href={href} className="font-medium text-brand-700 hover:underline" dir="auto">{r.ref}</Link> : <span className="font-medium text-slate-900" dir="auto">{r.ref}</span>}
+                  </>
+                )}
+                {r.detail && <div className="text-xs text-slate-500" dir="auto">{t.message(r.detail)}</div>}
+              </td>
+            </tr>
+          );
+        })}
+      </Table>
+      <Pager total={total} page={page} size={PAGE_SIZE} />
+    </Card>
   );
 }
 

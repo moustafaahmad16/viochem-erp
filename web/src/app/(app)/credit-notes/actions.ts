@@ -5,6 +5,8 @@ import { redirect } from "next/navigation";
 import type { FormState } from "@/components/forms";
 import { date, decimal, fail, int, required, text } from "@/lib/actions";
 import { requireAccess } from "@/lib/auth";
+import { logActivity } from "@/lib/activity";
+import { activityRef } from "@/lib/services/activity";
 import { addCreditLine, cancelCreditNote as cancel, createCreditNote as create, deleteCreditNote, postCreditNote as post, removeCreditLine } from "@/lib/services/credits";
 import { cancelCreditNoteOnEta, refreshCreditNoteStatus } from "@/lib/services/einvoice";
 
@@ -21,6 +23,7 @@ export async function createCreditNote(invoiceId: number, _: FormState, fd: Form
   } catch (e) {
     return fail(e);
   }
+  await logActivity("Created credit note", "creditNote", id, { detail: `Against invoice ${(await activityRef("invoice", invoiceId)) ?? invoiceId}` });
   revalidatePath(`/invoices/${invoiceId}`);
   redirect(`/credit-notes/${id}`);
 }
@@ -54,6 +57,7 @@ export async function postCreditNote(id: number): Promise<FormState> {
   } catch (e) {
     return fail(e);
   }
+  await logActivity("Posted credit note", "creditNote", id);
   refresh(id);
   return { ok: "Posted. Returned goods are back in stock." };
 }
@@ -66,13 +70,16 @@ export async function cancelCreditNote(id: number, _: FormState, fd: FormData): 
   } catch (e) {
     return fail(e);
   }
+  await logActivity("Cancelled credit note", "creditNote", id, { detail: text(fd, "reason") });
   refresh(id);
   return { ok: "Cancelled. Returned goods have been taken out of stock again." };
 }
 
 export async function deleteDraft(id: number) {
   await requireAccess("edit:credit-notes");
+  const ref = await activityRef("creditNote", id);
   await deleteCreditNote(id);
+  await logActivity("Deleted draft credit note", "creditNote", id, { ref });
   redirect("/credit-notes");
 }
 
