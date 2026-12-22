@@ -225,7 +225,7 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
                   ) : (
                     <Field label={t("Delivery note no.")} name="deliveryNoteNo" defaultValue={inv.deliveryNoteNo ?? ""} dir="ltr" />
                   )}
-                  <Field label={t("Supply date")} name="supplyDate" type="date" defaultValue={toInputDate(inv.supplyDate)} hint={inv.deliveryNote ? t("From the delivery note. Sent with the e-invoice; leave empty to leave it out.") : t("Sent with the e-invoice; leave empty to leave it out.")} />
+                  <Field label={t("Supply date")} name="supplyDate" type="date" defaultValue={toInputDate(inv.supplyDate)} hint={t("Sent with the e-invoice; leave empty to leave it out.")} />
                   {taxed && (
                     <>
                       <Field label={t("VAT %")} name="vatRate" defaultValue={inv.vatRate.toString()} inputMode="decimal" required />

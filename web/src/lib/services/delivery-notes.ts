@@ -108,7 +108,7 @@ export async function cancelDeliveryNote(id: number) {
 
 /**
  * Make the draft invoice, taxed or not, with the note's products and quantities at the quotation's
- * prices, and the note's number and date filled in as the invoice's delivery note number and supply date. The draft then holds
+ * prices, and the note's number filled in as the invoice's delivery note number. The supply date is left for whoever makes the invoice to type in. The draft then holds
  * the reservation, and can still be changed before posting.
  */
 export async function deliveryNoteToInvoice(id: number, as?: InvoiceKind) {
@@ -126,8 +126,6 @@ export async function deliveryNoteToInvoice(id: number, as?: InvoiceKind) {
         date: n.date > today() ? n.date : today(),
         vatRate: kind === "NON_TAXED" ? 0 : q.vatRate,
         deliveryNoteNo: n.number,
-        // The goods were supplied the day they left on the note; it goes to ETA as the supply date.
-        supplyDate: n.date,
         notes: q.notes,
         lines: { create: n.lines.map((l) => ({ itemId: l.itemId, lotId: null, qty: l.qty, unitPrice: l.unitPrice })) },
       },
