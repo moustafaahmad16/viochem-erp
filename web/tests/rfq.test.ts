@@ -64,6 +64,8 @@ describe("supplier sheet", () => {
     expect([above.get("Incoterms")!.getCell(3).value, above.get("Currency")!.getCell(3).value]).toEqual(["CIF Alexandria", ""]);
     // Everything above the table comes from the request and the company settings.
     expect(sheet.getRow(1).getCell(1).value).toBe("Viochem Test Company");
+    // Nothing frozen, so the sheet scrolls however tall the notes above the table are.
+    expect((sheet.views ?? []).some((v) => v.state === "frozen")).toBe(false);
     expect([above.get("RFQ")!.getCell(3).value, above.get("Date")!.getCell(3).value, above.get("Please reply by")!.getCell(3).value]).toEqual([rfq.number, d("2037-02-01"), d("2037-02-10")]);
     const notesCell = [...above.values()].map((r) => r.getCell(1).value).find((v) => typeof v === "object" && v !== null && "richText" in v) as ExcelJS.CellRichTextValue;
     expect(notesCell.richText.map((t) => t.text).join("")).toBe("Notes:CIF Alexandria");
