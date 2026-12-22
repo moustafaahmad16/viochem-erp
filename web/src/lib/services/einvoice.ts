@@ -38,6 +38,7 @@ async function buildFor(d: {
   number: string;
   date: Date;
   postedAt: Date | null;
+  supplyDate?: Date | null;
   vatRate: { toString(): string };
   whtRate: { toString(): string };
   lines: EtaSourceLine[];
@@ -73,6 +74,8 @@ async function buildFor(d: {
     receiver,
     internalId: d.number,
     dateTimeIssued: issuedAt(d.date, d.postedAt),
+    // ETA's serviceDeliveryDate is a date only. It comes from the stored date, never the time now, so it signs the same as it sends.
+    serviceDeliveryDate: d.supplyDate ? d.supplyDate.toISOString().slice(0, 10) : undefined,
     activityCode: s.activityCode,
     version: s.documentVersion,
     documentType: d.documentType,
@@ -128,6 +131,17 @@ async function ready(kind: EtaKind, id: number) {
   if (!cn.invoice.etaUuid) throw new UserError(`Send ${cn.invoice.number} to the tax authority first.`);
   if (missing.length) throw new UserError(`Fix these first:\n${missing.join("\n")}`);
   return { document, number: cn.number };
+}
+
+/**
+ * Set or clear the supply date (تاريخ التوريد) sent to ETA. It can change on a draft, and on a posted
+ * invoice until ETA has it: it changes nothing in the books, only the e-invoice.
+ */
+export async function setSupplyDate(invoiceId: number, supplyDate: Date | null) {
+  const inv = await db.invoice.findUniqueOrThrow({ where: { id: invoiceId } });
+  const open = inv.status === "DRAFT" || (inv.status === "POSTED" && SENDABLE.includes(inv.etaStatus));
+  if (!open) throw new UserError("The supply date can't be changed once the invoice is with the tax authority.");
+  return db.invoice.update({ where: { id: invoiceId }, data: { supplyDate } });
 }
 
 /** The exact text the e-seal must sign for a document, after checking it can be sent. */

@@ -61,6 +61,8 @@ export type Document = {
   receiver: Party;
   internalId: string;
   dateTimeIssued: string;
+  /** When the goods were supplied, yyyy-MM-dd. Left out of the document when not given. */
+  serviceDeliveryDate?: string;
   activityCode: string;
   version: string;
   documentType?: "I" | "C" | "D";
@@ -118,6 +120,7 @@ export function buildDocument(d: Document) {
     documentTypeVersion: d.version,
     ...(d.references ? { references: d.references } : {}),
     dateTimeIssued: d.dateTimeIssued,
+    ...(d.serviceDeliveryDate ? { serviceDeliveryDate: d.serviceDeliveryDate } : {}),
     taxpayerActivityCode: d.activityCode,
     internalID: d.internalId,
     invoiceLines: lines,
