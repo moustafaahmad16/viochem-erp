@@ -9,8 +9,9 @@ import { useT } from "@/i18n/client";
  * Pages kept open as tabs along the top, as in a browser. Clicking a link changes the current tab;
  * Ctrl-click, a middle click or "Open in new tab" on a right-click opens it in a new one.
  * The tabs are kept in this computer's storage, so they are still there the next time VIOCHEM opens.
+ * Each tab remembers how far down its page was scrolled, and coming back to it scrolls there again.
  */
-type Tab = { id: string; href: string; title: string };
+type Tab = { id: string; href: string; title: string; scroll?: number };
 type State = { tabs: Tab[]; active: string };
 
 const KEY = "viochem-tabs";
@@ -71,6 +72,28 @@ function tabbable(href: string | null): href is string {
   return !!href && href.startsWith("/") && !href.startsWith("//") && !href.startsWith("/print/") && !href.startsWith("/export/") && !href.startsWith("/api/") && !href.includes("/documents/") && !href.includes("/sheet");
 }
 
+/**
+ * Scroll back down to where a page was left. Its rows can still be arriving, so keep trying for a few
+ * seconds until the page is long enough, and stop at once if the person scrolls or types themselves.
+ */
+function restoreScroll(y: number) {
+  if (y <= 0) return window.scrollTo(0, 0);
+  const events = ["wheel", "touchstart", "keydown", "mousedown"] as const;
+  let tries = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const stop = () => {
+    clearTimeout(timer);
+    events.forEach((e) => window.removeEventListener(e, stop));
+  };
+  const step = () => {
+    window.scrollTo(0, y);
+    if (Math.abs(window.scrollY - y) < 2 || ++tries > 60) return stop();
+    timer = setTimeout(step, 50);
+  };
+  events.forEach((e) => window.addEventListener(e, stop, { passive: true }));
+  step();
+}
+
 export function PageTabs() {
   const t = useT();
   const router = useRouter();
@@ -79,6 +102,8 @@ export function PageTabs() {
   const here = search ? `${path}?${search}` : path;
   const [state, setState] = useState<State | null>(null);
   const stateRef = useRef<State | null>(null);
+  // Where to scroll once the tab being switched to has shown its page.
+  const pending = useRef<{ href: string; y: number } | null>(null);
 
   const update = useCallback((next: State) => {
     stateRef.current = next;
@@ -107,9 +132,23 @@ export function PageTabs() {
       const title = pageTitle();
       const tabs = s.tabs.map((x) => (x.id === s.active ? { ...x, href: here, title: title || x.title } : x));
       update({ tabs, active: s.active });
+      if (pending.current?.href === here) {
+        restoreScroll(pending.current.y);
+        pending.current = null;
+      }
     });
     return () => cancelAnimationFrame(id);
   }, [here, update, router]);
+
+  /** The tabs, with how far down the page on screen is scrolled kept on the tab showing it. */
+  const remembered = (s: State): State => ({ ...s, tabs: s.tabs.map((x) => (x.id === s.active ? { ...x, scroll: Math.round(window.scrollY) } : x)) });
+
+  /** Show a tab's page where it was left. */
+  const go = (tab: Tab) => {
+    if (tab.href === here) return restoreScroll(tab.scroll ?? 0);
+    pending.current = { href: tab.href, y: tab.scroll ?? 0 };
+    router.push(tab.href, { scroll: false });
+  };
 
   const open = useCallback(
     (href: string, title = "") => {
@@ -152,8 +191,8 @@ export function PageTabs() {
   const show = (tab: Tab) => {
     const s = stateRef.current;
     if (!s || tab.id === s.active) return;
-    update({ ...s, active: tab.id });
-    router.push(tab.href);
+    update({ ...remembered(s), active: tab.id });
+    go(tab);
   };
 
   const close = (tab: Tab) => {
@@ -164,14 +203,14 @@ export function PageTabs() {
     if (tab.id !== s.active) return update({ ...s, tabs });
     const next = tabs[Math.min(at, tabs.length - 1)];
     update({ tabs, active: next.id });
-    router.push(next.href);
+    go(next);
   };
 
   const add = () => {
     const s = stateRef.current;
     if (!s || s.tabs.length >= MAX) return;
     const tab = { id: newId(), href: "/", title: t("Dashboard") };
-    update({ tabs: [...s.tabs, tab], active: tab.id });
+    update({ tabs: [...remembered(s).tabs, tab], active: tab.id });
     router.push("/");
   };
 
