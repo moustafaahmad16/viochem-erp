@@ -293,7 +293,6 @@ export const sales: Record<string, string> = {
   "Supply date": "تاريخ التوريد",
   "Supplied {date}": "تاريخ التوريد {date}",
   "Sent with the e-invoice; leave empty to leave it out.": "يُرسل مع الفاتورة الإلكترونية، ويمكن تركه فارغًا.",
-  "From the delivery note. Sent with the e-invoice; leave empty to leave it out.": "مأخوذ من إذن التسليم. يُرسل مع الفاتورة الإلكترونية، ويمكن تركه فارغًا.",
   "The supply date can't be changed once the invoice is with the tax authority.": "لا يمكن تغيير تاريخ التوريد بعد وصول الفاتورة إلى مصلحة الضرائب.",
   "Invoice number {number} is already used.": "رقم الفاتورة {number} مستخدم بالفعل.",
   "Product code or name": "كود الصنف أو اسمه",
