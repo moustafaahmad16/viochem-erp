@@ -19,6 +19,8 @@ export const rfq: Record<string, string> = {
   "Ask for": "الكمية المطلوبة",
   "Suppliers reply by": "يرد الموردون قبل",
   "Needed in Egypt by": "مطلوب وصوله إلى مصر قبل",
+  "Please reply by": "يرجى الرد قبل",
+  "Shown on the sheet sent to suppliers.": "يظهر في الشيت المرسل للموردين.",
   "Offers that would arrive later count as more expensive.": "العروض التي ستصل بعد هذا التاريخ تحسب أغلى.",
   "Notes for suppliers": "ملاحظات للموردين",
   "Incoterms": "شروط التسليم (Incoterms)",
