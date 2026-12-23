@@ -7,6 +7,7 @@ import { customerAccounts, supplierAccounts } from "@/lib/services/accounts";
 import { getT } from "@/i18n/server";
 import { accountOptions } from "../../payments/parts";
 import { issueCheque, receiveCheque } from "../actions";
+import { CustomerPicker } from "@/app/(app)/customers/picker";
 
 export async function generateMetadata({ searchParams }: PageProps<"/cheques/new">) {
   const t = await getT();
@@ -52,7 +53,7 @@ export default async function NewChequePage({ searchParams }: PageProps<"/cheque
             </div>
           ) : (
             <ActionForm action={receiveCheque}>
-              <Select label={t("Customer")} name="customerId" defaultValue={selected ?? ""} options={all.map((c) => ({ value: c.id, label: c.name }))} placeholder={t("Choose…")} required />
+              <CustomerPicker customers={all} defaultValue={selected ?? ""} placeholder={t("Choose…")} required />
               {numbers}
               <Field label={t("Bank")} name="bank" hint={t("The bank the cheque is drawn on")} />
               {dates}
