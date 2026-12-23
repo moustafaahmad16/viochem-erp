@@ -1,5 +1,6 @@
 import type { InvoiceKind } from "@prisma/client";
 import { db } from "@/lib/db";
+import { vatRateFor } from "@/lib/costing";
 import { today } from "@/lib/dates";
 import { UserError } from "./errors";
 import { draftNumber } from "./invoice-numbers";
@@ -124,7 +125,7 @@ export async function deliveryNoteToInvoice(id: number, as?: InvoiceKind) {
         customerId: n.customerId,
         // Invoiced the day the goods went out, or today if that was later.
         date: n.date > today() ? n.date : today(),
-        vatRate: kind === "NON_TAXED" ? 0 : q.vatRate,
+        vatRate: vatRateFor(kind),
         deliveryNoteNo: n.number,
         notes: q.notes,
         lines: { create: n.lines.map((l) => ({ itemId: l.itemId, lotId: null, qty: l.qty, unitPrice: l.unitPrice })) },

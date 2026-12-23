@@ -58,6 +58,12 @@ export function pickLots(lots: AvailableLot[], qty: Decimal.Value): { lotId: num
   return remaining.gt(0) ? null : picks;
 }
 
+/** Egyptian VAT, in %. One rate for everything VIOCHEM sells, so nobody types it in. */
+export const VAT_RATE = 14;
+
+/** The VAT rate a document of this kind carries: 14% taxed, none non-taxed. */
+export const vatRateFor = (kind: "TAXED" | "NON_TAXED") => (kind === "NON_TAXED" ? 0 : VAT_RATE);
+
 /** Withholding tax (WHT, خصم الضريبة) a customer deducts on supplies, in %, when an invoice is ticked for it. */
 export const WHT_RATE = 1;
 

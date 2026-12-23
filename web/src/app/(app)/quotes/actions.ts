@@ -34,7 +34,6 @@ export async function updateQuote(id: number, _: FormState, fd: FormData): Promi
       date: date(fd, "date", "Quotation date"),
       validUntil: optionalDate(fd, "validUntil"),
       kind: kindOf(fd),
-      vatRate: fd.has("vatRate") ? decimal(fd, "vatRate", "VAT rate", { allowZero: true }) : null,
       notes: text(fd, "notes"),
     });
   } catch (e) {

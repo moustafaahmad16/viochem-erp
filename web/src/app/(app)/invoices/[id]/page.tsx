@@ -229,7 +229,6 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
                   <Field label={t("Customer PO no.")} name="customerPoNo" defaultValue={inv.customerPoNo ?? ""} dir="ltr" maxLength={PO_NO_MAX} hint={t("The customer's purchase order number. Printed on the invoice and sent with the e-invoice; leave empty to leave it out.")} />
                   {taxed && (
                     <>
-                      <Field label={t("VAT %")} name="vatRate" defaultValue={inv.vatRate.toString()} inputMode="decimal" required />
                       <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="wht" defaultChecked={inv.whtRate.gt(0)} /> {t("Customer deducts 1% withholding tax (WHT, خصم الضريبة)")}</label>
                     </>
                   )}

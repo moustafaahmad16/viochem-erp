@@ -28,7 +28,7 @@ describe("quotations", () => {
 
   it("turns into a draft invoice with the same products, prices and VAT", async () => {
     const q = await createQuote(customer, d("2031-02-01"), null);
-    await updateQuote(q.id, { customerId: customer, date: d("2031-02-01"), validUntil: d("2031-03-01"), vatRate: "5", notes: "Delivery in 2 weeks" });
+    await updateQuote(q.id, { customerId: customer, date: d("2031-02-01"), validUntil: d("2031-03-01"), notes: "Delivery in 2 weeks" });
     await addQuoteLine(q.id, { itemId: itemA, qty: "10", unitPrice: "250.5" });
     await addQuoteLine(q.id, { itemId: itemB, qty: "2.5", unitPrice: "1000" });
 
@@ -37,7 +37,7 @@ describe("quotations", () => {
     expect(full.status).toBe("DRAFT");
     expect(full.number).toBe(`DRAFT-${inv.id}`);
     expect(full.customerId).toBe(customer);
-    expect(n(full.vatRate)).toBe(5);
+    expect(n(full.vatRate)).toBe(14);
     expect(full.notes).toBe("Delivery in 2 weeks");
     expect(full.lines.map((l) => [l.itemId, n(l.qty), n(l.unitPrice), l.lotId])).toEqual([
       [itemA, 10, 250.5, null],
@@ -84,5 +84,11 @@ describe("quotations", () => {
     const t = await createQuote(customer, d("2031-05-02"), null, "NON_TAXED");
     await updateQuote(t.id, { customerId: customer, date: d("2031-05-02"), validUntil: null, kind: "TAXED", notes: null });
     expect(n((await db.quote.findUniqueOrThrow({ where: { id: t.id } })).vatRate)).toBe(14);
+
+    // A non-taxed quotation invoiced as taxed carries 14% VAT, not the quotation's 0%.
+    const u = await createQuote(customer, d("2031-05-03"), null, "NON_TAXED");
+    await addQuoteLine(u.id, { itemId: itemA, qty: "1", unitPrice: "100" });
+    const taxed = await quoteToInvoice(u.id, "TAXED");
+    expect([taxed.kind, n(taxed.vatRate)]).toEqual(["TAXED", 14]);
   });
 });
