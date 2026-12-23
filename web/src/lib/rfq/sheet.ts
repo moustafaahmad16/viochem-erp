@@ -41,7 +41,8 @@ const LABEL = { supplier: "Supplier", currency: "Currency", incoterm: "Incoterms
 
 const META = "viochem";
 const solid = (argb: string): ExcelJS.Fill => ({ type: "pattern", pattern: "solid", fgColor: { argb } });
-const INPUT_FILL = solid("FFFFF7D6");
+/** Bright yellow on every cell the supplier fills in. */
+const INPUT_FILL = solid("FFFFFF00");
 /** Light orange behind the table's titles, light blue behind product names, white behind the rest of the table. */
 const HEAD_FILL = solid("FFFAC090");
 const NAME_FILL = solid("FF8DB4E2");
@@ -58,7 +59,7 @@ const HELP_TO_COLUMN = 16;
 
 export type SheetInput = {
   rfq: { id: number; number: string; date: Date; replyBy: Date | null; neededBy: Date | null; currency: string | null; incoterm: string | null; notes: string | null };
-  /** The company's name for the top of the sheet, from the e-invoice settings. */
+  /** The company's full name for the top of the sheet, from the e-invoice settings. */
   company?: string | null;
   /** Only when the sheet is for one supplier; otherwise they write their name in. */
   supplier?: { id: number; name: string; currency: string } | null;
@@ -101,7 +102,7 @@ export async function buildSheet({ rfq, company, supplier, lines: given, quotes 
     ["Please reply by", rfq.replyBy ? excelDate(rfq.replyBy) : ""],
     [LABEL.currency, currency ?? "", currency ? undefined : "← e.g. USD"],
     [LABEL.incoterm, rfq.incoterm ?? "", rfq.incoterm ? undefined : "← e.g. CIF Alexandria"],
-    [LABEL.leadTime, leadTime, "← days, order to Egypt"],
+    [LABEL.leadTime, leadTime, "← days until ready to ship"],
   ];
   for (const [label, value, hint] of info) {
     const row = sheet.addRow([label, "", value]);
@@ -128,8 +129,9 @@ export async function buildSheet({ rfq, company, supplier, lines: given, quotes 
   notes.getCell(1).alignment = { horizontal: "left", vertical: "middle", wrapText: true };
   for (let c = 1; c <= NOTES_TO_COLUMN; c++) notes.getCell(c).border = BOX;
 
-  const help = sheet.addRow(["Fill in the yellow cells (your company name and the lead time) and a price for each product you can supply. Leave the price empty for any you can't, and send this file back."]);
-  help.getCell(1).font = { name: FONT, size: 11, color: { argb: "FF64748B" } };
+  const help = sheet.addRow(["Fill in the yellow cells: your company name, the lead time and a price for each product you can supply. Leave the price empty for any you can't, and send this file back."]);
+  help.getCell(1).font = { name: FONT, size: 11, bold: true };
+  help.getCell(1).fill = INPUT_FILL;
   help.getCell(1).alignment = { horizontal: "center", vertical: "top", wrapText: true };
   sheet.addRow([]);
   sheet.mergeCells(help.number, 1, help.number + 1, HELP_TO_COLUMN);
@@ -172,6 +174,7 @@ export async function buildSheet({ rfq, company, supplier, lines: given, quotes 
       cell.alignment = { horizontal: key === "name" ? "left" : key === "qty" ? "right" : "center", vertical: "middle" };
       cell.border = { left: c === 1 ? DOUBLE : THIN, right: c === last ? DOUBLE : THIN, bottom: end ? DOUBLE : THIN };
       if (key === "name") cell.fill = NAME_FILL;
+      else if (key === "unitPrice") cell.fill = INPUT_FILL;
       else if (key !== "no" && key !== "cas") cell.fill = WHITE_FILL;
     }
     // The unit shows beside the number, but the cell stays a number.

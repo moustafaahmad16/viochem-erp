@@ -520,6 +520,8 @@ model EtaSettings {
   id              Int      @id @default(1)
   taxId           String   @default("")
   name            String   @default("VIOCHEM")
+  // The company's full name at the top of documents sent out, such as the RFQ sheet for suppliers.
+  tradingName     String   @default("Viochem For Trading and Industry")
   activityCode    String   @default("")
   branchId        String   @default("0")
   governate       String   @default("")

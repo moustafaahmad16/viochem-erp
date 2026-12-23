@@ -278,6 +278,8 @@ export const money: Record<string, string> = {
   "How VIOCHEM is registered with the Egyptian Tax Authority": "بيانات تسجيل VIOCHEM لدى مصلحة الضرائب المصرية",
   "VIOCHEM's details": "بيانات VIOCHEM",
   "Registered name": "الاسم المسجل",
+  "Full name on documents": "الاسم الكامل في المستندات",
+  "At the top of the RFQ sheet sent to suppliers": "أعلى شيت طلب عروض الأسعار المرسل للموردين",
   "Tax registration number": "رقم التسجيل الضريبي",
   "9 digits": "9 أرقام",
   "Activity code": "كود النشاط",
