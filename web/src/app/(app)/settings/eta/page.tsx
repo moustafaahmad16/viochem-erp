@@ -28,6 +28,7 @@ async function save(_: FormState, fd: FormData): Promise<FormState> {
       update: {
         taxId,
         name: text(fd, "name") ?? "VIOCHEM",
+        tradingName: text(fd, "tradingName") ?? "Viochem For Trading and Industry",
         activityCode: text(fd, "activityCode") ?? "",
         branchId: text(fd, "branchId") ?? "0",
         governate: text(fd, "governate") ?? "",
@@ -97,6 +98,7 @@ export default async function EtaSettingsPage() {
           <ActionForm action={save}>
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label={t("Registered name")} name="name" defaultValue={s.name} required />
+              <Field label={t("Full name on documents")} name="tradingName" defaultValue={s.tradingName} required hint={t("At the top of the RFQ sheet sent to suppliers")} />
               <Field label={t("Tax registration number")} name="taxId" defaultValue={s.taxId} inputMode="numeric" hint={t("9 digits")} />
               <Field label={t("Activity code")} name="activityCode" defaultValue={s.activityCode} hint={t("From the ETA portal, e.g. 4669")} />
               <Field label={t("Branch ID")} name="branchId" defaultValue={s.branchId} hint={t("0 for the main branch")} />
