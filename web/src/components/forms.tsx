@@ -11,7 +11,8 @@ import { useViewOnly } from "./access";
 
 export { SearchSelect, type PickOption } from "./search-select";
 
-export type FormState = { error?: string; ok?: string } | undefined;
+/** `created` names a record the action just added, so a picker can choose it straight away. */
+export type FormState = { error?: string; ok?: string; created?: { id: number; label: string } } | undefined;
 type Action = (state: FormState, formData: FormData) => Promise<FormState>;
 
 const PendingContext = createContext(false);
@@ -20,14 +21,14 @@ const PendingContext = createContext(false);
  * A form that runs a server action and shows its error message, if any.
  * What was typed stays in the fields when the action fails, so nobody has to fill a form twice.
  */
-export function ActionForm({ action, children, className = "space-y-4", resetOnSuccess = false, onSuccess }: { action: Action; children: ReactNode; className?: string; resetOnSuccess?: boolean; onSuccess?: () => void }) {
+export function ActionForm({ action, children, className = "space-y-4", resetOnSuccess = false, onSuccess }: { action: Action; children: ReactNode; className?: string; resetOnSuccess?: boolean; onSuccess?: (state: NonNullable<FormState>) => void }) {
   const [state, formAction, pending] = useActionState(action, undefined);
   const t = useT();
   const viewOnly = useViewOnly();
   const ref = useRef<HTMLFormElement>(null);
   useEffect(() => {
     if (resetOnSuccess && state?.ok) ref.current?.reset();
-    if (state?.ok) onSuccess?.();
+    if (state?.ok) onSuccess?.(state);
     // Only when a new result comes back, not when the caller re-renders.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state, resetOnSuccess]);

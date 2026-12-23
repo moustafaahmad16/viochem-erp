@@ -215,6 +215,9 @@ export const sales: Record<string, string> = {
   "Opening balance": "الرصيد الافتتاحي",
   "Payment terms must be a whole number of days, 0 to 365.": "مدة السداد يجب أن تكون عددًا صحيحًا من الأيام، من 0 إلى 365.",
   "Customer added.": "تمت إضافة العميل.",
+  "New customer": "عميل جديد",
+  "New customer…": "عميل جديد…",
+  "{name} added and chosen.": "تمت إضافة {name} واختياره.",
 
   // Owed to you
   "What each customer still has to pay, by how late it is": "ما تبقى على كل عميل، حسب مدة التأخير",

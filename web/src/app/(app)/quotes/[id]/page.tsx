@@ -24,6 +24,7 @@ import { customerAccounts } from "@/lib/services/accounts";
 import { MoreOptions, NextStep, Option, Steps } from "@/components/steps";
 import { RemoveIconButton } from "@/components/line-buttons";
 import { userCan } from "@/lib/permissions";
+import { CustomerPicker } from "@/app/(app)/customers/picker";
 
 export async function generateMetadata({ params }: PageProps<"/quotes/[id]">) {
   const q = await db.quote.findUnique({ where: { id: Number((await params).id) || 0 } });
@@ -260,7 +261,7 @@ export default async function QuotePage({ params }: PageProps<"/quotes/[id]">) {
               {isOpen && (
                 <Option title={t("Details")}>
                   <ActionForm action={updateQuote.bind(null, q.id)}>
-                    <Select label={t("Customer")} name="customerId" defaultValue={q.customerId} options={customers.map((c) => ({ value: c.id, label: c.name }))} />
+                    <CustomerPicker customers={customers} defaultValue={q.customerId} />
                     <Field label={t("Quotation date")} name="date" type="date" defaultValue={toInputDate(q.date)} required />
                     <Field label={t("Valid until")} name="validUntil" type="date" defaultValue={toInputDate(q.validUntil)} />
                     <Select label={t("Quotation type")} name="kind" defaultValue={q.kind} options={[{ value: "TAXED", label: t("Taxed (adds 14% VAT)") }, { value: "NON_TAXED", label: t("Non-taxed (no VAT)") }]} />

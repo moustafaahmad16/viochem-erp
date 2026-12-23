@@ -41,14 +41,15 @@ const noMoney = (before?: { creditLimit: unknown; openingBalance: unknown; openi
 export async function createCustomer(_: FormState, fd: FormData): Promise<FormState> {
   await requireAccess("edit:customers");
   let id: number;
+  let name: string;
   try {
-    id = (await db.customer.create({ data: (await canSeeMoney()) ? data(fd) : { ...data(fd), ...noMoney() } })).id;
+    ({ id, name } = await db.customer.create({ data: (await canSeeMoney()) ? data(fd) : { ...data(fd), ...noMoney() } }));
   } catch (e) {
     return fail(e);
   }
   await logActivity("Added customer", "customer", id);
   revalidatePath("/customers");
-  return { ok: "Customer added." };
+  return { ok: "Customer added.", created: { id, label: name } };
 }
 
 export async function updateCustomer(id: number, _: FormState, fd: FormData): Promise<FormState> {

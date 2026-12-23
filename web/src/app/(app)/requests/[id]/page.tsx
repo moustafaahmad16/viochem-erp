@@ -12,6 +12,7 @@ import { requestItems } from "../items";
 import { AddLinesForm } from "../request-rows";
 import { LineBadge, RequestStatusBadge } from "../status";
 import { RemoveIconButton } from "@/components/line-buttons";
+import { CustomerPicker } from "@/app/(app)/customers/picker";
 
 export async function generateMetadata({ params }: PageProps<"/requests/[id]">) {
   const r = await db.customerRequest.findUnique({ where: { id: Number((await params).id) || 0 } });
@@ -146,7 +147,7 @@ export default async function RequestPage({ params }: PageProps<"/requests/[id]"
           {isOpen && (
             <Card title={t("Details")}>
               <ActionForm action={updateRequest.bind(null, r.id)}>
-                <Select label={t("Customer")} name="customerId" defaultValue={r.customerId} options={customers.map((c) => ({ value: c.id, label: c.name }))} />
+                <CustomerPicker customers={customers} defaultValue={r.customerId} />
                 <Field label={t("Date")} name="date" type="date" defaultValue={toInputDate(r.date)} required />
                 <TextArea label={t("Notes")} name="notes" defaultValue={r.notes ?? ""} hint={t("Copied onto the quotation.")} />
                 <Submit variant="secondary">{t("Save")}</Submit>
