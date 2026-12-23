@@ -1,7 +1,7 @@
 import Decimal from "decimal.js";
 import type { InvoiceKind } from "@prisma/client";
 import { db, type Tx } from "@/lib/db";
-import { addsToCost, landedUnitCosts, pickLots } from "@/lib/costing";
+import { addsToCost, landedUnitCosts, pickLots, vatRateFor } from "@/lib/costing";
 import { addDays, formatDate, today } from "@/lib/dates";
 import { batchName, isExpired } from "./batches";
 import { UserError } from "./errors";
@@ -214,7 +214,7 @@ export async function postInvoice(invoiceId: number) {
     }
     // The customer's withholding tax is booked when the invoice is posted: they owe the total less the tax,
     // and the tax waits in 1430 for their certificate.
-    return tx.invoice.update({ where: { id: invoiceId }, data: { number, status: "POSTED", postedAt: new Date(), dueDate: addDays(invoice.date, invoice.customer.paymentTermsDays), whtAtPosting: dec(invoice.whtRate).gt(0) } });
+    return tx.invoice.update({ where: { id: invoiceId }, data: { number, vatRate: vatRateFor(invoice.kind), status: "POSTED", postedAt: new Date(), dueDate: addDays(invoice.date, invoice.customer.paymentTermsDays), whtAtPosting: dec(invoice.whtRate).gt(0) } });
   });
 }
 
@@ -285,7 +285,7 @@ export async function createInvoice(
   const typed = extra.number?.trim() || null;
   return db.$transaction(async (tx) => {
     if (typed) await uniqueInvoiceNumber(tx, typed);
-    const taxes = kind === "NON_TAXED" ? { vatRate: 0, whtRate: 0 } : { whtRate: extra.whtRate ?? 0 };
+    const taxes = { vatRate: vatRateFor(kind), whtRate: kind === "NON_TAXED" ? 0 : (extra.whtRate ?? 0) };
     const invoice = await tx.invoice.create({ data: { number: typed ?? `${draftNumber(0)}-${crypto.randomUUID()}`, kind, customerId, date, deliveryNoteNo: extra.deliveryNoteNo?.trim() || null, ...taxes } });
     return typed ? invoice : tx.invoice.update({ where: { id: invoice.id }, data: { number: draftNumber(invoice.id) } });
   });

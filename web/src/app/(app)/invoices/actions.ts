@@ -8,7 +8,7 @@ import { requireAccess } from "@/lib/auth";
 import { logActivity } from "@/lib/activity";
 import { accessFor, can } from "@/lib/permissions";
 import { db } from "@/lib/db";
-import { invoiceTotals, WHT_RATE } from "@/lib/costing";
+import { invoiceTotals, vatRateFor, WHT_RATE } from "@/lib/costing";
 import { creditCheck } from "@/lib/services/credit";
 import { formatDate } from "@/lib/dates";
 import { batchName, isExpired } from "@/lib/services/batches";
@@ -58,9 +58,8 @@ export async function updateInvoice(id: number, _: FormState, fd: FormData): Pro
         date: date(fd, "date", "Invoice date"),
         supplyDate: optionalDate(fd, "supplyDate"),
         customerPoNo: poNumber(text(fd, "customerPoNo")),
-        // Non-taxed invoices carry no VAT or withholding tax.
-        // Switching a non-taxed draft to taxed brings back the usual 14%.
-        vatRate: kind === "NON_TAXED" ? 0 : fd.has("vatRate") ? decimal(fd, "vatRate", "VAT rate", { allowZero: true }) : "14",
+        // Non-taxed invoices carry no VAT or withholding tax; taxed ones always 14% VAT.
+        vatRate: vatRateFor(kind),
         whtRate: kind === "TAXED" && fd.get("wht") ? WHT_RATE : 0,
         notes: text(fd, "notes"),
       },

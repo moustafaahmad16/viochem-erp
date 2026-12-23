@@ -1,5 +1,6 @@
 import type { InvoiceKind } from "@prisma/client";
 import { db, type Tx } from "@/lib/db";
+import { vatRateFor } from "@/lib/costing";
 import { addDays, today } from "@/lib/dates";
 import { UserError } from "./errors";
 import { draftNumber } from "./invoice-numbers";
@@ -32,20 +33,19 @@ export async function createQuote(customerId: number, date: Date, validUntil: Da
   const until = validUntil ?? addDays(date, DEFAULT_VALID_DAYS);
   checkValidity(date, until);
   const make = async (tx: Tx) =>
-    tx.quote.create({ data: { number: await nextNumber(tx, "QUO", date), customerId, date, validUntil: until, kind, vatRate: kind === "NON_TAXED" ? 0 : 14 } });
+    tx.quote.create({ data: { number: await nextNumber(tx, "QUO", date), customerId, date, validUntil: until, kind, vatRate: vatRateFor(kind) } });
   return within ? make(within) : db.$transaction(make);
 }
 
 export async function updateQuote(
   id: number,
-  data: { customerId: number; date: Date; validUntil: Date | null; kind?: InvoiceKind; vatRate?: string | null; notes: string | null },
+  data: { customerId: number; date: Date; validUntil: Date | null; kind?: InvoiceKind; notes: string | null },
 ) {
   await open(id);
   if (data.validUntil) checkValidity(data.date, data.validUntil);
   const kind = data.kind ?? "TAXED";
-  // Non-taxed carries no VAT; switching back to taxed brings back the usual 14%.
-  const vatRate = kind === "NON_TAXED" ? "0" : (data.vatRate ?? "14");
-  return db.quote.update({ where: { id }, data: { ...data, kind, vatRate } });
+  // Non-taxed carries no VAT; taxed always 14%.
+  return db.quote.update({ where: { id }, data: { ...data, kind, vatRate: vatRateFor(kind) } });
 }
 
 export async function addQuoteLine(id: number, line: { itemId: number; qty: string; unitPrice: string }) {
@@ -126,7 +126,7 @@ export async function quoteToInvoice(quoteId: number, as?: InvoiceKind) {
         kind,
         customerId: q.customerId,
         date,
-        vatRate: kind === "NON_TAXED" ? 0 : q.vatRate,
+        vatRate: vatRateFor(kind),
         notes: q.notes,
         lines: { create: q.lines.map((l) => ({ itemId: l.itemId, lotId: null, qty: l.qty, unitPrice: l.unitPrice })) },
       },

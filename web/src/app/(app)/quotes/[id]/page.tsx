@@ -264,7 +264,6 @@ export default async function QuotePage({ params }: PageProps<"/quotes/[id]">) {
                     <Field label={t("Quotation date")} name="date" type="date" defaultValue={toInputDate(q.date)} required />
                     <Field label={t("Valid until")} name="validUntil" type="date" defaultValue={toInputDate(q.validUntil)} />
                     <Select label={t("Quotation type")} name="kind" defaultValue={q.kind} options={[{ value: "TAXED", label: t("Taxed (adds 14% VAT)") }, { value: "NON_TAXED", label: t("Non-taxed (no VAT)") }]} />
-                    {taxed && <Field label={t("VAT %")} name="vatRate" defaultValue={q.vatRate.toString()} inputMode="decimal" required />}
                     <TextArea label={t("Notes (printed on the quotation)")} name="notes" defaultValue={q.notes ?? ""} />
                     <Submit variant="secondary">{t("Save")}</Submit>
                   </ActionForm>
