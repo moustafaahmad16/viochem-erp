@@ -12,6 +12,7 @@ import { assertOpen } from "@/lib/services/lock";
 import { addBatchLine, batchesMissing, removeCertificate, saveBatch, splitBatch } from "@/lib/services/batches";
 import { addShipmentDocument, documentType, removeShipmentDocument } from "@/lib/services/documents";
 import { createShipment as create, receiveShipment as receive } from "@/lib/services/inventory";
+import { advanceWarning } from "@/lib/services/advances";
 import { addCharge as add, removeCharge as remove, settleCharge as settle } from "@/lib/services/shipment-costs";
 import { logActivity } from "@/lib/activity";
 
@@ -187,13 +188,24 @@ export async function removeLine(id: number, lineId: number) {
 }
 
 const rate = (fd: FormData) => (text(fd, "fxRate") ? decimal(fd, "fxRate", "Exchange rate") : null);
-const accountId = (fd: FormData) => (text(fd, "accountId") ? Number(text(fd, "accountId")) : null);
+// "Paid from" lists bank and cash accounts by id, and customs brokers' advances as "adv:<id>".
+const paidFrom = (fd: FormData) => {
+  const v = text(fd, "accountId");
+  if (v?.startsWith("adv:")) return { accountId: null, advanceAccountId: Number(v.slice(4)) };
+  return { accountId: v ? Number(v) : null, advanceAccountId: null };
+};
+/** Saved, with a warning (never a refusal) when a broker's advance has gone below zero. */
+const saved = async (ok: string, from: { advanceAccountId: number | null }): Promise<FormState> => {
+  const warning = from.advanceAccountId ? await advanceWarning(from.advanceAccountId) : null;
+  return warning ? { ok, warning } : { ok };
+};
 
 // Costs can change after receiving: what is still in stock takes the change, sales already made keep their cost.
 export async function addCharge(id: number, _: FormState, fd: FormData): Promise<FormState> {
   await requireAccess("edit:shipments");
   await requireMoney();
   const estimated = text(fd, "status") === "estimate";
+  const from = estimated ? { accountId: null, advanceAccountId: null } : paidFrom(fd);
   let detail = "";
   try {
     detail = `${required(fd, "kind", "Charge")}: ${text(fd, "currency") ?? "EGP"} ${decimal(fd, "amount", "Amount")}${estimated ? " (estimate)" : ""}`;
@@ -205,26 +217,27 @@ export async function addCharge(id: number, _: FormState, fd: FormData): Promise
       fxRate: (text(fd, "currency") ?? "EGP") === "EGP" ? null : rate(fd),
       estimated,
       date: optionalDate(fd, "date"),
-      accountId: accountId(fd),
+      ...from,
     });
   } catch (e) {
     return fail(e);
   }
   await logActivity("Added a charge to shipment", "shipment", id, { detail });
   revalidatePath(`/shipments/${id}`);
-  return { ok: estimated ? "Estimate added. Enter the actual invoice when it arrives." : "Charge added." };
+  return estimated ? { ok: "Estimate added. Enter the actual invoice when it arrives." } : saved("Charge added.", from);
 }
 
 /** The invoice for an estimated cost arrived: record the actual amount and how it was paid. */
 export async function settleCharge(id: number, chargeId: number, _: FormState, fd: FormData): Promise<FormState> {
   await requireAccess("edit:shipments");
   await requireMoney();
+  const from = paidFrom(fd);
   try {
     await settle(id, chargeId, {
       amount: decimal(fd, "amount", "Amount"),
       fxRate: rate(fd),
       date: date(fd, "date", "Paid on"),
-      accountId: accountId(fd),
+      ...from,
       description: text(fd, "description"),
     });
   } catch (e) {
@@ -232,7 +245,7 @@ export async function settleCharge(id: number, chargeId: number, _: FormState, f
   }
   await logActivity("Entered the actual invoice for a charge on shipment", "shipment", id, { detail: decimal(fd, "amount", "Amount") });
   revalidatePath(`/shipments/${id}`);
-  return { ok: "Actual invoice saved." };
+  return saved("Actual invoice saved.", from);
 }
 
 export async function removeCharge(id: number, chargeId: number): Promise<FormState> {

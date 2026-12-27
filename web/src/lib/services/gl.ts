@@ -31,6 +31,8 @@ export const CODES = {
   transit: "1320",
   vatIn: "1410",
   whtByCustomers: "1430",
+  /** Added by VIOCHEM: money sent ahead to customs brokers, one sub-account each. Shipment costs can be paid from them. */
+  brokerAdvances: "1450",
   fixedAssets: "1510",
   depreciationToDate: "1520",
   suppliers: "2110",
@@ -287,8 +289,14 @@ export async function generalLedger() {
       add(date, 2, 1e9 + c.id, () => {
         const { amount, rate } = chargePaid(c);
         const acc = c.accountId ? money.get(c.accountId) : undefined;
+        const advance = c.advanceAccountId ? codeById.get(c.advanceAccountId) : undefined;
+        // Paid by a customs broker from money already sent to them: it comes off their advance, in EGP.
         // Paid in another currency from an EGP account: what left the account at that day's rate.
-        const paid = acc && acc.currency === "EGP" && c.currency !== "EGP" ? line(moneyCode(acc), amount.times(rate).toDecimalPlaces(2).neg()) : moneyLine(c.accountId, amount.neg(), rate);
+        const paid = advance
+          ? line(advance, dec(c.amountEgp).neg(), "Paid by the customs broker")
+          : acc && acc.currency === "EGP" && c.currency !== "EGP"
+            ? line(moneyCode(acc), amount.times(rate).toDecimalPlaces(2).neg())
+            : moneyLine(c.accountId, amount.neg(), rate);
         return {
           date,
           ref: sh.ref,

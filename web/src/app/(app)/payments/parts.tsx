@@ -1,3 +1,4 @@
+import type { PickOption } from "@/components/search-select";
 import Decimal from "decimal.js";
 import { ActionForm, Field, Select, Submit, TextArea, type FormState } from "@/components/forms";
 import { Badge, RowLink, Table } from "@/components/ui";
@@ -24,7 +25,7 @@ export const statementDetail = (t: T, detail: string) =>
     })
     .join(" · ");
 
-type Option = { value: string | number; label: string };
+type Option = PickOption;
 
 /** Accounts money can go into or come out of, for a form's select box. */
 export async function accountOptions({ egpOnly = false } = {}): Promise<Option[]> {

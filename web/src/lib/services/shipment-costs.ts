@@ -3,6 +3,7 @@ import type { MoneyAccount } from "@prisma/client";
 import { addsToCost, landedUnitCosts } from "@/lib/costing";
 import { db, type Tx } from "@/lib/db";
 import { today } from "@/lib/dates";
+import { payingAdvance } from "./advances";
 import { activeAccount, amountInAccount } from "./banking";
 import { UserError } from "./errors";
 import { assertOpen } from "./lock";
@@ -47,6 +48,17 @@ async function payingAccount(tx: Tx, accountId: number | null, currency: string,
   const account = await activeAccount(tx, accountId);
   if (account) amountInAccount(account, currency, amount, rate);
   return account;
+}
+
+/** Paid from a bank or cash account, or by a customs broker from their advance (under 1450), never both. */
+async function paidFrom(tx: Tx, p: { accountId: number | null; advanceAccountId?: number | null }, currency: string, amount: Decimal, rate: Decimal) {
+  if (p.advanceAccountId) {
+    if (p.accountId) throw new UserError("Choose either a bank or cash account or a customs broker's advance, not both.");
+    await payingAdvance(tx, p.advanceAccountId, currency);
+    return { accountId: null, advanceAccountId: p.advanceAccountId };
+  }
+  await payingAccount(tx, p.accountId, currency, amount, rate);
+  return { accountId: p.accountId, advanceAccountId: null };
 }
 
 /** Each line's total landed cost in EGP, and the unit costs, from the shipment's charges as they are now. */
@@ -103,6 +115,8 @@ export type NewCharge = {
   estimated: boolean;
   date: Date | null;
   accountId: number | null;
+  /** Paid by a customs broker from money already sent to them: their sub-account under 1450. */
+  advanceAccountId?: number | null;
 };
 
 /** Add a cost that was paid, or an estimate of one whose invoice hasn't come yet. */
@@ -115,7 +129,7 @@ export async function addCharge(shipmentId: number, c: NewCharge) {
     const shipment = await tx.shipment.findUniqueOrThrow({ where: { id: shipmentId } });
     const date = c.date ?? today();
     const label = [c.kind, c.description].filter(Boolean).join(" · ");
-    if (!c.estimated) await payingAccount(tx, c.accountId, currency, amount, rate);
+    const from = c.estimated ? null : await paidFrom(tx, c, currency, amount, rate);
     // An estimate is owed from the day the goods arrive, or from today if they already have.
     const estimatedOn = shipment.arrivalDate && shipment.arrivalDate > date ? shipment.arrivalDate : date;
     await assertOpen(tx, c.estimated ? estimatedOn : date);
@@ -131,7 +145,7 @@ export async function addCharge(shipmentId: number, c: NewCharge) {
           amountEgp: amountEgp.toFixed(2),
           ...(c.estimated
             ? { estimated: true, estimateEgp: amountEgp.toFixed(2), estimatedOn, date: null, accountId: null }
-            : { date: c.date, accountId: c.accountId }),
+            : { date: c.date, ...from }),
         },
       }),
     );
@@ -143,13 +157,13 @@ export async function addCharge(shipmentId: number, c: NewCharge) {
  * In another currency, the actual amount is valued at the rate of the estimate, the same as the goods,
  * and any difference against the rate on the day paid is an exchange gain or loss.
  */
-export async function settleCharge(shipmentId: number, chargeId: number, p: { amount: string; fxRate: string | null; date: Date; accountId: number | null; description: string | null }) {
+export async function settleCharge(shipmentId: number, chargeId: number, p: { amount: string; fxRate: string | null; date: Date; accountId: number | null; advanceAccountId?: number | null; description: string | null }) {
   const amount = positive(p.amount, "Amount");
   return db.$transaction(async (tx) => {
     const c = await tx.shipmentCharge.findUniqueOrThrow({ where: { id: chargeId, shipmentId } });
     if (!c.estimated) throw new UserError("This cost is already the actual amount.");
     const paidRate = rateFor(c.currency, p.fxRate, "Exchange rate on the day paid");
-    await payingAccount(tx, p.accountId, c.currency, amount, paidRate);
+    const from = await paidFrom(tx, p, c.currency, amount, paidRate);
     const amountEgp = amount.times(dec(c.fxRate)).toDecimalPlaces(2);
     const label = [c.kind, p.description ?? c.description].filter(Boolean).join(" · ");
     return changeCosts(tx, shipmentId, p.date, `Actual invoice · ${label}`, () =>
@@ -161,7 +175,7 @@ export async function settleCharge(shipmentId: number, chargeId: number, p: { am
           amountEgp: amountEgp.toFixed(2),
           paidFxRate: c.currency === "EGP" || paidRate.eq(dec(c.fxRate)) ? null : paidRate.toString(),
           date: p.date,
-          accountId: p.accountId,
+          ...from,
           description: p.description ?? c.description,
         },
       }),
