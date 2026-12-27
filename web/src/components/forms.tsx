@@ -12,7 +12,7 @@ import { useViewOnly } from "./access";
 export { SearchSelect, type PickOption } from "./search-select";
 
 /** `created` names a record the action just added, so a picker can choose it straight away. */
-export type FormState = { error?: string; ok?: string; created?: { id: number; label: string } } | undefined;
+export type FormState = { error?: string; ok?: string; warning?: string; created?: { id: number; label: string } } | undefined;
 type Action = (state: FormState, formData: FormData) => Promise<FormState>;
 
 const PendingContext = createContext(false);
@@ -62,6 +62,7 @@ export function ActionForm({ action, children, className = "space-y-4", resetOnS
     >
       {state?.error && <div role="alert" className="mb-4 whitespace-pre-line rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{t.message(state.error)}</div>}
       {state?.ok && <div role="status" className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{t.message(state.ok)}</div>}
+      {state?.warning && <div role="alert" className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">{t.message(state.warning)}</div>}
       {/* On a page the role may only look at, the fields are locked (and Submit hides itself). */}
       <fieldset disabled={viewOnly} className={`min-w-0 ${className}`}>
         <PendingContext.Provider value={pending}>{children}</PendingContext.Provider>

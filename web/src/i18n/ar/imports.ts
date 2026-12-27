@@ -451,4 +451,15 @@ export const imports: Record<string, string> = {
   "Paid, final invoice": "مدفوعة، فاتورة نهائية",
   "Estimate only": "تقديرية فقط",
   "Not added yet": "لم تُضف بعد",
+  // Shipment costs paid by a customs broker from money sent to them (1450)
+  "Bank and cash": "البنك والخزنة",
+  "Paid by the customs broker, from the advance": "دفعها المخلص من الدفعة المقدمة",
+  "Holds EGP {amount}": "معه {amount} ج.م",
+  "Below zero: VIOCHEM owes the broker EGP {amount}": "بالسالب: لِيه عندنا {amount} ج.م",
+  "by the customs broker, from": "عن طريق المخلص من",
+  "Paid by the customs broker": "دفعها المخلص",
+  "Choose a customs broker's account under 1450 that is in use.": "اختار حساب مخلص تحت 1450 ويكون مستخدم.",
+  "A customs broker pays local costs in EGP. Enter this cost in EGP, or pay it from a bank account.": "المخلص بيدفع المصاريف المحلية بالجنيه. سجّل المصروف بالجنيه، أو ادفعه من حساب بنك.",
+  "Choose either a bank or cash account or a customs broker's advance, not both.": "اختار يا إما حساب بنك أو خزنة، يا إما دفعة مقدمة لمخلص، مش الاتنين.",
+  "{account} is now EGP {amount} below zero: the broker has paid more than was sent to them, so VIOCHEM owes them that amount.": "{account} بقى بالسالب {amount} ج.م: المخلص دفع أكتر من اللي اتحوّل له، يعني ليه المبلغ ده عندنا.",
 };

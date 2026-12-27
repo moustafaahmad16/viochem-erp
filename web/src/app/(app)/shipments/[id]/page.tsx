@@ -12,6 +12,7 @@ import { db } from "@/lib/db";
 import { getT } from "@/i18n/server";
 import { money, qty } from "@/lib/format";
 import { supplierAccounts } from "@/lib/services/accounts";
+import { advanceBalances } from "@/lib/services/advances";
 import { batchesMissing, CERTIFICATE_TYPE } from "@/lib/services/batches";
 import { documentTypes, isPriced, shipmentDocuments } from "@/lib/services/documents";
 import { accountOptions, AccountSelect } from "../../payments/parts";
@@ -49,7 +50,7 @@ export default async function ShipmentPage({ params, searchParams }: PageProps<"
   const tab = (TABS as readonly string[]).includes(tabParam) && (sees || tabParam) ? tabParam : sees ? "" : "products";
   const s = await db.shipment.findUnique({
     where: { id },
-    include: { supplier: true, purchaseOrder: { select: { id: true, number: true } }, lines: { include: { item: true, lot: true, certificates: { select: { id: true, fileName: true, size: true } } }, orderBy: { id: "asc" } }, charges: { include: { account: true }, orderBy: { id: "asc" } }, costAdjustments: { orderBy: [{ date: "asc" }, { id: "asc" }] }, payments: { orderBy: { date: "asc" } } },
+    include: { supplier: true, purchaseOrder: { select: { id: true, number: true } }, lines: { include: { item: true, lot: true, certificates: { select: { id: true, fileName: true, size: true } } }, orderBy: { id: "asc" } }, charges: { include: { account: true, advanceAccount: true }, orderBy: { id: "asc" } }, costAdjustments: { orderBy: [{ date: "asc" }, { id: "asc" }] }, payments: { orderBy: { date: "asc" } } },
   });
   if (!s) notFound();
   const received = s.status === "RECEIVED";
@@ -90,10 +91,23 @@ export default async function ShipmentPage({ params, searchParams }: PageProps<"
     return { line: l, goods, share: charges.times(basis), perUnit: unitCosts.get(l.id) ?? new Decimal(0) };
   });
 
-  const [[supplierAcc], accounts, allTypes, documents, missing] = await Promise.all([supplierAccounts({ id: s.supplierId }), accountOptions(), documentTypes(), shipmentDocuments(s.id), batchesMissing(s.id)]);
+  const [[supplierAcc], bankAccounts, advances, allTypes, documents, missing] = await Promise.all([supplierAccounts({ id: s.supplierId }), accountOptions(), advanceBalances(), documentTypes(), shipmentDocuments(s.id), batchesMissing(s.id)]);
   // Certificates belong to a batch, so they're uploaded with it rather than with the documents.
   // Most costs are paid in EGP, so EGP accounts come first and are chosen unless another is picked.
-  accounts.sort((a, b) => Number(!a.label.endsWith("(EGP)")) - Number(!b.label.endsWith("(EGP)")));
+  bankAccounts.sort((a, b) => Number(!a.label.endsWith("(EGP)")) - Number(!b.label.endsWith("(EGP)")));
+  // A customs broker can pay local costs from the money already sent to them (1450), with what each still holds.
+  const accounts = advances.length
+    ? [
+        ...bankAccounts.map((a) => ({ ...a, group: t("Bank and cash") })),
+        ...advances.map((a) => ({
+          value: `adv:${a.id}`,
+          label: `${a.code} ${a.name}`,
+          group: t("Paid by the customs broker, from the advance"),
+          detail: a.balance.gte(0) ? t("Holds EGP {amount}", { amount: money(a.balance) }) : t("Below zero: VIOCHEM owes the broker EGP {amount}", { amount: money(a.balance.neg()) }),
+          keywords: "1450",
+        })),
+      ]
+    : bankAccounts;
   const types = allTypes.filter((ty) => ty.name !== CERTIFICATE_TYPE);
   // The standard documents always show, so it's clear which are still missing; other types only once they have a file.
   const checklist = types.filter((ty) => ty.builtIn || documents.some((doc) => doc.typeId === ty.id));
@@ -222,7 +236,13 @@ export default async function ShipmentPage({ params, searchParams }: PageProps<"
                       <div className="text-xs text-amber-800">{t("Invoice not here yet. The goods carry this estimate until it comes.")}</div>
                     ) : (
                       <>
-                        {(c.date || c.account) && <div className="text-xs text-slate-500">{t("Paid {details}", { details: [t.date(c.date), c.account && t("from {account}", { account: c.account.name })].filter(Boolean).join(" ") })}</div>}
+                        {!c.advanceAccount && (c.date || c.account) && <div className="text-xs text-slate-500">{t("Paid {details}", { details: [t.date(c.date), c.account && t("from {account}", { account: c.account.name })].filter(Boolean).join(" ") })}</div>}
+                        {c.advanceAccount && (
+                          <div className="text-xs text-slate-500">
+                            {t("Paid {details}", { details: t.date(c.date) })} {t("by the customs broker, from")}{" "}
+                            <Link href={`/ledger/${encodeURIComponent(c.advanceAccount.code)}`} className="font-medium text-brand-700 hover:underline">{c.advanceAccount.code} {c.advanceAccount.name}</Link>
+                          </div>
+                        )}
                         {c.estimateEgp && <div className="text-xs text-slate-500">{t("Estimated EGP {estimate}, actual EGP {actual}", { estimate: money(c.estimateEgp), actual: money(c.amountEgp) })}</div>}
                         {c.paidFxRate && <div className="text-xs text-slate-500">{t("Paid at {rate}. The rate difference is an exchange gain or loss, not product cost.", { rate: c.paidFxRate.toString() })}</div>}
                       </>
