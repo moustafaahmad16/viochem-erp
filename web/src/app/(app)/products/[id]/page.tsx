@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { isDraftNote } from "@/lib/delivery-number";
 import { canSeeMoney } from "@/lib/auth";
 import { publicName, splitNames } from "@/lib/names";
 import { ActionForm } from "@/components/forms";
@@ -61,7 +62,7 @@ export default async function ProductPage({ params, searchParams }: PageProps<"/
           <Table head={<tr><th>{t("Reserved by")}</th><th>{t("Customer")}</th><th>{t("Date")}</th><th>{t("Until")}</th><th className="num">{t("Qty")}</th></tr>}>
             {reservations.map((r) => (
               <tr key={r.key}>
-                <td><RowLink href={r.href}>{r.kind === "quote" ? t("Quotation {number}", { number: r.number }) : r.kind === "delivery" ? t("Delivery note {no}", { no: r.number }) : r.number.startsWith("DRAFT-") ? t("Draft invoice") : t("Draft invoice {number}", { number: r.number })}</RowLink></td>
+                <td><RowLink href={r.href}>{r.kind === "quote" ? t("Quotation {number}", { number: r.number }) : r.kind === "delivery" ? (isDraftNote(r.number) ? t("Draft delivery note") : t("Delivery note {no}", { no: r.number })) : r.number.startsWith("DRAFT-") ? t("Draft invoice") : t("Draft invoice {number}", { number: r.number })}</RowLink></td>
                 <td>{r.customer}</td>
                 <td>{t.date(r.date)}</td>
                 <td>{r.kind === "quote" ? t.date(r.until) : r.kind === "delivery" ? t("Until invoiced") : t("Until posted")}</td>

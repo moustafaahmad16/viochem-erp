@@ -5,7 +5,7 @@ import { parseInputDate } from "@/lib/dates";
 import { customerAccounts, statementFor } from "@/lib/services/accounts";
 import { recordExpense } from "@/lib/services/banking";
 import { clearAll } from "@/lib/services/clear";
-import { cancelDeliveryNote, createDeliveryNote, deliveryNoteToInvoice } from "@/lib/services/delivery-notes";
+import { cancelDeliveryNote, confirmDeliveryNote, createDeliveryNote, deliveryNoteToInvoice } from "@/lib/services/delivery-notes";
 import { CODES, generalLedger, incomeStatement, totals, trialBalance } from "@/lib/services/gl";
 import { addOpeningStock, createInvoice, postInvoice } from "@/lib/services/inventory";
 import { setClosedThrough } from "@/lib/services/lock";
@@ -34,7 +34,9 @@ async function deliver(date: string, qty: string) {
   const q = await createQuote(customer, d("2017-12-01"), d("2099-12-31"));
   await addQuoteLine(q.id, { itemId: item, qty, unitPrice: "100" });
   await confirmQuote(q.id);
-  return createDeliveryNote(q.id, { number: `CUT-${++serial}`, date: d(date) });
+  const n = await createDeliveryNote(q.id, { date: d(date) });
+  await confirmDeliveryNote(n.id, `CUT-${++serial}`);
+  return db.deliveryNote.findUniqueOrThrow({ where: { id: n.id } });
 }
 
 beforeAll(async () => {

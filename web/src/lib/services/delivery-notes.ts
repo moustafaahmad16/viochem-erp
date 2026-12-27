@@ -4,6 +4,7 @@ import { vatRateFor } from "@/lib/costing";
 import { today } from "@/lib/dates";
 import { UserError } from "./errors";
 import { draftNumber } from "./invoice-numbers";
+import { DRAFT_NOTE, isDraftNote } from "@/lib/delivery-number";
 import { assertOpen } from "./lock";
 import { ShortError } from "./quotes";
 import { availability, shortages } from "./reservations";
@@ -20,27 +21,29 @@ import { availability, shortages } from "./reservations";
  * the sale's value as goods delivered not yet invoiced (1240). Posting the invoice replaces it.
  */
 
+/** A draft, or a confirmed note not yet invoiced: its details and products can still change. */
 async function openNote(id: number) {
   const n = await db.deliveryNote.findUniqueOrThrow({ where: { id } });
-  if (n.status !== "OPEN") throw new UserError("Only delivery notes not yet invoiced can be changed.");
+  if (n.status !== "DRAFT" && n.status !== "OPEN") throw new UserError("Only delivery notes not yet invoiced can be changed.");
   return n;
 }
 
 /** The serial on the paper delivery note, as typed. Required, and used by one note only (a cancelled one keeps it). */
 async function checkNumber(number: string | undefined | null, exceptId?: number) {
   const n = number?.trim();
-  if (!n) throw new UserError("Delivery note number is required.");
+  if (!n || isDraftNote(n)) throw new UserError("Delivery note number is required.");
   const other = await db.deliveryNote.findUnique({ where: { number: n } });
   if (other && other.id !== exceptId) throw new UserError(`Delivery note number ${n} is already used.`);
   return n;
 }
 
 /**
- * Make the delivery note for an open or confirmed quotation, and mark the quotation accepted. A confirmed
- * quotation's reservation passes to the note. An open one is checked for free stock first, as when
- * confirming it, unless the caller allows a shortage (an admin).
+ * Make the draft delivery note for an open or confirmed quotation, and mark the quotation accepted. A
+ * confirmed quotation's reservation passes to the draft. An open one is checked for free stock first, as
+ * when confirming it, unless the caller allows a shortage (an admin). The draft has no number yet: it is
+ * typed in when the note is confirmed (a number can be given now, and still changed until then).
  */
-export async function createDeliveryNote(quoteId: number, input: { number: string; date?: Date; deliverTo?: string | null; carrier?: string | null; notes?: string | null; allowShort?: boolean }) {
+export async function createDeliveryNote(quoteId: number, input: { number?: string | null; date?: Date; deliverTo?: string | null; carrier?: string | null; notes?: string | null; allowShort?: boolean }) {
   const q = await db.quote.findUniqueOrThrow({ where: { id: quoteId }, include: { customer: true, lines: { include: { item: true }, orderBy: { id: "asc" } } } });
   if (q.status !== "OPEN" && q.status !== "CONFIRMED") throw new UserError("Only open or confirmed quotations can get a delivery note.");
   if (!q.lines.length) throw new UserError("Add products to the quotation before making a delivery note.");
@@ -48,7 +51,7 @@ export async function createDeliveryNote(quoteId: number, input: { number: strin
     const short = await shortages(q.lines, { quoteId });
     if (short.length && !input.allowShort) throw new ShortError(short);
   }
-  const number = await checkNumber(input.number);
+  const number = input.number?.trim() ? await checkNumber(input.number) : null;
   const date = input.date ?? today();
   if (date < q.date) throw new UserError("The delivery note can't be dated before the quotation.");
   const costs = await availability(q.lines.map((l) => l.itemId));
@@ -57,9 +60,10 @@ export async function createDeliveryNote(quoteId: number, input: { number: strin
     // Only flip it if unchanged, so two people doing this at once can't both succeed.
     const { count } = await tx.quote.updateMany({ where: { id: quoteId, status: q.status }, data: { status: "ACCEPTED" } });
     if (count !== 1) throw new UserError("Only open or confirmed quotations can get a delivery note.");
-    return tx.deliveryNote.create({
+    const created = await tx.deliveryNote.create({
       data: {
-        number,
+        number: number ?? `${DRAFT_NOTE}${crypto.randomUUID()}`,
+        status: "DRAFT",
         quoteId,
         customerId: q.customerId,
         date,
@@ -69,16 +73,31 @@ export async function createDeliveryNote(quoteId: number, input: { number: strin
         lines: { create: q.lines.map((l) => ({ itemId: l.itemId, qty: l.qty, unitPrice: l.unitPrice, unitCost: costs.get(l.itemId)?.avgCost?.toDecimalPlaces(4).toString() ?? null })) },
       },
     });
+    return number ? created : tx.deliveryNote.update({ where: { id: created.id }, data: { number: `${DRAFT_NOTE}${created.id}` } });
   });
 }
 
-export async function updateDeliveryNote(id: number, data: { number: string; date: Date; deliverTo: string | null; carrier: string | null; notes: string | null }) {
+/**
+ * Confirm a draft: the goods go out under the number typed in, the serial on the paper delivery note.
+ * From then it counts in the books on its date, and can be invoiced.
+ */
+export async function confirmDeliveryNote(id: number, number: string) {
+  const n = await db.deliveryNote.findUniqueOrThrow({ where: { id } });
+  if (n.status !== "DRAFT") throw new UserError("Only a draft delivery note can be confirmed.");
+  const typed = await checkNumber(number, id);
+  await assertOpen(db, n.date);
+  const { count } = await db.deliveryNote.updateMany({ where: { id, status: "DRAFT" }, data: { status: "OPEN", number: typed } });
+  if (count !== 1) throw new UserError("Only a draft delivery note can be confirmed.");
+}
+
+/** The number is left as it is when none is given, as on a draft whose number is asked for on confirming. */
+export async function updateDeliveryNote(id: number, data: { number?: string | null; date: Date; deliverTo: string | null; carrier: string | null; notes: string | null }) {
   const n = await openNote(id);
-  data = { ...data, number: await checkNumber(data.number, id) };
+  const number = data.number == null && n.status === "DRAFT" ? n.number : await checkNumber(data.number, id);
   const q = await db.quote.findUniqueOrThrow({ where: { id: n.quoteId } });
   if (data.date < q.date) throw new UserError("The delivery note can't be dated before the quotation.");
   await assertOpen(db, n.date, data.date);
-  return db.deliveryNote.update({ where: { id }, data });
+  return db.deliveryNote.update({ where: { id }, data: { ...data, number } });
 }
 
 /** What actually went out, when it differs from the quotation. */
@@ -95,16 +114,20 @@ export async function removeDeliveryLine(id: number, lineId: number) {
 
 /**
  * The goods didn't go: the note is kept, marked cancelled, so its number isn't reused, and the
- * quotation goes back to confirmed, holding its products again, so a new note can be made.
+ * quotation goes back to confirmed, holding its products again, so a new note can be made. A draft
+ * never had a number, so it is simply deleted.
  */
 export async function cancelDeliveryNote(id: number) {
   const n = await openNote(id);
-  await assertOpen(db, n.date);
+  if (n.status === "OPEN") await assertOpen(db, n.date);
   await db.$transaction(async (tx) => {
-    const { count } = await tx.deliveryNote.updateMany({ where: { id, status: "OPEN" }, data: { status: "CANCELLED" } });
+    const { count } = n.status === "DRAFT"
+      ? await tx.deliveryNote.deleteMany({ where: { id, status: "DRAFT" } })
+      : await tx.deliveryNote.updateMany({ where: { id, status: "OPEN" }, data: { status: "CANCELLED" } });
     if (count !== 1) throw new UserError("Only delivery notes not yet invoiced can be changed.");
     await tx.quote.update({ where: { id: n.quoteId }, data: { status: "CONFIRMED", confirmedAt: new Date() } });
   });
+  return n;
 }
 
 /**
@@ -115,6 +138,7 @@ export async function cancelDeliveryNote(id: number) {
 export async function deliveryNoteToInvoice(id: number, as?: InvoiceKind) {
   return db.$transaction(async (tx) => {
     const n = await tx.deliveryNote.findUniqueOrThrow({ where: { id }, include: { quote: true, lines: { orderBy: { id: "asc" } } } });
+    if (n.status === "DRAFT") throw new UserError("Confirm the delivery note with its number before making the invoice.");
     if (n.status !== "OPEN") throw new UserError("This delivery note has already been invoiced or cancelled.");
     const q = n.quote;
     const kind = as ?? q.kind;

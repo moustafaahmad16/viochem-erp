@@ -22,6 +22,7 @@ import { MovementsButton } from "@/components/movements-button";
 import { priceHints } from "@/lib/services/price-history";
 import { customerAccounts } from "@/lib/services/accounts";
 import { MoreOptions, NextStep, Option, Steps } from "@/components/steps";
+import { noteNumber } from "@/lib/delivery-number";
 import { RemoveIconButton } from "@/components/line-buttons";
 import { userCan } from "@/lib/permissions";
 import { CustomerPicker } from "@/app/(app)/customers/picker";
@@ -59,7 +60,7 @@ export default async function QuotePage({ params }: PageProps<"/quotes/[id]">) {
 
   // Where the sale has got to: quotation, confirmed, delivery note, invoice, paid.
   const invoice = q.invoice ?? q.deliveryNotes.find((d) => d.invoice && d.status === "INVOICED")?.invoice ?? null;
-  const openNote = q.deliveryNotes.find((d) => d.status === "OPEN");
+  const openNote = q.deliveryNotes.find((d) => d.status === "OPEN" || d.status === "DRAFT");
   const bill = invoice?.status === "POSTED" ? (await customerAccounts({ id: invoice.customerId }))[0]?.bills.find((b) => b.key === `inv:${invoice.id}`) : undefined;
   const paid = !!bill && bill.outstanding.lte(0);
   const step = isOpen ? 0 : isConfirmed ? 1 : q.status === "ACCEPTED" ? (!invoice ? 2 : paid ? 5 : 3) : -1;
@@ -192,14 +193,19 @@ export default async function QuotePage({ params }: PageProps<"/quotes/[id]">) {
                       : t("These products are reserved for {customer}.", { customer: q.customer.name })}{" "}
                   {t("When the goods go out, make the delivery note (إذن تسليم). The invoice is then made from it and carries its number.")}
                 </p>
-                <Field label={t("Delivery note number")} name="number" dir="ltr" required hint={t("The serial printed on your delivery note book.")} />
                 <Field label={t("Delivery date")} name="date" type="date" defaultValue={toInputDate(today())} required />
                 {expired && <p className="text-sm text-amber-800">{t("This quotation has expired. Check the prices are still right.")}</p>}
                 <Submit confirm={t("Make the delivery note for {number}?", { number: q.number })}>{t("Make delivery note")}</Submit>
               </ActionForm>
             </NextStep>
           )}
-          {step === 2 && openNote && (
+          {step === 2 && openNote?.status === "DRAFT" && (
+            <NextStep title={t("Next: confirm the delivery note")}>
+              <p className="mb-3 text-sm text-slate-600">{t("The delivery note is a draft. Open it, check it, and confirm it with the number on your paper delivery note.")}</p>
+              <ButtonLink href={`/delivery-notes/${openNote.id}`}>{t("Open the draft delivery note")}</ButtonLink>
+            </NextStep>
+          )}
+          {step === 2 && openNote?.status === "OPEN" && (
             <NextStep title={t("Next: make the invoice")}>
               <p className="mb-3 text-sm text-slate-600">{t("The goods went out on delivery note {number}. Make the invoice from it.", { number: openNote.number })}</p>
               <ButtonLink href={`/delivery-notes/${openNote.id}`}>{t("Open delivery note {number}", { number: openNote.number })}</ButtonLink>
@@ -230,7 +236,6 @@ export default async function QuotePage({ params }: PageProps<"/quotes/[id]">) {
                 <Option title={t("Make the delivery note now")}>
                   <ActionForm action={createDeliveryNote.bind(null, q.id)}>
                     <p className="text-sm text-slate-600">{t("When the customer accepts, make the delivery note (إذن تسليم) for the goods going out. The invoice is then made from it and carries its number.")}</p>
-                    <Field label={t("Delivery note number")} name="number" dir="ltr" required hint={t("The serial printed on your delivery note book.")} />
                     <Field label={t("Delivery date")} name="date" type="date" defaultValue={toInputDate(today())} required />
                     {short.length > 0 && (anyway ? (
                       <label className="flex items-center gap-2 text-sm font-medium text-red-800"><input type="checkbox" name="short" /> {t("Some products are short (see above). Make it anyway")}</label>
@@ -290,7 +295,7 @@ export default async function QuotePage({ params }: PageProps<"/quotes/[id]">) {
               <ul className="space-y-1 text-sm">
                 {q.deliveryNotes.map((d) => (
                   <li key={d.id} className="flex items-center justify-between gap-2">
-                    <span><RowLink href={`/delivery-notes/${d.id}`}>{d.number}</RowLink> · {t.date(d.date)}</span>
+                    <span><RowLink href={`/delivery-notes/${d.id}`}>{noteNumber(d.number, t)}</RowLink> · {t.date(d.date)}</span>
                     <DeliveryNoteStatusBadge status={d.status} />
                   </li>
                 ))}

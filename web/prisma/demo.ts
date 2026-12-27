@@ -21,7 +21,7 @@ import { createJournal } from "@/lib/services/journal";
 import { addOrderLine, createOrder } from "@/lib/services/orders";
 import { addQuoteLine, confirmQuote, createQuote } from "@/lib/services/quotes";
 import { convertRequest, createRequest } from "@/lib/services/requests";
-import { createDeliveryNote, deliveryNoteToInvoice } from "@/lib/services/delivery-notes";
+import { confirmDeliveryNote, createDeliveryNote, deliveryNoteToInvoice } from "@/lib/services/delivery-notes";
 
 if (!/demo/.test(new URL(process.env.DATABASE_URL ?? "postgresql://x/none").pathname)) {
   throw new Error("Demo data only goes into a database whose name contains 'demo'.");
@@ -309,11 +309,14 @@ async function main() {
   await addQuoteLine(delivering.id, { itemId: code("LIN-001"), qty: "60", unitPrice: "785" });
   await addQuoteLine(delivering.id, { itemId: code("LIM-001"), qty: "20", unitPrice: "350" });
   await confirmQuote(delivering.id, { allowShort: true });
-  await createDeliveryNote(delivering.id, { number: "4518", date: addDays(END, -1), carrier: "Hassan, truck 4521", notes: "Deliver to the factory gate, 9 to 3" });
+  const onTheWay = await createDeliveryNote(delivering.id, { date: addDays(END, -1), carrier: "Hassan, truck 4521", notes: "Deliver to the factory gate, 9 to 3" });
+  await confirmDeliveryNote(onTheWay.id, "4518");
   const delivered = await createQuote(customers[5].id, addDays(END, -6), addDays(END, 8));
   await addQuoteLine(delivered.id, { itemId: code("VAN-001"), qty: "10", unitPrice: "1175" });
   await confirmQuote(delivered.id, { allowShort: true });
-  await deliveryNoteToInvoice((await createDeliveryNote(delivered.id, { number: "4517", date: addDays(END, -2) })).id);
+  const went = await createDeliveryNote(delivered.id, { date: addDays(END, -2) });
+  await confirmDeliveryNote(went.id, "4517");
+  await deliveryNoteToInvoice(went.id);
 
   // Customer requests: one a sales rep sent from a phone, one sent on to a quotation that left a supply gap.
   await createRequest(customers[2].id, END, [

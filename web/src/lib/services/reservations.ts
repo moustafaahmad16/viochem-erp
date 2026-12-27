@@ -32,7 +32,7 @@ export async function availability(itemIds?: number[], except: Except = {}, on: 
   const [stock, quoted, delivered, drafts] = await Promise.all([
     db.lot.findMany({ where: { itemId, qtyOnHand: { gt: 0 }, receivedDate: { lte: on }, OR: [{ expiryDate: null }, { expiryDate: { gte: on } }] }, select: { itemId: true, qtyOnHand: true, unitCostEgp: true } }),
     db.quoteLine.groupBy({ by: ["itemId"], where: { itemId, quote: reservingQuote(on, except.quoteId) }, _sum: { qty: true } }),
-    db.deliveryNoteLine.groupBy({ by: ["itemId"], where: { itemId, note: { status: "OPEN" } }, _sum: { qty: true } }),
+    db.deliveryNoteLine.groupBy({ by: ["itemId"], where: { itemId, note: { status: { in: ["DRAFT", "OPEN"] } } }, _sum: { qty: true } }),
     db.invoiceLine.groupBy({ by: ["itemId"], where: { itemId, invoice: { status: "DRAFT", ...(except.invoiceId ? { id: { not: except.invoiceId } } : {}) } }, _sum: { qty: true } }),
   ]);
   const ids = new Set([...(itemIds ?? []), ...stock.map((s) => s.itemId), ...quoted.map((q) => q.itemId), ...delivered.map((d) => d.itemId), ...drafts.map((d) => d.itemId)]);
@@ -71,7 +71,7 @@ export async function shortages(lines: { itemId: number; qty: { toString(): stri
 export async function reservationsFor(itemId: number, on: Date = today()) {
   const [quotes, notes, invoices] = await Promise.all([
     db.quoteLine.findMany({ where: { itemId, quote: reservingQuote(on) }, include: { quote: { include: { customer: true } } } }),
-    db.deliveryNoteLine.findMany({ where: { itemId, note: { status: "OPEN" } }, include: { note: { include: { customer: true } } } }),
+    db.deliveryNoteLine.findMany({ where: { itemId, note: { status: { in: ["DRAFT", "OPEN"] } } }, include: { note: { include: { customer: true } } } }),
     db.invoiceLine.findMany({ where: { itemId, invoice: { status: "DRAFT" } }, include: { invoice: { include: { customer: true } } } }),
   ]);
   return [

@@ -22,7 +22,7 @@ export async function createDeliveryNote(quoteId: number, _: FormState, fd: Form
   let id: number;
   try {
     id = (await svc.createDeliveryNote(quoteId, {
-      number: required(fd, "number", "Delivery note number"),
+      number: text(fd, "number"),
       date: optionalDate(fd, "date") ?? undefined,
       deliverTo: text(fd, "deliverTo"),
       carrier: text(fd, "carrier"),
@@ -43,13 +43,28 @@ export async function createDeliveryNote(quoteId: number, _: FormState, fd: Form
 export async function updateDeliveryNote(id: number, _: FormState, fd: FormData): Promise<FormState> {
   await requireAccess("edit:delivery-notes");
   try {
-    await svc.updateDeliveryNote(id, { number: required(fd, "number", "Delivery note number"), date: date(fd, "date", "Delivery date"), deliverTo: text(fd, "deliverTo"), carrier: text(fd, "carrier"), notes: text(fd, "notes") });
+    await svc.updateDeliveryNote(id, { number: fd.has("number") ? required(fd, "number", "Delivery note number") : null, date: date(fd, "date", "Delivery date"), deliverTo: text(fd, "deliverTo"), carrier: text(fd, "carrier"), notes: text(fd, "notes") });
   } catch (e) {
     return fail(e);
   }
   await logActivity("Edited delivery note", "deliveryNote", id);
   revalidatePath(`/delivery-notes/${id}`);
   return { ok: "Saved." };
+}
+
+/** From the pop-up that asks for the number on the paper delivery note. */
+export async function confirmDeliveryNote(id: number, _: FormState, fd: FormData): Promise<FormState> {
+  await requireAccess("edit:delivery-notes");
+  try {
+    await svc.confirmDeliveryNote(id, required(fd, "number", "Delivery note number"));
+  } catch (e) {
+    return fail(e);
+  }
+  await logActivity("Confirmed delivery note", "deliveryNote", id);
+  revalidatePath("/delivery-notes");
+  revalidatePath(`/delivery-notes/${id}`);
+  revalidatePath("/quotes");
+  return { ok: "Confirmed." };
 }
 
 export async function updateLine(id: number, lineId: number, _: FormState, fd: FormData): Promise<FormState> {
@@ -71,14 +86,19 @@ export async function removeLine(id: number, lineId: number) {
 
 export async function cancelDeliveryNote(id: number): Promise<FormState> {
   await requireAccess("edit:delivery-notes");
+  let n: Awaited<ReturnType<typeof svc.cancelDeliveryNote>>;
   try {
-    await svc.cancelDeliveryNote(id);
+    n = await svc.cancelDeliveryNote(id);
   } catch (e) {
     return fail(e);
   }
-  await logActivity("Cancelled delivery note", "deliveryNote", id);
+  await logActivity(n.status === "DRAFT" ? "Deleted draft delivery note" : "Cancelled delivery note", "deliveryNote", id);
   revalidatePath(`/delivery-notes/${id}`);
+  revalidatePath("/delivery-notes");
+  revalidatePath(`/quotes/${n.quoteId}`);
   revalidatePath("/stock");
+  // A draft is deleted, so there is no page left to show: back to its quotation.
+  if (n.status === "DRAFT") redirect(`/quotes/${n.quoteId}`);
   return { ok: "Cancelled. The quotation is confirmed again, so a new delivery note can be made from it." };
 }
 

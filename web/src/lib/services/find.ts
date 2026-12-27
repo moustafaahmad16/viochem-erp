@@ -1,5 +1,6 @@
 import { db } from "@/lib/db";
 import { numberForms } from "@/lib/paging";
+import { isDraftNote } from "@/lib/delivery-number";
 import { prepare, score } from "@/lib/search";
 import { batchName } from "@/lib/services/batches";
 
@@ -62,7 +63,7 @@ export async function findAnything(query: string): Promise<FindGroup[]> {
     groups.unshift(
       { title: "Invoices", hits: invoices.map((d) => ({ href: `/invoices/${d.id}`, label: d.number, detail: d.customer.name })) },
       { title: "Quotations", hits: quotes.map((d) => ({ href: `/quotes/${d.id}`, label: d.number, detail: d.customer.name })) },
-      { title: "Delivery notes", hits: notes.map((d) => ({ href: `/delivery-notes/${d.id}`, label: d.number, detail: d.customer.name })) },
+      { title: "Delivery notes", hits: notes.map((d) => ({ href: `/delivery-notes/${d.id}`, label: isDraftNote(d.number) ? "Draft delivery note" : d.number, detail: d.customer.name })) },
       { title: "Credit notes", hits: credits.map((d) => ({ href: `/credit-notes/${d.id}`, label: d.number, detail: d.customer.name })) },
       { title: "Shipments", hits: shipments.map((d) => ({ href: `/shipments/${d.id}`, label: d.ref, detail: [d.supplier.name, d.supplierInvoiceNo].filter(Boolean).join(" · ") })) },
       { title: "Purchase orders", hits: orders.map((d) => ({ href: `/purchase-orders/${d.id}`, label: d.number, detail: d.supplier.name })) },

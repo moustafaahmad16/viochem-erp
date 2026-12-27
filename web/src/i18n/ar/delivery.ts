@@ -39,6 +39,22 @@ export const delivery: Record<string, string> = {
   "A delivery note needs at least one product. Cancel it instead.": "يجب أن يحتوي إذن التسليم على منتج واحد على الأقل. ألغِه بدلًا من ذلك.",
   "This delivery note has already been invoiced or cancelled.": "إذن التسليم هذا صدرت فاتورته أو أُلغي بالفعل.",
   "Delivery note number": "رقم إذن التسليم",
+  "Draft delivery note": "مسودة إذن تسليم",
+  "Confirm delivery note": "تأكيد إذن التسليم",
+  "Next: confirm the delivery note": "التالي: تأكيد إذن التسليم",
+  "This is a draft. Check the products and details, then confirm it with the number on your paper delivery note. It can be invoiced once confirmed.":
+    "هذه مسودة. راجع الأصناف والبيانات، ثم أكّدها برقم إذن التسليم الورقي. يمكن عمل الفاتورة بعد التأكيد.",
+  "The delivery note is a draft. Open it, check it, and confirm it with the number on your paper delivery note.":
+    "إذن التسليم مسودة. افتحه وراجعه، ثم أكّده برقم إذن التسليم الورقي.",
+  "Open the draft delivery note": "فتح مسودة إذن التسليم",
+  "Not going ahead?": "لن تكمل؟",
+  "Deleting the draft puts the quotation back to confirmed, so a new delivery note can be made from it.":
+    "حذف المسودة يعيد عرض السعر إلى مؤكَّد، ويمكن إنشاء إذن تسليم جديد منه.",
+  "Delete this draft delivery note?": "حذف مسودة إذن التسليم هذه؟",
+  "Delete draft": "حذف المسودة",
+  "Confirmed.": "تم التأكيد.",
+  "Only a draft delivery note can be confirmed.": "لا يمكن تأكيد إلا مسودة إذن تسليم.",
+  "Confirm the delivery note with its number before making the invoice.": "أكّد إذن التسليم برقمه قبل عمل الفاتورة.",
   "The serial printed on your delivery note book.": "الرقم المسلسل المطبوع على دفتر أذون التسليم عندك.",
   "Delivery note number is required.": "رقم إذن التسليم مطلوب.",
   "Delivery note number {number} is already used.": "رقم إذن التسليم {number} مستخدم بالفعل.",

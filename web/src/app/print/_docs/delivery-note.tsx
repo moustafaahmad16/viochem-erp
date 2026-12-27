@@ -1,5 +1,6 @@
 import { formatDate } from "@/lib/dates";
 import { db } from "@/lib/db";
+import { isDraftNote } from "@/lib/delivery-number";
 import { publicName } from "@/lib/names";
 import { customerAddress, qty } from "@/lib/format";
 import type { PrintDoc } from "./registry";
@@ -14,7 +15,7 @@ type Note = Awaited<ReturnType<typeof load>>[number];
 
 /** Bilingual (English / Arabic) delivery note (إذن تسليم). No prices: it goes with the goods. */
 export async function deliveryNoteDocs(ids: number[]): Promise<PrintDoc[]> {
-  return (await load(ids)).map((n) => ({ id: n.id, name: `Delivery note ${n.number}`, node: <DeliveryNoteSheet n={n} /> }));
+  return (await load(ids)).map((n) => ({ id: n.id, name: isDraftNote(n.number) ? "Draft delivery note" : `Delivery note ${n.number}`, node: <DeliveryNoteSheet n={n} /> }));
 }
 
 function DeliveryNoteSheet({ n }: { n: Note }) {
@@ -42,7 +43,7 @@ function DeliveryNoteSheet({ n }: { n: Note }) {
         </div>
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 self-start text-right">
           <dt className="text-slate-500">Delivery note no. · رقم الإذن</dt>
-          <dd className="font-semibold">{n.number}</dd>
+          <dd className="font-semibold">{isDraftNote(n.number) ? "" : n.number}</dd>
           <dt className="text-slate-500">Date · التاريخ</dt>
           <dd>{formatDate(n.date)}</dd>
           <dt className="text-slate-500">Quotation · عرض السعر</dt>

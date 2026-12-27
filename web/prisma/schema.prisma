@@ -643,6 +643,7 @@ model QuoteLine {
 }
 
 enum DeliveryNoteStatus {
+  DRAFT // made from the quotation; waiting for its number, typed in on confirming
   OPEN // the goods went out; not invoiced yet
   INVOICED
   CANCELLED

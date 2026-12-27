@@ -44,6 +44,8 @@ export const activity: Record<string, string> = {
   "Created delivery note": "أنشأ إذن التسليم",
   "Edited delivery note": "عدّل إذن التسليم",
   "Cancelled delivery note": "ألغى إذن التسليم",
+  "Confirmed delivery note": "أكّد إذن التسليم",
+  "Deleted draft delivery note": "حذف مسودة إذن التسليم",
   "Created credit note": "أنشأ الإشعار الدائن",
   "Posted credit note": "رحّل الإشعار الدائن",
   "Cancelled credit note": "ألغى الإشعار الدائن",

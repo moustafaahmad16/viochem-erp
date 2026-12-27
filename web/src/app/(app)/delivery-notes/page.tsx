@@ -2,12 +2,13 @@ import { BulkPrint, SelectAllBox, SelectBox } from "@/components/bulk-print";
 import { Card, NameLink, PageHeader, RowLink, Table } from "@/components/ui";
 import { db } from "@/lib/db";
 import { listHref, qty } from "@/lib/format";
-import type { Prisma } from "@prisma/client";
+import type { DeliveryNoteStatus, Prisma } from "@prisma/client";
 import { getT } from "@/i18n/server";
 import { ListSearch, Pager } from "@/components/list-tools";
 import { idsMatching, numberForms, PAGE_SIZE, pageParam, pageWindow, queryParam } from "@/lib/paging";
 import { InvoiceNumber } from "../invoices/status";
 import { DeliveryNoteStatusBadge } from "./status";
+import { noteNumber } from "@/lib/delivery-number";
 
 export async function generateMetadata() {
   return { title: (await getT())("Delivery notes") };
@@ -15,6 +16,7 @@ export async function generateMetadata() {
 
 const FILTERS = [
   { key: "", label: "All" },
+  { key: "DRAFT", label: "Draft" },
   { key: "OPEN", label: "Not invoiced yet" },
   { key: "INVOICED", label: "Invoiced" },
   { key: "CANCELLED", label: "Cancelled" },
@@ -30,7 +32,7 @@ export default async function DeliveryNotesPage({ searchParams }: PageProps<"/de
   const status = FILTERS.some((f) => f.key === raw) ? raw : "";
   const search = queryParam(params);
   const page = pageParam(params);
-  const where: Prisma.DeliveryNoteWhereInput = status ? { status: status as "OPEN" | "INVOICED" | "CANCELLED" } : {};
+  const where: Prisma.DeliveryNoteWhereInput = status ? { status: status as DeliveryNoteStatus } : {};
   if (search) {
     // The customer, the delivery note's number, or the quotation or invoice it belongs to.
     const customers = idsMatching(await db.customer.findMany({ select: { id: true, name: true } }), search);
@@ -77,8 +79,8 @@ export default async function DeliveryNotesPage({ searchParams }: PageProps<"/de
             const shown = products.slice(0, PRODUCTS_SHOWN);
             return (
               <tr key={n.id} className="hover:bg-slate-50">
-                <td><SelectBox id={n.id} label={n.number} /></td>
-                <td className="whitespace-nowrap"><RowLink href={`/delivery-notes/${n.id}`}>{n.number}</RowLink></td>
+                <td><SelectBox id={n.id} label={noteNumber(n.number, t)} /></td>
+                <td className="whitespace-nowrap"><RowLink href={`/delivery-notes/${n.id}`}>{noteNumber(n.number, t)}</RowLink></td>
                 <td className="min-w-32"><NameLink href={`/customers/${n.customerId}`}>{n.customer.name}</NameLink></td>
                 <td className="whitespace-nowrap">{t.date(n.date)}</td>
                 <td className="text-slate-600" title={products.length > PRODUCTS_SHOWN ? products.join("\n") : undefined}>

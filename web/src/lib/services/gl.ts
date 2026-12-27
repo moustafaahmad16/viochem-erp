@@ -177,7 +177,7 @@ export async function generalLedger() {
     db.creditNote.findMany({ where: { status: "POSTED" }, include: { customer: true, invoice: true, lines: { include: { moves: true } } } }),
     db.cheque.findMany({ include: { customer: true, supplier: true } }),
     db.fixedAsset.findMany({ orderBy: { id: "asc" } }),
-    db.deliveryNote.findMany({ where: { status: { not: "CANCELLED" } }, include: { lines: true, quote: true, customer: true, invoice: true } }),
+    db.deliveryNote.findMany({ where: { status: { in: ["OPEN", "INVOICED"] } }, include: { lines: true, quote: true, customer: true, invoice: true } }),
   ]);
 
   const accounts: GlAccount[] = [

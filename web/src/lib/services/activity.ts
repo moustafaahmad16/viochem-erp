@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { isDraftNote } from "@/lib/delivery-number";
 
 /**
  * The activity log on the admin page: who created, posted, cancelled or deleted what, and when.
@@ -57,7 +58,10 @@ export async function activityRef(kind: ActivityKind, id: number): Promise<strin
   switch (kind) {
     case "invoice": return (await db.invoice.findUnique(where))?.number ?? null;
     case "quote": return (await db.quote.findUnique(where))?.number ?? null;
-    case "deliveryNote": return (await db.deliveryNote.findUnique(where))?.number ?? null;
+    case "deliveryNote": {
+      const n = (await db.deliveryNote.findUnique(where))?.number;
+      return n ? (isDraftNote(n) ? "draft" : n) : null;
+    }
     case "creditNote": return (await db.creditNote.findUnique(where))?.number ?? null;
     case "request": return (await db.customerRequest.findUnique(where))?.number ?? null;
     case "purchaseOrder": return (await db.purchaseOrder.findUnique(where))?.number ?? null;
