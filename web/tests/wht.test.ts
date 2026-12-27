@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import { parseInputDate } from "@/lib/dates";
@@ -86,5 +87,33 @@ describe("withholding tax (WHT)", () => {
     await db.invoiceLine.create({ data: { invoiceId: inv.id, itemId: item.id, qty: 1, unitPrice: 1000 } });
     await postInvoice(inv.id);
     expect((await db.invoice.findUniqueOrThrow({ where: { id: inv.id } })).whtAtPosting).toBe(false);
+  });
+
+  it("moves invoices posted the old way onto the new booking, unless a payment already recorded their tax", async () => {
+    const other = (await db.customer.create({ data: { name: "WHT Old Customer" } })).id;
+    const item = await db.item.findFirstOrThrow({ where: { code: "WHT-ITEM" } });
+    await addOpeningStock({ itemId: item.id, qty: 20, unitCostEgp: 500, date: d("2020-06-01"), expiryDate: null, supplierBatchNo: null });
+    const old = async (date: string, qty: number) => {
+      const inv = await createInvoice(other, d(date), { whtRate: 1 });
+      await db.invoiceLine.create({ data: { invoiceId: inv.id, itemId: item.id, qty, unitPrice: 2500 } });
+      await postInvoice(inv.id);
+      await db.invoice.update({ where: { id: inv.id }, data: { whtAtPosting: false } });
+      return inv.id;
+    };
+    // 13 x 2,500 = 32,500 + VAT 4,550 = 37,050; 1% is 325, so 36,725 is due.
+    const open = await old("2020-06-02", 13);
+    const taxPaid = await old("2020-06-03", 1);
+    await recordCustomerPayment(other, { invoiceId: taxPaid, accountId: null, date: d("2020-06-10"), amount: "2825", wht: "25", method: "BANK_TRANSFER", reference: null, notes: null });
+    expect(n((await customerAccounts({ id: other }))[0].balance)).toBe(37050);
+
+    // The migration's own SQL, kept to this test's customer so the other test files' books are untouched.
+    const sql = readFileSync("prisma/migrations/20261227100000_wht_at_posting_old_invoices/migration.sql", "utf8").replace(/;\s*$/, ` AND "customerId" = ${other};`);
+    await db.$executeRawUnsafe(sql.replace(/^--.*$/gm, ""));
+
+    const flags = await db.invoice.findMany({ where: { id: { in: [open, taxPaid] } }, select: { id: true, whtAtPosting: true } });
+    expect(Object.fromEntries(flags.map((f) => [f.id, f.whtAtPosting]))).toEqual({ [open]: true, [taxPaid]: false });
+    expect(n((await customerAccounts({ id: other }))[0].balance)).toBe(36725);
+    const t = totals(await generalLedger(), { from: d("2020-06-02"), to: d("2020-06-02") });
+    expect(n(t.get("1430")!.debit)).toBe(325);
   });
 });
