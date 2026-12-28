@@ -361,6 +361,8 @@ model Invoice {
   supplyDate        DateTime?         @db.Date
   // The customer's own purchase order number (رقم أمر التوريد), sent to ETA as purchaseOrderReference. Optional.
   customerPoNo      String?
+  // Our own sales order number (رقم أمر البيع), sent to ETA as salesOrderReference. Optional.
+  salesOrderNo      String?
   notes             String?
   createdAt         DateTime          @default(now())
   postedAt          DateTime?

@@ -52,6 +52,15 @@ describe("ETA documents", () => {
     expect(serialize(doc)).toContain('"PURCHASEORDERREFERENCE""PO-4471/2026"');
   });
 
+  it("sends our sales order number as salesOrderReference only when there is one", () => {
+    const base = { issuer, receiver, internalId: "INV-2026-0004", dateTimeIssued: "2026-10-08T10:00:00Z", activityCode: "4669", version: "1.0", lines: [line(1, 100)] };
+    expect(buildDocument(base)).not.toHaveProperty("salesOrderReference");
+    expect(buildDocument({ ...base, salesOrderReference: "" })).not.toHaveProperty("salesOrderReference");
+    const doc = buildDocument({ ...base, purchaseOrderReference: "PO-4471/2026", salesOrderReference: "SO-2026-015" });
+    expect(doc.salesOrderReference).toBe("SO-2026-015");
+    expect(serialize(doc)).toContain('"SALESORDERREFERENCE""SO-2026-015"');
+  });
+
   it("never dates a document in the future", () => {
     const now = new Date("2026-10-08T06:00:00Z"); // 09:00 in Cairo
     expect(issuedAt(new Date("2026-10-07T00:00:00Z"), null, now)).toBe("2026-10-07T08:00:00Z");
@@ -140,6 +149,16 @@ describe("sending to ETA", () => {
     expect((await db.invoice.findUniqueOrThrow({ where: { id: invoiceId } })).customerPoNo).toBeNull();
     expect((await prepare(invoiceId)).document).not.toHaveProperty("serviceDeliveryDate");
     expect((await prepare(invoiceId)).document).not.toHaveProperty("purchaseOrderReference");
+  });
+
+  it("carries our sales order number, which can change until the tax authority has the invoice", async () => {
+    expect((await prepare(invoiceId)).document).not.toHaveProperty("salesOrderReference");
+    await setEtaDetails(invoiceId, { supplyDate: null, customerPoNo: null, salesOrderNo: "  SO-12  " });
+    expect((await prepare(invoiceId)).document.salesOrderReference).toBe("SO-12");
+    await expect(setEtaDetails(invoiceId, { supplyDate: null, customerPoNo: null, salesOrderNo: "x".repeat(51) })).rejects.toThrow(/sales order number can be at most 50 characters/);
+    await setEtaDetails(invoiceId, { supplyDate: null, customerPoNo: null, salesOrderNo: "" });
+    expect((await db.invoice.findUniqueOrThrow({ where: { id: invoiceId } })).salesOrderNo).toBeNull();
+    expect((await prepare(invoiceId)).document).not.toHaveProperty("salesOrderReference");
   });
 
   it("keeps a rejection's reasons so they can be fixed", async () => {

@@ -65,6 +65,8 @@ export type Document = {
   serviceDeliveryDate?: string;
   /** The customer's purchase order number. Left out of the document when not given. */
   purchaseOrderReference?: string;
+  /** Our own sales order number. Left out of the document when not given. */
+  salesOrderReference?: string;
   activityCode: string;
   version: string;
   documentType?: "I" | "C" | "D";
@@ -126,6 +128,7 @@ export function buildDocument(d: Document) {
     taxpayerActivityCode: d.activityCode,
     internalID: d.internalId,
     ...(d.purchaseOrderReference ? { purchaseOrderReference: d.purchaseOrderReference } : {}),
+    ...(d.salesOrderReference ? { salesOrderReference: d.salesOrderReference } : {}),
     invoiceLines: lines,
     totalDiscountAmount: 0,
     totalSalesAmount: sum((l) => l.salesTotal),

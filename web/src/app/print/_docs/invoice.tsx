@@ -60,6 +60,12 @@ function InvoiceSheet({ inv }: { inv: Invoice }) {
               <dd dir="ltr">{inv.customerPoNo}</dd>
             </>
           )}
+          {inv.salesOrderNo && (
+            <>
+              <dt className="text-slate-500">Sales order · رقم أمر البيع</dt>
+              <dd dir="ltr">{inv.salesOrderNo}</dd>
+            </>
+          )}
           {inv.supplyDate && (
             <>
               <dt className="text-slate-500">Supply date · تاريخ التوريد</dt>
