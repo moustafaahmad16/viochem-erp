@@ -2,6 +2,7 @@ import Decimal from "decimal.js";
 import { db, type Tx } from "@/lib/db";
 import { shipmentDateProblem, today } from "@/lib/dates";
 import { qty as fmtQty } from "@/lib/format";
+import { shipmentTerms } from "@/lib/payment-terms";
 import { UserError } from "./errors";
 import { assertOpen } from "./lock";
 import { nextNumber } from "./numbering";
@@ -132,6 +133,8 @@ export async function shipFromOrder(
     etd?: Date | null;
     eta?: Date | null;
     supplierInvoiceNo?: string | null;
+    paymentTerms: string | null;
+    dueDate?: Date | null;
     lines: { orderLineId: number; qty: Decimal.Value }[];
   },
 ) {
@@ -166,6 +169,7 @@ export async function shipFromOrder(
     }
 
     const orderDate = input.orderDate ?? today();
+    const terms = shipmentTerms(input.paymentTerms, input.dueDate ?? null, orderDate);
     await assertOpen(tx, orderDate);
     const shipment = await tx.shipment.create({
       data: {
@@ -179,6 +183,7 @@ export async function shipFromOrder(
         supplierInvoiceNo: input.supplierInvoiceNo ?? null,
         allocation: "VALUE",
         notes: null,
+        ...terms,
         purchaseOrderId: order.id,
       },
     });

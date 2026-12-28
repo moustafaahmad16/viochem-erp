@@ -18,6 +18,7 @@ import { documentTypes, isPriced, shipmentDocuments } from "@/lib/services/docum
 import { accountOptions, AccountSelect } from "../../payments/parts";
 import { addCharge, addLine, receiveShipment, removeCharge, removeDocument, removeLine, setShipmentStatus, settleCharge, splitLine, updateBatch, updateShipment, uploadDocument } from "../actions";
 import { StatusBadge } from "../status";
+import { PaymentTermsFields } from "../payment-terms";
 import { DocumentUpload } from "./documents";
 import { RemoveIconButton } from "@/components/line-buttons";
 
@@ -567,7 +568,7 @@ export default async function ShipmentPage({ params, searchParams }: PageProps<"
               <Field label={t("Supplier invoice no.")} name="supplierInvoiceNo" defaultValue={s.supplierInvoiceNo ?? ""} />
               <Field label={t("Supplier invoice date")} name="invoiceDate" type="date" defaultValue={toInputDate(s.invoiceDate)} hint={t("From this date the goods are owed to the supplier. Empty means the order date.")} />
               <Field label={t("ACID number")} name="acidNumber" defaultValue={s.acidNumber ?? ""} inputMode="numeric" hint={t("The 19-digit number from Nafeza.")} />
-              <Field label={t("Payment due")} name="dueDate" type="date" defaultValue={toInputDate(s.dueDate)} hint={t("Empty means {n} days after the supplier invoice date, from the supplier's terms.", { n: s.supplier.paymentTermsDays })} />
+              <PaymentTermsFields terms={s.paymentTerms} dueDate={toInputDate(s.dueDate)} required={!!s.paymentTerms} />
               <Field label={t("Departure (ETD)")} name="etd" type="date" defaultValue={toInputDate(s.etd)} />
               <Field label={t("Expected (ETA)")} name="eta" type="date" defaultValue={toInputDate(s.eta)} />
               <TextArea label={t("Notes")} name="notes" defaultValue={s.notes ?? ""} className="sm:col-span-2" />
@@ -577,6 +578,7 @@ export default async function ShipmentPage({ params, searchParams }: PageProps<"
           {sees && bill && (
             <Card title={t("Payment to supplier")} actions={<RowLink href={`/suppliers/${s.supplierId}`}>{t("Pay")}</RowLink>}>
               <dl className="grid grid-cols-2 gap-3">
+                <Detail label={t("Terms")}>{s.paymentTerms === "ADVANCE" ? t("In advance") : s.paymentTerms === "CREDIT" ? t("On credit") : <span className="text-amber-700">{t("Not set")}</span>}</Detail>
                 <Detail label={t("Due")}>{t.date(bill.dueDate)}</Detail>
                 <Detail label={t("Paid ({currency})", { currency: s.currency })}>{money(bill.paid)}</Detail>
                 <Detail label={t("Still owed ({currency})", { currency: s.currency })}>{bill.outstanding.gt(0) ? money(bill.outstanding) : t("Paid in full")}</Detail>

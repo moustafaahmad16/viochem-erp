@@ -37,7 +37,7 @@ beforeAll(async () => {
     ],
   });
   // 100 kg at USD 10, at 31: EGP 31,000 of goods plus 2,000 of clearance.
-  const sh = await createShipment({ supplierId: supplier, currency: "USD", fxRate: "31", orderDate: d("2021-02-01"), etd: null, eta: null, supplierInvoiceNo: null, allocation: "VALUE", notes: null });
+  const sh = await createShipment({ supplierId: supplier, currency: "USD", fxRate: "31", orderDate: d("2021-02-01"), etd: null, eta: null, supplierInvoiceNo: null, allocation: "VALUE", notes: null, paymentTerms: "ADVANCE", dueDate: null });
   await db.shipmentLine.create({ data: { shipmentId: sh.id, itemId: item, qty: 100, unitPrice: 10 } });
   await db.shipmentCharge.create({ data: { shipmentId: sh.id, kind: "Clearance", amountEgp: 2000, date: d("2021-02-08"), accountId: egp } });
   await receiveShipment(sh.id, d("2021-02-10"));

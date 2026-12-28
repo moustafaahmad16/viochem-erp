@@ -30,7 +30,7 @@ beforeAll(async () => {
 async function shipmentWithCharges() {
   const s = await createShipment({
     supplierId: supplier, currency: "EUR", fxRate: "50", orderDate: d("2026-01-05"),
-    etd: d("2026-01-10"), eta: d("2026-02-01"), supplierInvoiceNo: "PI-1", allocation: "VALUE", notes: null,
+    etd: d("2026-01-10"), eta: d("2026-02-01"), supplierInvoiceNo: "PI-1", allocation: "VALUE", notes: null, paymentTerms: "ADVANCE", dueDate: null,
   });
   await db.shipmentLine.createMany({
     data: [

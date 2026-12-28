@@ -63,7 +63,7 @@ describe("customer payments", () => {
 
 describe("supplier payments", () => {
   it("bills shipments in their currency and settles them", async () => {
-    const s = await createShipment({ supplierId: supplier, currency: "USD", fxRate: "48", orderDate: d("2024-04-01"), etd: null, eta: null, supplierInvoiceNo: "PI-9", allocation: "VALUE", notes: null });
+    const s = await createShipment({ supplierId: supplier, currency: "USD", fxRate: "48", orderDate: d("2024-04-01"), etd: null, eta: null, supplierInvoiceNo: "PI-9", allocation: "VALUE", notes: null, paymentTerms: "CREDIT", dueDate: d("2024-05-31") });
     await db.shipmentLine.create({ data: { shipmentId: s.id, itemId: item, qty: 100, unitPrice: 12.5 } });
     const deposit = await recordSupplierPayment(supplier, { ...pay, date: d("2024-04-02"), amount: "500", currency: "usd", fxRate: "48.2", shipmentId: s.id });
     expect(deposit.number).toBe("PAY-2024-0001");

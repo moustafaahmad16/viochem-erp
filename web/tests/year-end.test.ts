@@ -43,7 +43,7 @@ beforeAll(async () => {
   item = (await db.item.create({ data: { code: "YE-ITEM", name: "Linalool" } })).id;
 
   // Ordered on 10 January; the supplier's invoice is dated 1 February. 1,000 kg at USD 10, at 18.
-  const sh = await createShipment({ supplierId: supplier, currency: "USD", fxRate: "18", orderDate: d("2018-01-10"), etd: null, eta: null, supplierInvoiceNo: "SI-1", allocation: "VALUE", notes: null });
+  const sh = await createShipment({ supplierId: supplier, currency: "USD", fxRate: "18", orderDate: d("2018-01-10"), etd: null, eta: null, supplierInvoiceNo: "SI-1", allocation: "VALUE", notes: null, paymentTerms: "ADVANCE", dueDate: null });
   await db.shipment.update({ where: { id: sh.id }, data: { invoiceDate: d("2018-02-01") } });
   await db.shipmentLine.create({ data: { shipmentId: sh.id, itemId: item, qty: 1000, unitPrice: 10 } });
   await addCharge(sh.id, { kind: "Freight", description: null, currency: "EGP", amount: "20000", fxRate: null, estimated: false, date: d("2018-02-15"), accountId: egp });

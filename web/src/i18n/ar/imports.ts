@@ -482,4 +482,16 @@ export const imports: Record<string, string> = {
   "A customs broker pays local costs in EGP. Enter this cost in EGP, or pay it from a bank account.": "المخلص بيدفع المصاريف المحلية بالجنيه. سجّل المصروف بالجنيه، أو ادفعه من حساب بنك.",
   "Choose either a bank or cash account or a customs broker's advance, not both.": "اختار يا إما حساب بنك أو خزنة، يا إما دفعة مقدمة لمخلص، مش الاتنين.",
   "{account} is now EGP {amount} below zero: the broker has paid more than was sent to them, so VIOCHEM owes them that amount.": "{account} بقى بالسالب {amount} ج.م: المخلص دفع أكتر من اللي اتحوّل له، يعني ليه المبلغ ده عندنا.",
+  // Payment terms on a shipment
+  "Supplier payment": "سداد المورد",
+  "In advance": "مقدم (أدفانس)",
+  "On credit": "آجل",
+  Terms: "شروط السداد",
+  "Paid before the goods ship, so it is due on the order date.": "بيتدفع قبل شحن البضاعة، فمستحق في تاريخ الطلب.",
+  "Paid in advance, or on credit by a set day.": "مقدم، أو آجل لحد يوم محدد.",
+  "The day the supplier must be paid.": "اليوم اللي لازم المورد يتدفع له فيه.",
+  "Choose the payment terms. Until then the due day comes from the supplier's terms.": "اختار شروط السداد. لحد ما تختار، تاريخ الاستحقاق بيتحسب من شروط المورد.",
+  "Choose how the supplier is paid: in advance or on credit.": "اختار طريقة سداد المورد: مقدم ولا آجل.",
+  "Enter the day payment is due on credit.": "اكتب تاريخ استحقاق السداد الآجل.",
+  "The payment due date can't be before the order date.": "تاريخ استحقاق السداد ما ينفعش يكون قبل تاريخ الطلب.",
 };

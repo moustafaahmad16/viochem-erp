@@ -6,6 +6,7 @@ import type { FormState } from "@/components/forms";
 import { date, decimal, fail, int, optionalDate, required, text } from "@/lib/actions";
 import { canSeeMoney, requireAccess, requireMoney } from "@/lib/auth";
 import { shipmentDateProblem } from "@/lib/dates";
+import { shipmentTerms } from "@/lib/payment-terms";
 import { db } from "@/lib/db";
 import { UserError } from "@/lib/services/errors";
 import { assertOpen } from "@/lib/services/lock";
@@ -52,6 +53,8 @@ export async function createShipment(_: FormState, fd: FormData): Promise<FormSt
         acidNumber: text(fd, "acidNumber"),
         allocation: allocation(fd),
         notes: text(fd, "notes"),
+        paymentTerms: text(fd, "paymentTerms"),
+        dueDate: optionalDate(fd, "dueDate"),
       })
     ).id;
   } catch (e) {
@@ -77,9 +80,11 @@ export async function updateShipment(id: number, _: FormState, fd: FormData): Pr
     const eta = optionalDate(fd, "eta");
     checkDates(etd, eta, s.arrivalDate);
     const invoiceDate = optionalDate(fd, "invoiceDate");
-    const common = { etd, eta, invoiceDate, dueDate: optionalDate(fd, "dueDate"), supplierInvoiceNo: text(fd, "supplierInvoiceNo"), acidNumber: text(fd, "acidNumber"), notes: text(fd, "notes") };
     // The goods are owed from the invoice date (or the order date), at the shipment's rate: those can't move in closed books.
     const orderDate = s.status === "RECEIVED" ? s.orderDate : date(fd, "orderDate", "Order date");
+    // Once a shipment has payment terms they stay set; older shipments may still leave them empty.
+    const terms = shipmentTerms(text(fd, "paymentTerms"), optionalDate(fd, "dueDate"), orderDate, { optional: !s.paymentTerms });
+    const common = { etd, eta, invoiceDate, ...terms, supplierInvoiceNo: text(fd, "supplierInvoiceNo"), acidNumber: text(fd, "acidNumber"), notes: text(fd, "notes") };
     const sees = await canSeeMoney();
     const fxRate = s.status === "RECEIVED" || !sees ? s.fxRate.toString() : decimal(fd, "fxRate", "Exchange rate");
     const before = s.invoiceDate ?? s.orderDate;

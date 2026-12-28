@@ -25,7 +25,7 @@ beforeAll(async () => {
   bank = (await db.moneyAccount.create({ data: { name: "PT EGP bank", openingBalance: 1000000, openingDate: START } })).id;
   const supplier = (await db.supplier.create({ data: { name: "PT Supplier", currency: "USD" } })).id;
   item = (await db.item.create({ data: { code: "PT-ITEM", name: "Citric acid" } })).id;
-  shipment = (await createShipment({ supplierId: supplier, currency: "USD", fxRate: "50", orderDate: d("2031-01-05"), etd: null, eta: null, supplierInvoiceNo: null, allocation: "VALUE", notes: null })).id;
+  shipment = (await createShipment({ supplierId: supplier, currency: "USD", fxRate: "50", orderDate: d("2031-01-05"), etd: null, eta: null, supplierInvoiceNo: null, allocation: "VALUE", notes: null, paymentTerms: "ADVANCE", dueDate: null })).id;
   await db.shipmentLine.create({ data: { shipmentId: shipment, itemId: item, qty: 1000, unitPrice: 10 } });
 });
 

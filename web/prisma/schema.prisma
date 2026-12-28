@@ -137,6 +137,12 @@ enum ShipmentStatus {
   RECEIVED
 }
 
+// How the supplier is paid for a shipment: before the goods ship, or on credit by its due date.
+enum ShipmentPaymentTerms {
+  ADVANCE
+  CREDIT
+}
+
 enum AllocationMethod {
   VALUE
   QUANTITY
@@ -161,6 +167,9 @@ model Shipment {
   invoiceDate       DateTime?                @db.Date
   // When the supplier must be paid; empty means the invoice date plus the supplier's payment terms.
   dueDate           DateTime?                @db.Date
+  // Chosen on every new shipment: in advance (due on the order date) or on credit (due on dueDate).
+  // Empty only on shipments made before it was asked for.
+  paymentTerms      ShipmentPaymentTerms?
   status            ShipmentStatus           @default(ORDERED)
   notes             String?
   // The purchase order this shipment delivers, when there is one.

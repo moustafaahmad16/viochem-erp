@@ -163,7 +163,7 @@ async function main() {
       if (!lines.length) continue;
       const fx = rate(s.currency, d);
       const eta = addDays(d, s.leadDays);
-      const sh = await createShipment({ supplierId, currency: s.currency, fxRate: fx.toString(), orderDate: d, etd: s.key === "local" ? null : addDays(d, 10), eta, supplierInvoiceNo: `PI-${int(10000, 99999)}`, allocation: "VALUE", notes: null });
+      const sh = await createShipment({ supplierId, currency: s.currency, fxRate: fx.toString(), orderDate: d, etd: s.key === "local" ? null : addDays(d, 10), eta, supplierInvoiceNo: `PI-${int(10000, 99999)}`, allocation: "VALUE", notes: null, paymentTerms: s.terms ? "CREDIT" : "ADVANCE", dueDate: addDays(d, s.terms) });
       let value = new Decimal(0);
       for (const { p, qty } of lines) {
         const price = new Decimal(p.cost).times(between(0.94, 1.08)).toDecimalPlaces(2);

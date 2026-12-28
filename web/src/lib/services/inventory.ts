@@ -4,6 +4,7 @@ import { db, type Tx } from "@/lib/db";
 import { addsToCost, landedUnitCosts, pickLots, vatRateFor } from "@/lib/costing";
 import { addDays, formatDate, today } from "@/lib/dates";
 import { batchName, isExpired } from "./batches";
+import { shipmentTerms } from "@/lib/payment-terms";
 import { UserError } from "./errors";
 import { draftNumber, isDraftNumber, takeInvoiceNumber } from "./invoice-numbers";
 import { assertOpen } from "./lock";
@@ -309,10 +310,13 @@ export async function createShipment(data: {
   acidNumber?: string | null;
   allocation: "VALUE" | "QUANTITY";
   notes: string | null;
+  paymentTerms: string | null;
+  dueDate: Date | null;
 }) {
   if (new Decimal(data.fxRate).lte(0)) throw new UserError("Exchange rate must be more than zero.");
+  const terms = shipmentTerms(data.paymentTerms, data.dueDate, data.orderDate);
   return db.$transaction(async (tx) => {
     await assertOpen(tx, data.orderDate);
-    return tx.shipment.create({ data: { ...data, ref: await nextNumber(tx, "SHP", data.orderDate) } });
+    return tx.shipment.create({ data: { ...data, ...terms, ref: await nextNumber(tx, "SHP", data.orderDate) } });
   });
 }

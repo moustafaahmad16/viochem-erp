@@ -12,7 +12,7 @@ beforeAll(async () => {
   shipment = (
     await createShipment({
       supplierId: supplier, currency: "USD", fxRate: "48", orderDate: parseInputDate("2026-10-01")!, etd: null, eta: null,
-      supplierInvoiceNo: "INV-9", acidNumber: "4123456789012345678", allocation: "VALUE", notes: null,
+      supplierInvoiceNo: "INV-9", acidNumber: "4123456789012345678", allocation: "VALUE", notes: null, paymentTerms: "ADVANCE", dueDate: null,
     })
   ).id;
 });

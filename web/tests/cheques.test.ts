@@ -119,7 +119,7 @@ describe("late cheques", () => {
 
 describe("issued cheques", () => {
   it("settle an EGP shipment and come out of the bank when cashed", async () => {
-    const sh = await createShipment({ supplierId: supplier, currency: "EGP", fxRate: "1", orderDate: d("2033-08-01"), etd: null, eta: null, supplierInvoiceNo: null, allocation: "VALUE", notes: null });
+    const sh = await createShipment({ supplierId: supplier, currency: "EGP", fxRate: "1", orderDate: d("2033-08-01"), etd: null, eta: null, supplierInvoiceNo: null, allocation: "VALUE", notes: null, paymentTerms: "ADVANCE", dueDate: null });
     await db.shipmentLine.create({ data: { shipmentId: sh.id, itemId: item, qty: 10, unitPrice: 50 } });
     let [acc] = await supplierAccounts({ id: supplier });
     expect(n(acc.accounts[0].balance)).toBe(500);
@@ -153,7 +153,7 @@ describe("issued cheques", () => {
 
   it("refuse a shipment billed in another currency", async () => {
     const usd = await db.supplier.create({ data: { name: "Cheques USD Supplier", currency: "USD" } });
-    const sh = await createShipment({ supplierId: usd.id, currency: "USD", fxRate: "50", orderDate: d("2033-08-01"), etd: null, eta: null, supplierInvoiceNo: null, allocation: "VALUE", notes: null });
+    const sh = await createShipment({ supplierId: usd.id, currency: "USD", fxRate: "50", orderDate: d("2033-08-01"), etd: null, eta: null, supplierInvoiceNo: null, allocation: "VALUE", notes: null, paymentTerms: "ADVANCE", dueDate: null });
     await expect(
       issueCheque({ ...common, supplierId: usd.id, shipmentId: sh.id, accountId: bank, chequeNo: "900003", date: d("2033-08-02"), dueDate: d("2033-09-01"), amount: "100" }),
     ).rejects.toThrow(`${sh.ref} is billed in USD. Pay it by bank transfer instead.`);
