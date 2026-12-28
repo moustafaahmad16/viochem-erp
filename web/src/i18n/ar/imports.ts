@@ -13,6 +13,26 @@ export const imports: Record<string, string> = {
   "Inland transport": "نقل داخلي",
   "Bank charges": "مصاريف بنكية",
   Other: "أخرى",
+  // The "i" beside each kind of cost: what it is, and the entry it makes.
+  "About {kind}": "عن {kind}",
+  "Entry: debit 1320 Goods in transit, credit what paid it: the bank or cash account, or the customs broker's advance (1450). It moves into 1310 Stock with the goods when they are received; added after that, it goes to the stock still on hand and to cost of sales for what was already sold. An estimate credits 2130 Import costs owed until its invoice arrives.":
+    "القيد: من ح/ 1320 بضاعة بالطريق، إلى ح/ ما سُدد منه: البنك أو الخزينة، أو عهدة المخلص الجمركي (1450). ينتقل إلى ح/ 1310 المخزون مع البضاعة عند استلامها، وإذا أُضيف بعد الاستلام يُحمَّل على المخزون الباقي وعلى تكلفة المبيعات لما بيع منه. التكلفة التقديرية تُقيَّد دائنة في ح/ 2130 تكاليف استيراد مستحقة حتى وصول فاتورتها.",
+  "Entry: debit 1410 VAT paid on purchases, credit what paid it: the bank or cash account, or the customs broker's advance (1450). An estimate credits 2130 Import costs owed until its invoice arrives.":
+    "القيد: من ح/ 1410 ضريبة القيمة المضافة على المشتريات، إلى ح/ ما سُدد منه: البنك أو الخزينة، أو عهدة المخلص الجمركي (1450). التكلفة التقديرية تُقيَّد دائنة في ح/ 2130 تكاليف استيراد مستحقة حتى وصول فاتورتها.",
+  "Entry: debit 1460 Withholding tax (أ.ت.ص), a current asset with a debit balance, credit what paid it: the bank or cash account, or the customs broker's advance (1450). An estimate credits 2130 Import costs owed until its invoice arrives.":
+    "القيد: من ح/ 1460 ضريبة خصم من المنبع (أ.ت.ص)، وهو أصل متداول طبيعته مدين، إلى ح/ ما سُدد منه: البنك أو الخزينة، أو عهدة المخلص الجمركي (1450). التكلفة التقديرية تُقيَّد دائنة في ح/ 2130 تكاليف استيراد مستحقة حتى وصول فاتورتها.",
+  "Shipping the goods to Egypt, by sea or air. Added to the goods' cost.": "شحن البضاعة إلى مصر، بحرًا أو جوًا. يُضاف إلى تكلفة البضاعة.",
+  "Duty paid at customs on the goods. Added to the goods' cost.": "الرسوم الجمركية المدفوعة على البضاعة. تُضاف إلى تكلفة البضاعة.",
+  "VAT paid at customs on the goods. VIOCHEM reclaims it against the VAT on its sales, so it is not part of the goods' cost.":
+    "ضريبة القيمة المضافة المدفوعة في الجمرك على البضاعة. تخصمها VIOCHEM من ضريبة مبيعاتها، فلا تدخل في تكلفة البضاعة.",
+  "Commercial and industrial profits tax (أ.ت.ص) taken at customs. It is withheld at source, an advance on VIOCHEM's income tax, so it is not part of the goods' cost.":
+    "ضريبة الأرباح التجارية والصناعية (أ.ت.ص) المحصلة في الجمرك. هي خصم من المنبع ودفعة مقدمة من ضريبة دخل VIOCHEM، فلا تدخل في تكلفة البضاعة.",
+  "The customs broker's clearance fees. Added to the goods' cost.": "أتعاب التخليص للمخلص الجمركي. تُضاف إلى تكلفة البضاعة.",
+  "Insuring the goods on the way. Added to the goods' cost.": "التأمين على البضاعة أثناء الشحن. يُضاف إلى تكلفة البضاعة.",
+  "Port, storage and handling fees. Added to the goods' cost.": "رسوم الميناء والأرضيات والتداول. تُضاف إلى تكلفة البضاعة.",
+  "Moving the goods from the port to the warehouse. Added to the goods' cost.": "نقل البضاعة من الميناء إلى المخزن. يُضاف إلى تكلفة البضاعة.",
+  "Bank fees for paying the supplier or opening the letter of credit. Added to the goods' cost.": "مصاريف البنك لتحويل ثمن البضاعة للمورد أو فتح الاعتماد المستندي. تُضاف إلى تكلفة البضاعة.",
+  "Any other cost of bringing in this shipment. Added to the goods' cost.": "أي تكلفة أخرى لاستيراد هذه الشحنة. تُضاف إلى تكلفة البضاعة.",
   Value: "القيمة",
   "Value of each product": "قيمة كل منتج",
   "Quantity (kg) of each product": "كمية كل منتج (كجم)",

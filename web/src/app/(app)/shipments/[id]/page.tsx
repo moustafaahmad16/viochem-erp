@@ -5,8 +5,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, Field, Select, Submit, TextArea } from "@/components/forms";
 import { TabPills } from "@/components/tabs";
-import { Badge, Card, Detail, PageHeader, RowLink, Table } from "@/components/ui";
-import { addsToCost, IMPORT_VAT, landedUnitCosts } from "@/lib/costing";
+import { Badge, Card, Detail, InfoTip, PageHeader, RowLink, Table } from "@/components/ui";
+import { addsToCost, IMPORT_VAT, landedUnitCosts, PROFITS_TAX } from "@/lib/costing";
 import { toInputDate, today } from "@/lib/dates";
 import { db } from "@/lib/db";
 import { getT } from "@/i18n/server";
@@ -27,7 +27,30 @@ const COST_STATE = {
   estimate: { title: "Estimate only", chip: "border-amber-400 bg-amber-50 text-amber-900", dot: "bg-amber-400", legend: "border-amber-400 bg-amber-100" },
   none: { title: "Not added yet", chip: "border-slate-300 bg-white text-slate-700", dot: "", legend: "border-slate-300 bg-white" },
 } as const;
-const CHARGE_KINDS = ["Freight", "Customs duty", IMPORT_VAT, "Customs clearance", "Insurance", "Port fees", "Inland transport", "Bank charges", "Other"];
+const CHARGE_KINDS = ["Freight", "Customs duty", IMPORT_VAT, PROFITS_TAX, "Customs clearance", "Insurance", "Port fees", "Inland transport", "Bank charges", "Other"];
+/** The entry most costs make: into the goods, through goods in transit. */
+const INTO_GOODS =
+  "Entry: debit 1320 Goods in transit, credit what paid it: the bank or cash account, or the customs broker's advance (1450). It moves into 1310 Stock with the goods when they are received; added after that, it goes to the stock still on hand and to cost of sales for what was already sold. An estimate credits 2130 Import costs owed until its invoice arrives.";
+
+/** What each kind of cost is, and the journal entry it makes, shown in the "i" beside it. */
+const COST_HELP: Record<string, { what: string; entry: string }> = {
+  Freight: { what: "Shipping the goods to Egypt, by sea or air. Added to the goods' cost.", entry: INTO_GOODS },
+  "Customs duty": { what: "Duty paid at customs on the goods. Added to the goods' cost.", entry: INTO_GOODS },
+  [IMPORT_VAT]: {
+    what: "VAT paid at customs on the goods. VIOCHEM reclaims it against the VAT on its sales, so it is not part of the goods' cost.",
+    entry: "Entry: debit 1410 VAT paid on purchases, credit what paid it: the bank or cash account, or the customs broker's advance (1450). An estimate credits 2130 Import costs owed until its invoice arrives.",
+  },
+  [PROFITS_TAX]: {
+    what: "Commercial and industrial profits tax (أ.ت.ص) taken at customs. It is withheld at source, an advance on VIOCHEM's income tax, so it is not part of the goods' cost.",
+    entry: "Entry: debit 1460 Withholding tax (أ.ت.ص), a current asset with a debit balance, credit what paid it: the bank or cash account, or the customs broker's advance (1450). An estimate credits 2130 Import costs owed until its invoice arrives.",
+  },
+  "Customs clearance": { what: "The customs broker's clearance fees. Added to the goods' cost.", entry: INTO_GOODS },
+  Insurance: { what: "Insuring the goods on the way. Added to the goods' cost.", entry: INTO_GOODS },
+  "Port fees": { what: "Port, storage and handling fees. Added to the goods' cost.", entry: INTO_GOODS },
+  "Inland transport": { what: "Moving the goods from the port to the warehouse. Added to the goods' cost.", entry: INTO_GOODS },
+  "Bank charges": { what: "Bank fees for paying the supplier or opening the letter of credit. Added to the goods' cost.", entry: INTO_GOODS },
+  Other: { what: "Any other cost of bringing in this shipment. Added to the goods' cost.", entry: INTO_GOODS },
+};
 const STEPS = [
   { key: "ORDERED", label: "Ordered" },
   { key: "IN_TRANSIT", label: "In transit" },
@@ -68,7 +91,9 @@ export default async function ShipmentPage({ params, searchParams }: PageProps<"
   const goodsEgp = goodsForeign.times(fx);
   // Import VAT is reclaimed, so it isn't part of the goods' cost.
   const charges = s.charges.filter(addsToCost).reduce((sum, c) => sum.plus(d(c.amountEgp)), new Decimal(0));
-  const importVat = s.charges.filter((c) => !addsToCost(c)).reduce((sum, c) => sum.plus(d(c.amountEgp)), new Decimal(0));
+  const importVat = s.charges.filter((c) => c.kind === IMPORT_VAT).reduce((sum, c) => sum.plus(d(c.amountEgp)), new Decimal(0));
+  // The profits tax (أ.ت.ص) is an advance on income tax, so it isn't part of the cost either.
+  const profitsTax = s.charges.filter((c) => c.kind === PROFITS_TAX).reduce((sum, c) => sum.plus(d(c.amountEgp)), new Decimal(0));
   const estimates = s.charges.filter((c) => c.estimated);
   const estimated = estimates.reduce((sum, c) => sum.plus(d(c.amountEgp)), new Decimal(0));
   // Each kind of cost at a glance: paid in full (an actual invoice), only estimated so far, or nothing yet.
@@ -221,6 +246,7 @@ export default async function ShipmentPage({ params, searchParams }: PageProps<"
                   <>
                     <tr><td>{t("Total added to the goods' cost")}</td><td className="num">{money(charges)}</td><td /></tr>
                     {importVat.gt(0) && <tr><td className="font-normal text-slate-600">{t("Import VAT, reclaimed and not part of the cost")}</td><td className="num font-normal text-slate-600">{money(importVat)}</td><td /></tr>}
+                    {profitsTax.gt(0) && <tr><td className="font-normal text-slate-600">{t("Profits tax (أ.ت.ص), withheld and not part of the cost")}</td><td className="num font-normal text-slate-600">{money(profitsTax)}</td><td /></tr>}
                   </>
                 ) : undefined
               }
@@ -230,7 +256,8 @@ export default async function ShipmentPage({ params, searchParams }: PageProps<"
                   <td>
                     <span className="font-medium">{t(c.kind)}</span>{c.description && <span className="text-slate-500"> · {c.description}</span>}
                     {c.estimated && <span className="ms-2"><Badge color="amber">{t("Estimate")}</Badge></span>}
-                    {!addsToCost(c) && <div className="text-xs text-slate-500">{t("Goes to VAT paid on purchases (1410), to reclaim against the VAT on sales.")}</div>}
+                    {c.kind === IMPORT_VAT && <div className="text-xs text-slate-500">{t("Goes to VAT paid on purchases (1410), to reclaim against the VAT on sales.")}</div>}
+                    {c.kind === PROFITS_TAX && <div className="text-xs text-slate-500">{t("Goes to withholding tax (أ.ت.ص, 1460), to set against income tax.")}</div>}
                     {c.currency !== "EGP" && <div className="num text-start text-xs text-slate-500">{c.currency} {money(c.amount)} × {c.fxRate.toString()}</div>}
                     {c.estimated ? (
                       <div className="text-xs text-amber-800">{t("Invoice not here yet. The goods carry this estimate until it comes.")}</div>
@@ -294,8 +321,8 @@ export default async function ShipmentPage({ params, searchParams }: PageProps<"
                     {CHARGE_KINDS.map((k) => {
                       const state = costState(k);
                       return (
+                        <span key={k} className="inline-flex items-center gap-1">
                         <label
-                          key={k}
                           title={t(COST_STATE[state].title)}
                           className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm hover:border-brand-400 has-[:checked]:border-brand-600 has-[:checked]:bg-brand-600 has-[:checked]:text-white has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand-300 ${COST_STATE[state].chip}`}
                         >
@@ -304,6 +331,12 @@ export default async function ShipmentPage({ params, searchParams }: PageProps<"
                           {t(k)}
                           <span className="sr-only"> · {t(COST_STATE[state].title)}</span>
                         </label>
+                        <InfoTip label={t("About {kind}", { kind: t(k) })}>
+                          <span className="block font-semibold text-slate-900">{t(k)}</span>
+                          <span className="mt-1 block">{t(COST_HELP[k].what)}</span>
+                          <span className="mt-1.5 block text-slate-600">{t(COST_HELP[k].entry)}</span>
+                        </InfoTip>
+                        </span>
                       );
                     })}
                   </div>

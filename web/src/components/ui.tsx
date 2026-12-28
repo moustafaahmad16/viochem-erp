@@ -117,3 +117,28 @@ export function Detail({ label, children }: { label: string; children: ReactNode
     </div>
   );
 }
+
+/**
+ * A small "i" beside something, that opens a short explanation on hover, on keyboard focus or on a
+ * tap. Plain CSS, so it works on server-rendered pages. Keep it outside a <label>, or a tap on it
+ * would also pick what the label is for.
+ */
+export function InfoTip({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <span className="group/tip relative inline-flex">
+      <button
+        type="button"
+        aria-label={label}
+        className="inline-flex size-5 items-center justify-center rounded-full border border-slate-300 bg-white text-[11px] font-semibold text-slate-500 hover:border-brand-400 hover:text-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+      >
+        i
+      </button>
+      <span
+        role="tooltip"
+        className="invisible absolute start-0 top-full z-20 mt-1.5 w-72 rounded-lg border border-slate-200 bg-white p-3 text-start text-xs leading-relaxed text-slate-700 opacity-0 shadow-lg transition-opacity group-focus-within/tip:visible group-focus-within/tip:opacity-100 group-hover/tip:visible group-hover/tip:opacity-100"
+      >
+        {children}
+      </span>
+    </span>
+  );
+}

@@ -83,5 +83,13 @@ export function invoiceTotals(lines: { qty: Decimal.Value; unitPrice: Decimal.Va
  */
 export const IMPORT_VAT = "Import VAT";
 
-/** Whether a shipment cost adds to the goods' cost. Everything but import VAT does. */
-export const addsToCost = (c: { kind: string }) => c.kind !== IMPORT_VAT;
+/**
+ * Commercial and industrial profits tax (أ.ت.ص) paid at customs: tax withheld at source on the
+ * import, an advance on VIOCHEM's own income tax. It is not part of what the goods cost either: it
+ * goes to 1460 Withholding tax (أ.ت.ص), a current asset with a debit balance, until it is set against
+ * the income tax due.
+ */
+export const PROFITS_TAX = "Commercial and industrial profits tax";
+
+/** Whether a shipment cost adds to the goods' cost. Everything but import VAT and the profits tax does. */
+export const addsToCost = (c: { kind: string }) => c.kind !== IMPORT_VAT && c.kind !== PROFITS_TAX;
