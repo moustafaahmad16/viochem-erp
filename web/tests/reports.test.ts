@@ -39,7 +39,7 @@ beforeAll(async () => {
   await sell(small, slow, "2039-11-10", 30, 20);
 
   supplier = (await db.supplier.create({ data: { name: "Report Supplier", currency: "SEK", country: "Sweden" } })).id;
-  const sh = await createShipment({ supplierId: supplier, currency: "SEK", fxRate: "5", orderDate: d("2039-06-01"), etd: null, eta: null, supplierInvoiceNo: null, allocation: "VALUE", notes: null });
+  const sh = await createShipment({ supplierId: supplier, currency: "SEK", fxRate: "5", orderDate: d("2039-06-01"), etd: null, eta: null, supplierInvoiceNo: null, allocation: "VALUE", notes: null, paymentTerms: "ADVANCE", dueDate: null });
   await db.shipmentLine.create({ data: { shipmentId: sh.id, itemId: fast, qty: 10, unitPrice: 100 } });
 });
 

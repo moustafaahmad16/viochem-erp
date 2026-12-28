@@ -41,7 +41,7 @@ describe("purchase orders", () => {
     // Nothing shipped yet, so the line can still change.
     await updateOrderLine(po.id, a.id, { qty: 120, unitPrice: "12.5" });
 
-    const s1 = await shipFromOrder(po.id, { fxRate: "52", orderDate: d("2034-02-01"), lines: [{ orderLineId: a.id, qty: 70 }, { orderLineId: b.id, qty: 0 }] });
+    const s1 = await shipFromOrder(po.id, { paymentTerms: "ADVANCE", fxRate: "52", orderDate: d("2034-02-01"), lines: [{ orderLineId: a.id, qty: 70 }, { orderLineId: b.id, qty: 0 }] });
     expect(s1.ref).toMatch(/^SHP-2034-/);
     expect(s1.currency).toBe("EUR");
     expect(s1.purchaseOrderId).toBe(po.id);
@@ -60,8 +60,8 @@ describe("purchase orders", () => {
     await expect(removeOrderLine(po.id, a.id)).rejects.toThrow(/already been shipped/);
 
     // More than what is left is refused, naming the product.
-    await expect(shipFromOrder(po.id, { fxRate: "52", lines: [{ orderLineId: a.id, qty: 51 }] })).rejects.toThrow("Only 50 kg of Orders Linalool is left to ship on this order.");
-    await expect(shipFromOrder(po.id, { fxRate: "52", lines: [{ orderLineId: a.id, qty: 30 }, { orderLineId: a.id, qty: 30 }] })).rejects.toThrow(/Only 50 kg/);
+    await expect(shipFromOrder(po.id, { paymentTerms: "ADVANCE", fxRate: "52", lines: [{ orderLineId: a.id, qty: 51 }] })).rejects.toThrow("Only 50 kg of Orders Linalool is left to ship on this order.");
+    await expect(shipFromOrder(po.id, { paymentTerms: "ADVANCE", fxRate: "52", lines: [{ orderLineId: a.id, qty: 30 }, { orderLineId: a.id, qty: 30 }] })).rejects.toThrow(/Only 50 kg/);
 
     // Cancelling is refused once goods have been shipped.
     await expect(cancelOrder(po.id)).rejects.toThrow(/can't be cancelled/);
@@ -76,7 +76,7 @@ describe("purchase orders", () => {
     coming = await onOrder();
     expect(n(coming.get(itemA))).toBe(50);
 
-    const s2 = await shipFromOrder(po.id, { fxRate: "53", orderDate: d("2034-03-01"), lines: [{ orderLineId: a.id, qty: 50 }, { orderLineId: b.id, qty: 40 }] });
+    const s2 = await shipFromOrder(po.id, { paymentTerms: "ADVANCE", fxRate: "53", orderDate: d("2034-03-01"), lines: [{ orderLineId: a.id, qty: 50 }, { orderLineId: b.id, qty: 40 }] });
     order = await load(po.id);
     p = orderProgress(order);
     expect(order.status).toBe("CLOSED");
@@ -85,7 +85,7 @@ describe("purchase orders", () => {
     expect(order.shipments.map((s) => s.id).sort()).toEqual([s1.id, s2.id].sort());
 
     // Closed orders can't be shipped from; only the shipment still on the way counts.
-    await expect(shipFromOrder(po.id, { fxRate: "53", lines: [{ orderLineId: a.id, qty: 1 }] })).rejects.toThrow(/Only open/);
+    await expect(shipFromOrder(po.id, { paymentTerms: "ADVANCE", fxRate: "53", lines: [{ orderLineId: a.id, qty: 1 }] })).rejects.toThrow(/Only open/);
     coming = await onOrder();
     expect(n(coming.get(itemA))).toBe(50);
     expect(n(coming.get(itemB))).toBe(40);
@@ -117,8 +117,8 @@ describe("purchase orders", () => {
     const po = await createOrder({ supplierId: supplier, date: d("2034-05-02"), expectedDate: null, notes: null });
     await expect(addOrderLine(po.id, { itemId: itemA, qty: 0, unitPrice: 1 })).rejects.toThrow(/more than zero/);
     const line = await addOrderLine(po.id, { itemId: itemA, qty: 5, unitPrice: 1 });
-    await expect(shipFromOrder(po.id, { fxRate: "0", lines: [{ orderLineId: line.id, qty: 1 }] })).rejects.toThrow(/Exchange rate/);
-    await expect(shipFromOrder(po.id, { fxRate: "50", lines: [{ orderLineId: line.id, qty: 0 }] })).rejects.toThrow(/at least one product/);
-    await expect(shipFromOrder(po.id, { fxRate: "50", etd: d("2034-05-10"), eta: d("2034-05-05"), lines: [{ orderLineId: line.id, qty: 1 }] })).rejects.toThrow(/Expected arrival/);
+    await expect(shipFromOrder(po.id, { paymentTerms: "ADVANCE", fxRate: "0", lines: [{ orderLineId: line.id, qty: 1 }] })).rejects.toThrow(/Exchange rate/);
+    await expect(shipFromOrder(po.id, { paymentTerms: "ADVANCE", fxRate: "50", lines: [{ orderLineId: line.id, qty: 0 }] })).rejects.toThrow(/at least one product/);
+    await expect(shipFromOrder(po.id, { paymentTerms: "ADVANCE", fxRate: "50", etd: d("2034-05-10"), eta: d("2034-05-05"), lines: [{ orderLineId: line.id, qty: 1 }] })).rejects.toThrow(/Expected arrival/);
   });
 });

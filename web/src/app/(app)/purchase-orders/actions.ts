@@ -114,6 +114,8 @@ export async function shipFromOrder(id: number, lineIds: number[], _: FormState,
         etd: optionalDate(fd, "etd"),
         eta: optionalDate(fd, "eta"),
         supplierInvoiceNo: text(fd, "supplierInvoiceNo"),
+        paymentTerms: text(fd, "paymentTerms"),
+        dueDate: optionalDate(fd, "dueDate"),
         lines,
       })
     ).id;

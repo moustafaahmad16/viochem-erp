@@ -30,7 +30,7 @@ beforeAll(async () => {
   const cn = await createCreditNote(inv.id, d("2019-03-20"), "Returned");
   await addCreditLine(cn.id, { invoiceLineId: (await db.invoiceLine.findFirstOrThrow({ where: { invoiceId: inv.id } })).id, qty: 5, restock: true });
   await postCreditNote(cn.id);
-  const sh = await createShipment({ supplierId: supplier, currency: "EGP", fxRate: "1", orderDate: d("2019-03-01"), etd: null, eta: null, supplierInvoiceNo: null, allocation: "VALUE", notes: null });
+  const sh = await createShipment({ supplierId: supplier, currency: "EGP", fxRate: "1", orderDate: d("2019-03-01"), etd: null, eta: null, supplierInvoiceNo: null, allocation: "VALUE", notes: null, paymentTerms: "ADVANCE", dueDate: null });
   await db.shipmentLine.create({ data: { shipmentId: sh.id, itemId: item, qty: 100, unitPrice: 200 } });
   await db.shipmentCharge.create({ data: { shipmentId: sh.id, kind: "Import VAT", amountEgp: 2800, amount: 2800, date: d("2019-03-10"), accountId: bank } });
   await db.shipmentCharge.create({ data: { shipmentId: sh.id, kind: "Customs duty", amountEgp: 1000, amount: 1000, date: d("2019-03-10"), accountId: bank } });

@@ -17,7 +17,7 @@ beforeAll(async () => {
   item = (await db.item.create({ data: { code: "BAT-LIN", name: "Batch Linalool" } })).id;
   supplier = (await db.supplier.create({ data: { name: "Batch Supplier", currency: "USD" } })).id;
   customer = (await db.customer.create({ data: { name: "Batch Customer" } })).id;
-  shipmentId = (await createShipment({ supplierId: supplier, currency: "USD", fxRate: "50", orderDate: d("2039-01-05"), etd: null, eta: null, supplierInvoiceNo: null, allocation: "VALUE", notes: null })).id;
+  shipmentId = (await createShipment({ supplierId: supplier, currency: "USD", fxRate: "50", orderDate: d("2039-01-05"), etd: null, eta: null, supplierInvoiceNo: null, allocation: "VALUE", notes: null, paymentTerms: "ADVANCE", dueDate: null })).id;
 });
 
 describe("batches on a shipment", () => {

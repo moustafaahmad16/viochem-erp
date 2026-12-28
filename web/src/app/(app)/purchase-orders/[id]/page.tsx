@@ -10,6 +10,7 @@ import { orderProgress } from "@/lib/services/orders";
 import { getT } from "@/i18n/server";
 import { CURRENCIES } from "../../suppliers/fields";
 import { StatusBadge } from "../../shipments/status";
+import { PaymentTermsFields } from "../../shipments/payment-terms";
 import { addLine, cancelOrder, closeOrder, deleteOrder, removeLine, reopenOrder, shipFromOrder, updateLine, updateOrder } from "../actions";
 import { OrderStatusBadge } from "../status";
 import { RemoveIconButton } from "@/components/line-buttons";
@@ -163,6 +164,7 @@ export default async function PurchaseOrderPage({ params }: PageProps<"/purchase
                   <Field label={t("Supplier invoice no.")} name="supplierInvoiceNo" />
                   <Field label={t("Order date")} name="orderDate" type="date" defaultValue={toInputDate(today())} required hint={t("The supplier's bill is counted from this date.")} />
                   <div />
+                  <PaymentTermsFields />
                   <Field label={t("Departure date (ETD)")} name="etd" type="date" />
                   <Field label={t("Expected arrival (ETA)")} name="eta" type="date" />
                 </div>

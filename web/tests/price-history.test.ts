@@ -20,7 +20,7 @@ beforeAll(async () => {
   const supplier = (await db.supplier.create({ data: { name: "Price History Supplier", currency: "EUR" } })).id;
   mine = (await db.customer.create({ data: { name: "Price History Customer" } })).id;
   theirs = (await db.customer.create({ data: { name: "Price History Other Customer" } })).id;
-  const s = await createShipment({ supplierId: supplier, currency: "EUR", fxRate: "50", orderDate: d("2032-01-02"), etd: null, eta: null, supplierInvoiceNo: null, allocation: "VALUE", notes: null });
+  const s = await createShipment({ supplierId: supplier, currency: "EUR", fxRate: "50", orderDate: d("2032-01-02"), etd: null, eta: null, supplierInvoiceNo: null, allocation: "VALUE", notes: null, paymentTerms: "ADVANCE", dueDate: null });
   await db.shipmentLine.create({ data: { shipmentId: s.id, itemId: item, qty: 100, unitPrice: 10 } });
   await db.shipmentCharge.create({ data: { shipmentId: s.id, kind: "Freight", amountEgp: 5000 } });
   await receiveShipment(s.id, d("2032-01-10"));

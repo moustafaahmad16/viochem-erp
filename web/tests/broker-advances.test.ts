@@ -32,7 +32,7 @@ beforeAll(async () => {
   brokerA = await addAccount({ name: "Broker A", parentId: parent.id });
   brokerB = await addAccount({ name: "Broker B", parentId: parent.id });
 
-  shipment = (await createShipment({ supplierId: supplier, currency: "USD", fxRate: "50", orderDate: d("2030-01-05"), etd: null, eta: null, supplierInvoiceNo: null, allocation: "VALUE", notes: null })).id;
+  shipment = (await createShipment({ supplierId: supplier, currency: "USD", fxRate: "50", orderDate: d("2030-01-05"), etd: null, eta: null, supplierInvoiceNo: null, allocation: "VALUE", notes: null, paymentTerms: "ADVANCE", dueDate: null })).id;
   await db.shipmentLine.create({ data: { shipmentId: shipment, itemId: item, qty: 1000, unitPrice: 10 } });
 
   // EGP 100,000 sent to broker A for the local costs of the coming shipments.
