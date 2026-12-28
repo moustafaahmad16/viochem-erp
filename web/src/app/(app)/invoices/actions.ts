@@ -13,7 +13,7 @@ import { creditCheck } from "@/lib/services/credit";
 import { formatDate } from "@/lib/dates";
 import { batchName, isExpired } from "@/lib/services/batches";
 import { UserError } from "@/lib/services/errors";
-import { cancelOnEta, poNumber, refreshStatus, setEtaDetails } from "@/lib/services/einvoice";
+import { cancelOnEta, poNumber, refreshStatus, setEtaDetails, soNumber } from "@/lib/services/einvoice";
 import { draftNumber } from "@/lib/services/invoice-numbers";
 import { cancelInvoice as cancel, createInvoice as create, postInvoice as post, stockOnDateProblems, uniqueInvoiceNumber } from "@/lib/services/inventory";
 import { shortages } from "@/lib/services/reservations";
@@ -58,6 +58,7 @@ export async function updateInvoice(id: number, _: FormState, fd: FormData): Pro
         date: date(fd, "date", "Invoice date"),
         supplyDate: optionalDate(fd, "supplyDate"),
         customerPoNo: poNumber(text(fd, "customerPoNo")),
+        salesOrderNo: soNumber(text(fd, "salesOrderNo")),
         // Non-taxed invoices carry no VAT or withholding tax; taxed ones always 14% VAT.
         vatRate: vatRateFor(kind),
         whtRate: kind === "TAXED" && fd.get("wht") ? WHT_RATE : 0,
@@ -164,11 +165,11 @@ export async function deleteDraft(id: number) {
   redirect("/invoices");
 }
 
-/** The supply date and customer purchase order number on a posted invoice not yet with the tax authority. */
+/** The supply date, customer purchase order number and sales order number on a posted invoice not yet with the tax authority. */
 export async function saveEtaDetails(id: number, _: FormState, fd: FormData): Promise<FormState> {
   await requireAccess("edit:invoices");
   try {
-    await setEtaDetails(id, { supplyDate: optionalDate(fd, "supplyDate"), customerPoNo: text(fd, "customerPoNo") });
+    await setEtaDetails(id, { supplyDate: optionalDate(fd, "supplyDate"), customerPoNo: text(fd, "customerPoNo"), salesOrderNo: text(fd, "salesOrderNo") });
   } catch (e) {
     return fail(e);
   }

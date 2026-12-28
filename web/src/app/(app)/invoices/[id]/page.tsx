@@ -80,7 +80,7 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
     <>
       <PageHeader
         title={<span className="flex items-center gap-3"><InvoiceNumber number={inv.number} /> <InvoiceStatusBadge status={inv.status} />{!taxed && <Badge color="gray">{t("Non-taxed")}</Badge>}</span>}
-        subtitle={<><RowLink href={`/customers/${inv.customerId}`}>{inv.customer.name}</RowLink> · {t.date(inv.date)}{inv.deliveryNote ? <> · {t("Delivery note")} <RowLink href={`/delivery-notes/${inv.deliveryNote.id}`}>{inv.deliveryNote.number}</RowLink></> : inv.deliveryNoteNo && <> · {t("Delivery note {no}", { no: inv.deliveryNoteNo })}</>}{inv.supplyDate && <> · {t("Supplied {date}", { date: t.date(inv.supplyDate) })}</>}{inv.customerPoNo && <> · {t("Customer PO {no}", { no: inv.customerPoNo })}</>}{inv.quote && <> · {t("From quotation")} <RowLink href={`/quotes/${inv.quote.id}`}>{inv.quote.number}</RowLink></>}</>}
+        subtitle={<><RowLink href={`/customers/${inv.customerId}`}>{inv.customer.name}</RowLink> · {t.date(inv.date)}{inv.deliveryNote ? <> · {t("Delivery note")} <RowLink href={`/delivery-notes/${inv.deliveryNote.id}`}>{inv.deliveryNote.number}</RowLink></> : inv.deliveryNoteNo && <> · {t("Delivery note {no}", { no: inv.deliveryNoteNo })}</>}{inv.supplyDate && <> · {t("Supplied {date}", { date: t.date(inv.supplyDate) })}</>}{inv.customerPoNo && <> · {t("Customer PO {no}", { no: inv.customerPoNo })}</>}{inv.salesOrderNo && <> · {t("Sales order {no}", { no: inv.salesOrderNo })}</>}{inv.quote && <> · {t("From quotation")} <RowLink href={`/quotes/${inv.quote.id}`}>{inv.quote.number}</RowLink></>}</>}
         back={{ href: "/invoices", label: t("Invoices") }}
         actions={!isDraft && <ButtonLink href={`/print/invoices/${inv.id}`} variant="secondary">{t("Print")}</ButtonLink>}
       />
@@ -228,6 +228,7 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
                   )}
                   <Field label={t("Supply date")} name="supplyDate" type="date" defaultValue={toInputDate(inv.supplyDate)} hint={t("Sent with the e-invoice; leave empty to leave it out.")} />
                   <Field label={t("Customer PO no.")} name="customerPoNo" defaultValue={inv.customerPoNo ?? ""} dir="ltr" maxLength={PO_NO_MAX} hint={t("The customer's purchase order number. Printed on the invoice and sent with the e-invoice; leave empty to leave it out.")} />
+                  <Field label={t("Sales order no.")} name="salesOrderNo" defaultValue={inv.salesOrderNo ?? ""} dir="ltr" maxLength={PO_NO_MAX} hint={t("Our sales order number. Printed on the invoice and sent with the e-invoice; leave empty to leave it out.")} />
                   {taxed && (
                     <>
                       <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="wht" defaultChecked={inv.whtRate.gt(0)} /> {t("Customer deducts 1% withholding tax (WHT, خصم الضريبة)")}</label>
@@ -268,8 +269,9 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
                         <div className="grid gap-2 sm:grid-cols-2">
                           <Field label={t("Supply date")} name="supplyDate" type="date" defaultValue={toInputDate(inv.supplyDate)} />
                           <Field label={t("Customer PO no.")} name="customerPoNo" defaultValue={inv.customerPoNo ?? ""} dir="ltr" maxLength={PO_NO_MAX} />
+                          <Field label={t("Sales order no.")} name="salesOrderNo" defaultValue={inv.salesOrderNo ?? ""} dir="ltr" maxLength={PO_NO_MAX} />
                         </div>
-                        <p className="mt-1 text-xs text-slate-500">{t("Both are sent with the e-invoice; leave empty to leave them out.")}</p>
+                        <p className="mt-1 text-xs text-slate-500">{t("All are sent with the e-invoice; leave empty to leave them out.")}</p>
                         <div className="mt-2"><Submit variant="secondary">{t("Save")}</Submit></div>
                       </ActionForm>
                     )}
@@ -309,8 +311,9 @@ export default async function InvoicePage({ params }: PageProps<"/invoices/[id]"
                         <div className="grid gap-2 sm:grid-cols-2">
                           <Field label={t("Supply date")} name="supplyDate" type="date" defaultValue={toInputDate(inv.supplyDate)} />
                           <Field label={t("Customer PO no.")} name="customerPoNo" defaultValue={inv.customerPoNo ?? ""} dir="ltr" maxLength={PO_NO_MAX} />
+                          <Field label={t("Sales order no.")} name="salesOrderNo" defaultValue={inv.salesOrderNo ?? ""} dir="ltr" maxLength={PO_NO_MAX} />
                         </div>
-                        <p className="mt-1 text-xs text-slate-500">{t("Both are sent with the e-invoice; leave empty to leave them out.")}</p>
+                        <p className="mt-1 text-xs text-slate-500">{t("All are sent with the e-invoice; leave empty to leave them out.")}</p>
                         <div className="mt-2"><Submit variant="secondary">{t("Save")}</Submit></div>
                       </ActionForm>
                     )}
