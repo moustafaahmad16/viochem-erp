@@ -89,6 +89,7 @@ export const money: Record<string, string> = {
   "VAT paid on purchases": "ضريبة القيمة المضافة على المشتريات",
   "Advances and prepayments": "دفعات مقدمة ومصروفات مدفوعة مقدمًا",
   "Tax withheld by customers": "ضريبة خصم من المنبع لدى العملاء",
+  "Withholding tax (commercial and industrial profits)": "ضريبة خصم من المنبع (أ.ت.ص)",
   "Property and equipment": "الأصول الثابتة والمعدات",
   "Accumulated depreciation": "مجمع الإهلاك",
   "VAT on sales": "ضريبة القيمة المضافة على المبيعات",

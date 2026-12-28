@@ -1,6 +1,6 @@
 import Decimal from "decimal.js";
 import type { LedgerSection, MoneyAccount } from "@prisma/client";
-import { addsToCost, invoiceTotals } from "@/lib/costing";
+import { addsToCost, invoiceTotals, PROFITS_TAX } from "@/lib/costing";
 import { dayOf, today } from "@/lib/dates";
 import { db } from "@/lib/db";
 import { billDate, creditReceivable, receivable } from "./accounts";
@@ -31,6 +31,8 @@ export const CODES = {
   transit: "1320",
   vatIn: "1410",
   whtByCustomers: "1430",
+  /** Commercial and industrial profits tax (أ.ت.ص) withheld at customs on imports: debit balance, set against income tax. */
+  profitsTaxWithheld: "1460",
   /** Added by VIOCHEM: money sent ahead to customs brokers, one sub-account each. Shipment costs can be paid from them. */
   brokerAdvances: "1450",
   fixedAssets: "1510",
@@ -275,8 +277,9 @@ export async function generalLedger() {
     }
     for (const c of sh.charges) {
       const label = [c.kind, c.description].filter(Boolean).join(" · ");
-      // Import VAT is reclaimed against the VAT on sales; every other cost goes into the goods.
-      const target = addsToCost(c) ? CODES.transit : CODES.vatIn;
+      // Import VAT is reclaimed against the VAT on sales, and the profits tax (أ.ت.ص) against income
+      // tax; every other cost goes into the goods.
+      const target = addsToCost(c) ? CODES.transit : c.kind === PROFITS_TAX ? CODES.profitsTaxWithheld : CODES.vatIn;
       const cost = dec(c.amountEgp);
       // An estimate is a cost owed until its invoice arrives.
       const estimate = c.estimateEgp ? dec(c.estimateEgp) : null;
