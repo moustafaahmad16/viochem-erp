@@ -96,6 +96,9 @@ model Supplier {
   cheques            Cheque[]
   rfqs               RfqSupplier[]
   rfqQuotes          RfqQuote[]
+  // The customer record of the same company, if VIOCHEM also sells to them.
+  customer           Customer?
+  offsets            Offset[]
 }
 
 model Customer {
@@ -128,6 +131,11 @@ model Customer {
   cheques            Cheque[]
   requests           CustomerRequest[]
   deliveryNotes      DeliveryNote[]
+  // The same company as a supplier, when VIOCHEM also buys from them. Their two balances show together
+  // and can be set against each other by hand (an Offset); nothing is offset on its own.
+  supplierId         Int?              @unique
+  supplier           Supplier?         @relation(fields: [supplierId], references: [id])
+  offsets            Offset[]
 }
 
 enum ShipmentStatus {
@@ -171,6 +179,11 @@ model Shipment {
   // Empty only on shipments made before it was asked for.
   paymentTerms      ShipmentPaymentTerms?
   status            ShipmentStatus           @default(ORDERED)
+  // Bought in Egypt from a local supplier, in EGP: no freight, customs or exchange rate, and the
+  // supplier's invoice carries VAT, owed to them with the goods and reclaimed against VAT on sales.
+  local             Boolean                  @default(false)
+  // The VAT % on a local supplier's invoice (14, or 0 when exempt). Imports pay VAT at customs instead.
+  vatRate           Decimal                  @default(0) @db.Decimal(5, 2)
   notes             String?
   // The purchase order this shipment delivers, when there is one.
   purchaseOrderId   Int?
@@ -449,6 +462,31 @@ model SupplierPayment {
   notes      String?
   createdAt  DateTime      @default(now())
 
+  @@index([supplierId])
+}
+
+// A company that is both a customer and a supplier: part of what they owe VIOCHEM set against what
+// VIOCHEM owes them, numbered OFS-YYYY-0001. Always entered by hand. No money moves: it settles the
+// customer like a payment received and the supplier like a payment made, for the same value.
+model Offset {
+  id         Int      @id @default(autoincrement())
+  number     String   @unique
+  date       DateTime @db.Date
+  customerId Int
+  customer   Customer @relation(fields: [customerId], references: [id])
+  supplierId Int
+  supplier   Supplier @relation(fields: [supplierId], references: [id])
+  // Taken off what the customer owes, in EGP.
+  amountEgp  Decimal  @db.Decimal(14, 2)
+  // Taken off what VIOCHEM owes the supplier, in that account's currency. The same as amountEgp in EGP.
+  currency   String
+  amount     Decimal  @db.Decimal(14, 2)
+  // EGP for one unit of the currency on the day; 1 for EGP.
+  fxRate     Decimal  @default(1) @db.Decimal(14, 6)
+  notes      String?
+  createdAt  DateTime @default(now())
+
+  @@index([customerId])
   @@index([supplierId])
 }
 

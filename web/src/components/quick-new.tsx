@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { BadgeCheck, Inbox, Building2, ClipboardList, FileSearch, FileText, FlaskConical, NotebookPen, Plus, Receipt, ReceiptText, Ship, Users, type LucideIcon } from "lucide-react";
+import { BadgeCheck, Inbox, Building2, ClipboardList, FileSearch, FileText, FlaskConical, NotebookPen, Plus, Receipt, ReceiptText, Ship, ShoppingCart, Users, type LucideIcon } from "lucide-react";
 import { useT } from "@/i18n/client";
 import { canEditPath, type Access } from "@/lib/permissions";
 
@@ -21,11 +21,12 @@ const GROUPS: { title: string; links: Entry[] }[] = [
     ],
   },
   {
-    title: "Imports",
+    title: "Purchases",
     links: [
       { href: "/rfqs/new", label: "Request for quotation", icon: FileSearch },
       { href: "/purchase-orders/new", label: "Purchase order", icon: ClipboardList },
       { href: "/shipments/new", label: "Shipment", icon: Ship },
+      { href: "/local-purchases/new", label: "Local purchase", icon: ShoppingCart },
       { href: "/cheques/new?direction=issued", label: "Issue a cheque", icon: BadgeCheck },
       { href: "/suppliers#add", label: "Supplier", icon: Building2 },
     ],
@@ -48,6 +49,7 @@ const HERE: { path: string; href: string; label: string }[] = [
   { path: "/rfqs", href: "/rfqs/new", label: "New request for quotation" },
   { path: "/purchase-orders", href: "/purchase-orders/new", label: "New purchase order" },
   { path: "/shipments", href: "/shipments/new", label: "New shipment" },
+  { path: "/local-purchases", href: "/local-purchases/new", label: "New local purchase" },
   { path: "/products", href: "/products/new", label: "Add product" },
 ];
 

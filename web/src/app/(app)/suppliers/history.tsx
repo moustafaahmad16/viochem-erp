@@ -78,7 +78,7 @@ export async function SupplierHistory({ supplierId, tab, t, only }: { supplierId
         <Table head={<tr><th>{t("Shipment")}</th><th>{t("Ordered")}</th><th>{t("Purchase order")}</th><th>{t("Status")}</th></tr>} empty={t("No shipments from this supplier yet.")}>
           {shipments.map((sh) => (
             <tr key={sh.id}>
-              <td><RowLink href={`/shipments/${sh.id}`}>{sh.ref}</RowLink></td>
+              <td><RowLink href={`/shipments/${sh.id}`}>{sh.ref}</RowLink>{sh.local && <span className="ms-2 text-xs text-slate-500">{t("Local purchase")}</span>}</td>
               <td>{t.date(sh.orderDate)}</td>
               <td>{sh.purchaseOrder && <RowLink href={`/purchase-orders/${sh.purchaseOrder.id}`}>{sh.purchaseOrder.number}</RowLink>}</td>
               <td><StatusBadge status={sh.status} /></td>

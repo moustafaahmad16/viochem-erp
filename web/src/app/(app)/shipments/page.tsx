@@ -21,20 +21,21 @@ export default async function ShipmentsPage({ searchParams }: PageProps<"/shipme
   const range = monthRange(String(params.month ?? ""));
   const search = queryParam(params);
   const page = pageParam(params);
-  const where: Prisma.ShipmentWhereInput = range ? { orderDate: range } : {};
+  // Local purchases have their own list.
+  const where: Prisma.ShipmentWhereInput = { local: false, ...(range ? { orderDate: range } : {}) };
   if (search) {
     // The supplier, the shipment's number or the supplier's invoice number.
     const suppliers = idsMatching(await db.supplier.findMany({ select: { id: true, name: true } }), search);
     where.OR = [{ supplierId: { in: suppliers } }, ...numberForms(search).flatMap((n) => [{ ref: { contains: n } }, { supplierInvoiceNo: { contains: n } }])];
   }
   const [first, total, shipments] = await Promise.all([
-    db.shipment.aggregate({ _min: { orderDate: true } }),
+    db.shipment.aggregate({ where: { local: false }, _min: { orderDate: true } }),
     db.shipment.count({ where }),
     db.shipment.findMany({ where, include: { supplier: true, lines: true, charges: true }, orderBy: [{ orderDate: "desc" }, { id: "desc" }], ...pageWindow(page) }),
   ]);
   const t = await getT();
   const sees = await canSeeMoney();
-  const open = await db.shipment.count({ where: { status: { not: "RECEIVED" } } });
+  const open = await db.shipment.count({ where: { local: false, status: { not: "RECEIVED" } } });
 
   return (
     <>

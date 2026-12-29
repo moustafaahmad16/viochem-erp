@@ -109,7 +109,9 @@ export async function shipFromOrder(id: number, lineIds: number[], _: FormState,
     });
     shipmentId = (
       await orders.shipFromOrder(id, {
-        fxRate: decimal(fd, "fxRate", "Exchange rate"),
+        local: text(fd, "local") === "1",
+        vatRate: text(fd, "vatRate"),
+        fxRate: text(fd, "local") === "1" ? "1" : decimal(fd, "fxRate", "Exchange rate"),
         orderDate: date(fd, "orderDate", "Order date"),
         etd: optionalDate(fd, "etd"),
         eta: optionalDate(fd, "eta"),
@@ -122,9 +124,10 @@ export async function shipFromOrder(id: number, lineIds: number[], _: FormState,
   } catch (e) {
     return fail(e);
   }
-  await logActivity("Created shipment", "shipment", shipmentId, { detail: `Based on purchase order ${(await activityRef("purchaseOrder", id)) ?? id}` });
+  const local = text(fd, "local") === "1";
+  await logActivity(local ? "Created local purchase" : "Created shipment", "shipment", shipmentId, { detail: `Based on purchase order ${(await activityRef("purchaseOrder", id)) ?? id}` });
   refresh(id);
-  revalidatePath("/shipments");
+  revalidatePath(local ? "/local-purchases" : "/shipments");
   redirect(`/shipments/${shipmentId}`);
 }
 

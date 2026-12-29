@@ -1,7 +1,7 @@
 import Decimal from "decimal.js";
 import type { InvoiceKind } from "@prisma/client";
 import { db, type Tx } from "@/lib/db";
-import { addsToCost, landedUnitCosts, pickLots, vatRateFor } from "@/lib/costing";
+import { addsToCost, checkVatRate, landedUnitCosts, pickLots, vatRateFor } from "@/lib/costing";
 import { addDays, formatDate, today } from "@/lib/dates";
 import { batchName, isExpired } from "./batches";
 import { shipmentTerms } from "@/lib/payment-terms";
@@ -318,5 +318,52 @@ export async function createShipment(data: {
   return db.$transaction(async (tx) => {
     await assertOpen(tx, data.orderDate);
     return tx.shipment.create({ data: { ...data, ...terms, ref: await nextNumber(tx, "SHP", data.orderDate) } });
+  });
+}
+
+/** The VAT % for a local purchase, refused in words when it isn't one. */
+export function localVatRate(v: string | null | undefined) {
+  const rate = checkVatRate(v ?? "");
+  if (!rate) throw new UserError("VAT must be a percentage from 0 to 100, such as 14.");
+  return rate;
+}
+
+/**
+ * A local purchase: goods bought from a supplier in Egypt, numbered LP-YYYY-0001. It is a shipment
+ * that never travels: billed in EGP with no exchange rate, freight or customs, and the supplier's
+ * invoice carries VAT (14%, or 0 when exempt), owed to them with the goods. It is then received
+ * into stock and paid the same way as an import.
+ */
+export async function createLocalPurchase(data: {
+  supplierId: number;
+  orderDate: Date;
+  invoiceDate?: Date | null;
+  supplierInvoiceNo: string | null;
+  vatRate: string;
+  notes: string | null;
+  paymentTerms: string | null;
+  dueDate: Date | null;
+}) {
+  const vatRate = localVatRate(data.vatRate);
+  if (data.invoiceDate && data.invoiceDate < data.orderDate) throw new UserError("The supplier's invoice date can't be before the order date.");
+  const terms = shipmentTerms(data.paymentTerms, data.dueDate, data.orderDate);
+  return db.$transaction(async (tx) => {
+    await assertOpen(tx, data.invoiceDate ?? data.orderDate);
+    return tx.shipment.create({
+      data: {
+        ref: await nextNumber(tx, "LP", data.orderDate),
+        supplierId: data.supplierId,
+        local: true,
+        vatRate: vatRate.toString(),
+        currency: "EGP",
+        fxRate: "1",
+        allocation: "VALUE",
+        orderDate: data.orderDate,
+        invoiceDate: data.invoiceDate ?? null,
+        supplierInvoiceNo: data.supplierInvoiceNo,
+        notes: data.notes,
+        ...terms,
+      },
+    });
   });
 }

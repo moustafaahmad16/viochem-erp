@@ -93,3 +93,24 @@ export const PROFITS_TAX = "Commercial and industrial profits tax";
 
 /** Whether a shipment cost adds to the goods' cost. Everything but import VAT and the profits tax does. */
 export const addsToCost = (c: { kind: string }) => c.kind !== IMPORT_VAT && c.kind !== PROFITS_TAX;
+
+/**
+ * What a shipment's supplier bills, in the shipment's currency: the goods, plus VAT on a local
+ * purchase. Imports carry no VAT here (vatRate 0): theirs is paid at customs, as a charge.
+ */
+export function supplierBill(sh: { lines: { qty: { toString(): string }; unitPrice: { toString(): string } }[]; vatRate?: { toString(): string } | null }) {
+  const goods = sh.lines.reduce((sum, l) => sum.plus(new Decimal(l.qty.toString()).times(l.unitPrice.toString())), new Decimal(0)).toDecimalPlaces(2);
+  const vat = goods.times(sh.vatRate?.toString() ?? 0).div(100).toDecimalPlaces(2);
+  return { goods, vat, total: goods.plus(vat) };
+}
+
+/** The VAT % typed for a local purchase: 0 (exempt) up to 100, at most 2 decimals. */
+export function checkVatRate(v: Decimal.Value) {
+  let rate: Decimal;
+  try {
+    rate = new Decimal(v);
+  } catch {
+    return null;
+  }
+  return rate.isNaN() || rate.lt(0) || rate.gt(100) || rate.decimalPlaces() > 2 ? null : rate;
+}

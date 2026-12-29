@@ -29,11 +29,11 @@ export const AREAS: AreaDef[] = [
   { key: "credit-notes", label: "Credit notes", section: "Sales", paths: ["/credit-notes", "/print/credit-notes", "/print/bulk/credit-notes", "/eta-pdf/credit"], money: true },
   { key: "customers", label: "Customers", section: "Sales", paths: ["/customers", "/print/statements"] },
 
-  { key: "supply-gap", label: "Supply gap", section: "Imports", paths: ["/supply-gap"], edit: false },
-  { key: "rfqs", label: "Requests for quotation", section: "Imports", paths: ["/rfqs"], money: true },
-  { key: "purchase-orders", label: "Purchase orders", section: "Imports", paths: ["/purchase-orders", "/print/purchase-orders", "/print/bulk/purchase-orders"], money: true },
-  { key: "shipments", label: "Shipments", section: "Imports", paths: ["/shipments"] },
-  { key: "suppliers", label: "Suppliers", section: "Imports", paths: ["/suppliers"] },
+  { key: "supply-gap", label: "Supply gap", section: "Purchases", paths: ["/supply-gap"], edit: false },
+  { key: "rfqs", label: "Requests for quotation", section: "Purchases", paths: ["/rfqs"], money: true },
+  { key: "purchase-orders", label: "Purchase orders", section: "Purchases", paths: ["/purchase-orders", "/print/purchase-orders", "/print/bulk/purchase-orders"], money: true },
+  { key: "shipments", label: "Shipments", section: "Purchases", paths: ["/shipments", "/local-purchases"] },
+  { key: "suppliers", label: "Suppliers", section: "Purchases", paths: ["/suppliers"] },
 
   { key: "receivables", label: "Owed to you", section: "Money", paths: ["/receivables"], money: true },
   { key: "payables", label: "You owe", section: "Money", paths: ["/payables"], money: true },
@@ -95,7 +95,7 @@ const REPORT_AREA: Record<string, string> = {
 };
 
 /** Pages that show or need money although their area is not a money area: customer statements, opening stock (which asks for its cost) and a new shipment (its exchange rate). */
-const MONEY_PATHS = ["/print/statements", "/print/bulk/statements", "/stock/opening", "/shipments/new"];
+const MONEY_PATHS = ["/print/statements", "/print/bulk/statements", "/stock/opening", "/shipments/new", "/local-purchases/new"];
 
 /** Pages only an admin opens, whatever their role. */
 const ADMIN_PATHS = ["/users", "/settings", "/admin"];
