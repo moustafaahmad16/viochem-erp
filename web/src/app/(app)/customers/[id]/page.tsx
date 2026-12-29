@@ -4,7 +4,9 @@ import { ActionForm } from "@/components/forms";
 import { ButtonLink, Card, PageHeader, Stat } from "@/components/ui";
 import { canSeeMoney, currentUser } from "@/lib/auth";
 import { money } from "@/lib/format";
-import { customerAccounts } from "@/lib/services/accounts";
+import { customerAccounts, supplierAccounts } from "@/lib/services/accounts";
+import { deleteOffset } from "../offset-actions";
+import { OffsetPanel } from "../offset-panel";
 import { getT } from "@/i18n/server";
 import { DateFilter, optionalDate } from "../../ledger/parts";
 import { updateCustomer } from "../actions";
@@ -24,12 +26,15 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
   const [acc] = await customerAccounts({ id });
   if (!acc) notFound();
   const c = acc.customer;
-  const [user, accounts, sees] = await Promise.all([
+  const [user, accounts, sees, linked] = await Promise.all([
     currentUser(),
     accountOptions({ egpOnly: true }),
     canSeeMoney(),
+    c.supplierId ? supplierAccounts({ id: c.supplierId }).then((r) => r[0]) : null,
   ]);
-  const deletes = userCan(user, "manage-money") ? new Map(acc.payments.map((p) => [p.number, deleteCustomerPayment.bind(null, p.id)])) : undefined;
+  const deletes = userCan(user, "manage-money")
+    ? new Map([...acc.payments.map((p) => [p.number, deleteCustomerPayment.bind(null, p.id)] as const), ...c.offsets.map((o) => [o.number, deleteOffset.bind(null, o.id)] as const)])
+    : undefined;
 
   return (
     <>
@@ -83,6 +88,13 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
           </Card>
         </div>
         <div className="space-y-6">
+          <OffsetPanel
+            from="customer"
+            customer={{ id: c.id, name: c.name, account: acc }}
+            supplier={linked ? { id: linked.supplier.id, name: linked.supplier.name, accounts: linked.accounts } : null}
+            canEdit={userCan(user, "edit:customers")}
+            canOffset={userCan(user, "edit:receivables") && userCan(user, "edit:payables")}
+          />
           <PendingCheques customerId={c.id} />
           <Card title={t("Receive a payment")}>
             <ReceivePaymentForm action={receivePayment.bind(null, c.id)} bills={acc.bills} accounts={accounts} />

@@ -175,7 +175,7 @@ type Pending = { date: Date; rank: number; seq: number; build: () => GlEntry | n
 
 /** Build the whole ledger: the chart, every journal entry in date order, and anything that needs fixing. */
 export async function generalLedger() {
-  const [chart, moneyAccounts, customers, suppliers, shipments, moves, invoices, customerPayments, supplierPayments, expenses, transfers, manual, creditNotes, cheques, assets, deliveryNotes] = await Promise.all([
+  const [chart, moneyAccounts, customers, suppliers, shipments, moves, invoices, customerPayments, supplierPayments, expenses, transfers, manual, creditNotes, cheques, assets, deliveryNotes, offsets] = await Promise.all([
     db.ledgerAccount.findMany({ orderBy: { code: "asc" } }),
     db.moneyAccount.findMany({ orderBy: { id: "asc" } }),
     db.customer.findMany({ where: { NOT: { openingBalance: 0 } } }),
@@ -192,6 +192,7 @@ export async function generalLedger() {
     db.cheque.findMany({ include: { customer: true, supplier: true } }),
     db.fixedAsset.findMany({ orderBy: { id: "asc" } }),
     db.deliveryNote.findMany({ where: { status: { not: "CANCELLED" } }, include: { lines: true, quote: true, customer: true, invoice: true } }),
+    db.offset.findMany({ include: { customer: true, supplier: true } }),
   ]);
 
   const accounts: GlAccount[] = [
@@ -501,6 +502,22 @@ export async function generalLedger() {
         href: `/accounts/${t.fromAccountId}`,
         memo: `${t.fromAccount.name} to ${t.toAccount.name}${t.note ? ` · ${t.note}` : ""}`,
         lines: balanced([out, moneyLine(t.toAccountId, toAmount, toRate)]),
+      };
+    });
+  }
+
+  // Offsets: what a company owes as a customer set against what is owed to it as a supplier. No money
+  // moves; a foreign supplier balance leaves at its booked rate, so a rate difference is an exchange difference.
+  for (const o of offsets) {
+    add(o.date, 5, o.createdAt.getTime(), () => {
+      const amount = dec(o.amount);
+      const rate = dec(o.fxRate);
+      return {
+        date: o.date,
+        ref: o.number,
+        href: `/customers/${o.customerId}`,
+        memo: `Offset · ${o.customer.name} against ${o.supplier.name}${o.currency !== "EGP" ? ` · ${o.currency} ${amount.toFixed(2)} at ${rate.toString()}` : ""}`,
+        lines: balanced([supplierLine(o.supplierId, o.currency, amount, rate), ...customerLines(o.customerId, dec(o.amountEgp).neg())]),
       };
     });
   }
