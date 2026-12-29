@@ -171,6 +171,11 @@ model Shipment {
   // Empty only on shipments made before it was asked for.
   paymentTerms      ShipmentPaymentTerms?
   status            ShipmentStatus           @default(ORDERED)
+  // Bought in Egypt from a local supplier, in EGP: no freight, customs or exchange rate, and the
+  // supplier's invoice carries VAT, owed to them with the goods and reclaimed against VAT on sales.
+  local             Boolean                  @default(false)
+  // The VAT % on a local supplier's invoice (14, or 0 when exempt). Imports pay VAT at customs instead.
+  vatRate           Decimal                  @default(0) @db.Decimal(5, 2)
   notes             String?
   // The purchase order this shipment delivers, when there is one.
   purchaseOrderId   Int?

@@ -8,7 +8,7 @@ import { LangSwitch } from "@/i18n/switch";
 import { QuickNew } from "./quick-new";
 import { FindBox } from "./find-box";
 import { canOpen, type Access } from "@/lib/permissions";
-import { BarChart3, Boxes, Building2, CalendarClock, FlaskConical, LayoutDashboard, Receipt, Settings, Ship, Upload, Users, FileCheck, Wallet, HandCoins, FileText, Undo2, ClipboardList, BadgeCheck, PackageMinus, Landmark, ReceiptText, TrendingUp, ListTree, NotebookPen, Scale, BookOpen, FileSearch, HardDrive, Trash2, Percent, Layers, Hash, Inbox, PackageSearch, type LucideIcon, Smartphone, Truck, ShieldCheck, Armchair, ArrowLeftRight, Calculator, Lock } from "lucide-react";
+import { BarChart3, Boxes, Building2, CalendarClock, FlaskConical, LayoutDashboard, Receipt, Settings, Ship, Upload, Users, FileCheck, Wallet, HandCoins, FileText, Undo2, ClipboardList, BadgeCheck, PackageMinus, Landmark, ReceiptText, TrendingUp, ListTree, NotebookPen, Scale, BookOpen, FileSearch, HardDrive, Trash2, Percent, Layers, Hash, Inbox, PackageSearch, type LucideIcon, Smartphone, Truck, ShieldCheck, Armchair, ArrowLeftRight, Calculator, Lock, ShoppingCart } from "lucide-react";
 
 export const SECTIONS: { title: string; links: { href: string; label: string; icon: LucideIcon }[] }[] = [
   { title: "", links: [{ href: "/", label: "Dashboard", icon: LayoutDashboard }] },
@@ -24,12 +24,13 @@ export const SECTIONS: { title: string; links: { href: string; label: string; ic
     ],
   },
   {
-    title: "Imports",
+    title: "Purchases",
     links: [
       { href: "/supply-gap", label: "Supply gap", icon: PackageSearch },
       { href: "/rfqs", label: "Requests for quotation", icon: FileSearch },
       { href: "/purchase-orders", label: "Purchase orders", icon: ClipboardList },
       { href: "/shipments", label: "Shipments", icon: Ship },
+      { href: "/local-purchases", label: "Local purchases", icon: ShoppingCart },
       { href: "/suppliers", label: "Suppliers", icon: Building2 },
     ],
   },

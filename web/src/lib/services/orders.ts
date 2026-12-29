@@ -4,6 +4,7 @@ import { shipmentDateProblem, today } from "@/lib/dates";
 import { qty as fmtQty } from "@/lib/format";
 import { shipmentTerms } from "@/lib/payment-terms";
 import { UserError } from "./errors";
+import { localVatRate } from "./inventory";
 import { assertOpen } from "./lock";
 import { nextNumber } from "./numbering";
 
@@ -133,12 +134,17 @@ export async function shipFromOrder(
     etd?: Date | null;
     eta?: Date | null;
     supplierInvoiceNo?: string | null;
+    // Bought locally, in EGP: a local purchase with VAT on the supplier's invoice, not an import.
+    local?: boolean;
+    vatRate?: string | null;
     paymentTerms: string | null;
     dueDate?: Date | null;
     lines: { orderLineId: number; qty: Decimal.Value }[];
   },
 ) {
-  if (new Decimal(input.fxRate).lte(0)) throw new UserError("Exchange rate must be more than zero.");
+  const local = !!input.local;
+  const vatRate = local ? localVatRate(input.vatRate) : new Decimal(0);
+  if (new Decimal(local ? 1 : input.fxRate).lte(0)) throw new UserError("Exchange rate must be more than zero.");
   const etd = input.etd ?? null;
   const eta = input.eta ?? null;
   const problem = shipmentDateProblem(etd, eta, null);
@@ -147,6 +153,7 @@ export async function shipFromOrder(
   return db.$transaction(async (tx) => {
     const order = await load(tx, orderId);
     if (order.status !== "OPEN") throw new UserError("Only open purchase orders can be shipped from.");
+    if (local && order.currency !== "EGP") throw new UserError(`${order.number} is in ${order.currency}. A local purchase is in EGP, so make an import shipment instead.`);
     const progress = orderProgress(order);
 
     // Add up the quantities asked for per line, in case a line is named twice.
@@ -173,13 +180,15 @@ export async function shipFromOrder(
     await assertOpen(tx, orderDate);
     const shipment = await tx.shipment.create({
       data: {
-        ref: await nextNumber(tx, "SHP", orderDate),
+        ref: await nextNumber(tx, local ? "LP" : "SHP", orderDate),
         supplierId: order.supplierId,
         currency: order.currency,
-        fxRate: new Decimal(input.fxRate).toString(),
+        fxRate: local ? "1" : new Decimal(input.fxRate).toString(),
+        local,
+        vatRate: vatRate.toString(),
         orderDate,
-        etd,
-        eta,
+        etd: local ? null : etd,
+        eta: local ? null : eta,
         supplierInvoiceNo: input.supplierInvoiceNo ?? null,
         allocation: "VALUE",
         notes: null,

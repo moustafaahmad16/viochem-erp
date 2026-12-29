@@ -12,7 +12,7 @@ import { UserError } from "@/lib/services/errors";
 import { assertOpen } from "@/lib/services/lock";
 import { addBatchLine, batchesMissing, removeCertificate, saveBatch, splitBatch } from "@/lib/services/batches";
 import { addShipmentDocument, documentType, removeShipmentDocument } from "@/lib/services/documents";
-import { createShipment as create, receiveShipment as receive } from "@/lib/services/inventory";
+import { createLocalPurchase as createLocal, createShipment as create, localVatRate, receiveShipment as receive } from "@/lib/services/inventory";
 import { advanceWarning } from "@/lib/services/advances";
 import { addCharge as add, removeCharge as remove, settleCharge as settle } from "@/lib/services/shipment-costs";
 import { logActivity } from "@/lib/activity";
@@ -65,6 +65,32 @@ export async function createShipment(_: FormState, fd: FormData): Promise<FormSt
   redirect(`/shipments/${id}`);
 }
 
+/** A local purchase: bought in Egypt, in EGP, with VAT on the supplier's invoice. It opens on the same page as a shipment. */
+export async function createLocalPurchase(_: FormState, fd: FormData): Promise<FormState> {
+  await requireAccess("edit:shipments");
+  await requireMoney();
+  let id: number;
+  try {
+    id = (
+      await createLocal({
+        supplierId: int(fd, "supplierId", "Supplier"),
+        orderDate: date(fd, "orderDate", "Order date"),
+        invoiceDate: optionalDate(fd, "invoiceDate"),
+        supplierInvoiceNo: text(fd, "supplierInvoiceNo"),
+        vatRate: text(fd, "vatRate") ?? "",
+        notes: text(fd, "notes"),
+        paymentTerms: text(fd, "paymentTerms"),
+        dueDate: optionalDate(fd, "dueDate"),
+      })
+    ).id;
+  } catch (e) {
+    return fail(e);
+  }
+  await logActivity("Created local purchase", "shipment", id);
+  revalidatePath("/local-purchases");
+  redirect(`/shipments/${id}?tab=products`);
+}
+
 async function editable(id: number) {
   const s = await db.shipment.findUniqueOrThrow({ where: { id } });
   if (s.status === "RECEIVED") throw new UserError("This shipment is already received, so its products can't change.");
@@ -84,12 +110,17 @@ export async function updateShipment(id: number, _: FormState, fd: FormData): Pr
     const orderDate = s.status === "RECEIVED" ? s.orderDate : date(fd, "orderDate", "Order date");
     // Once a shipment has payment terms they stay set; older shipments may still leave them empty.
     const terms = shipmentTerms(text(fd, "paymentTerms"), optionalDate(fd, "dueDate"), orderDate, { optional: !s.paymentTerms });
-    const common = { etd, eta, invoiceDate, ...terms, supplierInvoiceNo: text(fd, "supplierInvoiceNo"), acidNumber: text(fd, "acidNumber"), notes: text(fd, "notes") };
     const sees = await canSeeMoney();
+    // A local purchase has no voyage or customs; its supplier's invoice carries VAT instead.
+    const vatRate = s.local && sees ? localVatRate(text(fd, "vatRate")).toString() : s.vatRate.toString();
+    const common = s.local
+      ? { invoiceDate, ...terms, supplierInvoiceNo: text(fd, "supplierInvoiceNo"), notes: text(fd, "notes"), vatRate }
+      : { etd, eta, invoiceDate, ...terms, supplierInvoiceNo: text(fd, "supplierInvoiceNo"), acidNumber: text(fd, "acidNumber"), notes: text(fd, "notes") };
     const fxRate = s.status === "RECEIVED" || !sees ? s.fxRate.toString() : decimal(fd, "fxRate", "Exchange rate");
     const before = s.invoiceDate ?? s.orderDate;
     const after = invoiceDate ?? orderDate;
-    if (before.getTime() !== after.getTime() || fxRate !== s.fxRate.toString()) await assertOpen(db, before, after);
+    if (before.getTime() !== after.getTime() || fxRate !== s.fxRate.toString() || !s.vatRate.eq(vatRate)) await assertOpen(db, before, after);
+    if (s.local && invoiceDate && invoiceDate < orderDate) throw new UserError("The supplier's invoice date can't be before the order date.");
     if (s.status === "RECEIVED") {
       await db.shipment.update({ where: { id }, data: common });
     } else {
@@ -118,7 +149,9 @@ export async function updateShipment(id: number, _: FormState, fd: FormData): Pr
 export async function setShipmentStatus(id: number, status: string) {
   await requireAccess("edit:shipments");
   if (!STATUSES.includes(status as never)) throw new UserError("Choose a status.");
-  await editable(id);
+  const s = await editable(id);
+  // Goods bought locally don't travel or pass customs: they are ordered, then received.
+  if (s.local && status !== "ORDERED") throw new UserError("A local purchase is ordered, then received.");
   await db.shipment.update({ where: { id }, data: { status: status as (typeof STATUSES)[number] } });
   await logActivity("Changed shipment status", "shipment", id, { detail: { ORDERED: "Ordered", IN_TRANSIT: "In transit", AT_CUSTOMS: "At customs" }[status as (typeof STATUSES)[number]] });
   revalidatePath(`/shipments/${id}`);

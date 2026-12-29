@@ -97,6 +97,7 @@ export function memoText(t: T, text: string | null | undefined, { transfer = fal
       let m: RegExpExecArray | null;
       if (transfer && i === 0 && (m = /^(.+) to (.+)$/.exec(part))) return t("Transfer from {from} to {to}", { from: m[1], to: m[2] });
       if ((m = /^Goods from (.+)$/.exec(part))) return t("Goods from {supplier}", { supplier: m[1] });
+      if ((m = /^Local purchase from (.+)$/.exec(part))) return t("Local purchase from {supplier}", { supplier: m[1] });
       if ((m = /^From (.+)$/.exec(part))) return t("Money from {name}", { name: m[1] });
       if ((m = /^To (.+)$/.exec(part))) return t("Money to {name}", { name: m[1] });
       if ((m = /^For (.+)$/.exec(part))) return t("For shipment {ref}", { ref: m[1] });

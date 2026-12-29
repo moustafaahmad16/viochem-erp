@@ -1,6 +1,6 @@
 import Decimal from "decimal.js";
 import type { LedgerSection, MoneyAccount } from "@prisma/client";
-import { addsToCost, invoiceTotals, PROFITS_TAX } from "@/lib/costing";
+import { addsToCost, invoiceTotals, PROFITS_TAX, supplierBill } from "@/lib/costing";
 import { dayOf, today } from "@/lib/dates";
 import { db } from "@/lib/db";
 import { billDate, creditReceivable, receivable } from "./accounts";
@@ -118,7 +118,17 @@ export type GlLine = { code: string; debit: Decimal; credit: Decimal; memo?: str
  * kind "carry": the balance sheet accounts closed at year end and opened again the next day. The two
  * cancel out and are shown for the record only; balances carry forward without them.
  */
-export type GlEntry = { date: Date; ref: string; href?: string; memo: string; manualId?: number; kind?: "closing" | "carry"; lines: GlLine[] };
+export type GlEntry = {
+  date: Date;
+  ref: string;
+  href?: string;
+  memo: string;
+  manualId?: number;
+  kind?: "closing" | "carry";
+  // A local supplier's invoice, with its VAT: the VAT return lists it as a purchase, not as import VAT.
+  localPurchase?: true;
+  lines: GlLine[];
+};
 
 /** The code a bank account or cash box has in the chart: 1110-xx for cash, 1120-xx for banks. */
 export const moneyCode = (a: Pick<MoneyAccount, "id" | "kind">) => `${a.kind === "CASH" ? "1110" : "1120"}-${String(a.id).padStart(2, "0")}`;
@@ -258,9 +268,10 @@ export async function generalLedger() {
     });
   }
 
-  // Imports: the supplier's bill when ordered, charges as they are paid, stock when received.
+  // Imports and local purchases: the supplier's bill when ordered, charges as they are paid, stock when received.
   for (const sh of shipments) {
-    const goods = sh.lines.reduce((s, l) => s.plus(dec(l.qty).times(dec(l.unitPrice))), ZERO).toDecimalPlaces(2);
+    // A local supplier's invoice adds VAT, owed to them with the goods and reclaimed on 1410.
+    const { goods, vat, total } = supplierBill(sh);
     const rate = dec(sh.fxRate);
     const goodsEgp = goods.times(rate).toDecimalPlaces(2);
     const href = `/shipments/${sh.id}`;
@@ -271,8 +282,13 @@ export async function generalLedger() {
         date: billed,
         ref: sh.ref,
         href,
-        memo: `Goods from ${sh.supplier.name}${sh.currency !== "EGP" ? ` · ${sh.currency} ${goods.toFixed(2)} at ${rate.toString()}` : ""}`,
-        lines: balanced([line(CODES.transit, goodsEgp), supplierLine(sh.supplierId, sh.currency, goods.neg(), rate)]),
+        memo: `${sh.local ? "Local purchase" : "Goods"} from ${sh.supplier.name}${sh.currency !== "EGP" ? ` · ${sh.currency} ${goods.toFixed(2)} at ${rate.toString()}` : ""}`,
+        ...(sh.local ? { localPurchase: true as const } : {}),
+        lines: balanced([
+          line(CODES.transit, goodsEgp),
+          line(CODES.vatIn, vat.times(rate).toDecimalPlaces(2), "VAT on the supplier's invoice"),
+          supplierLine(sh.supplierId, sh.currency, total.neg(), rate),
+        ]),
       }));
     }
     for (const c of sh.charges) {

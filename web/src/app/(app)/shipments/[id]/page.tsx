@@ -6,7 +6,7 @@ import { notFound } from "next/navigation";
 import { ActionForm, Field, Select, Submit, TextArea } from "@/components/forms";
 import { TabPills } from "@/components/tabs";
 import { Badge, Card, Detail, InfoTip, PageHeader, RowLink, Table } from "@/components/ui";
-import { addsToCost, IMPORT_VAT, landedUnitCosts, PROFITS_TAX } from "@/lib/costing";
+import { addsToCost, IMPORT_VAT, landedUnitCosts, PROFITS_TAX, supplierBill } from "@/lib/costing";
 import { toInputDate, today } from "@/lib/dates";
 import { db } from "@/lib/db";
 import { getT } from "@/i18n/server";
@@ -29,6 +29,8 @@ const COST_STATE = {
   none: { title: "Not added yet", chip: "border-slate-300 bg-white text-slate-700", dot: "", legend: "border-slate-300 bg-white" },
 } as const;
 const CHARGE_KINDS = ["Freight", "Customs duty", IMPORT_VAT, PROFITS_TAX, "Customs clearance", "Insurance", "Port fees", "Inland transport", "Bank charges", "Other"];
+/** Bought locally, the supplier's invoice already holds the goods and their VAT: only delivery and the like come on top. */
+const LOCAL_CHARGE_KINDS = ["Inland transport", "Bank charges", "Other"];
 /** The entry most costs make: into the goods, through goods in transit. */
 const INTO_GOODS =
   "Entry: debit 1320 Goods in transit, credit what paid it: the bank or cash account, or the customs broker's advance (1450). It moves into 1310 Stock with the goods when they are received; added after that, it goes to the stock still on hand and to cost of sales for what was already sold. An estimate credits 2130 Import costs owed until its invoice arrives.";
@@ -58,6 +60,8 @@ const STEPS = [
   { key: "AT_CUSTOMS", label: "At customs" },
   { key: "RECEIVED", label: "Received" },
 ] as const;
+/** Goods bought locally don't travel or pass customs. */
+const LOCAL_STEPS = [STEPS[0], STEPS[3]];
 const TABS = ["", "products", "documents", "details"] as const;
 
 /**
@@ -78,6 +82,11 @@ export default async function ShipmentPage({ params, searchParams }: PageProps<"
   });
   if (!s) notFound();
   const received = s.status === "RECEIVED";
+  // A local purchase: in EGP, no voyage or customs, and VAT on the supplier's invoice.
+  const local = s.local;
+  const kinds = local ? LOCAL_CHARGE_KINDS : CHARGE_KINDS;
+  const steps = local ? LOCAL_STEPS : STEPS;
+  const bill = supplierBill(s);
   const items = received || tab !== "products" ? [] : await db.item.findMany({ where: { active: true }, orderBy: { name: "asc" } });
 
   const d = (v: { toString(): string }) => new Decimal(v.toString());
@@ -103,7 +112,7 @@ export default async function ShipmentPage({ params, searchParams }: PageProps<"
     return of.some((c) => !c.estimated) ? "paid" : of.length ? "estimate" : "none";
   };
   // Start on the first kind still to fill in, so the chosen chip doesn't hide one already paid.
-  const firstKind = CHARGE_KINDS.find((k) => costState(k) === "none") ?? CHARGE_KINDS[0];
+  const firstKind = kinds.find((k) => costState(k) === "none") ?? kinds[0];
   // Charges can be paid in EGP, the shipment's currency, or the usual foreign currencies.
   const currencies = [...new Set(["EGP", s.currency, "USD", "EUR"])];
   // Paying the supplier at a different rate from the one the goods were costed at: a gain or loss, not product cost.
@@ -136,24 +145,25 @@ export default async function ShipmentPage({ params, searchParams }: PageProps<"
     : bankAccounts;
   const types = allTypes.filter((ty) => ty.name !== CERTIFICATE_TYPE);
   // The standard documents always show, so it's clear which are still missing; other types only once they have a file.
-  const checklist = types.filter((ty) => ty.builtIn || documents.some((doc) => doc.typeId === ty.id));
-  const standard = checklist.filter((ty) => ty.builtIn);
+  // The standard documents are an import's (bill of lading, packing list…): a local purchase only lists what it has.
+  const checklist = types.filter((ty) => (ty.builtIn && !local) || documents.some((doc) => doc.typeId === ty.id));
+  const standard = checklist.filter((ty) => ty.builtIn && !local);
   const standardDone = standard.filter((ty) => documents.some((doc) => doc.typeId === ty.id)).length;
-  const bill = supplierAcc.accounts.find((a) => a.currency === s.currency)?.bills.find((b) => b.key === `shp:${s.id}`);
+  const owed = supplierAcc.accounts.find((a) => a.currency === s.currency)?.bills.find((b) => b.key === `shp:${s.id}`);
   const href = (k: string) => `/shipments/${s.id}${k ? `?tab=${k}` : ""}`;
-  const stepAt = STEPS.findIndex((x) => x.key === s.status);
+  const stepAt = steps.findIndex((x) => x.key === s.status);
 
   return (
     <>
       <PageHeader
         title={<span className="flex items-center gap-3">{s.ref} <StatusBadge status={s.status} /></span>}
         subtitle={<>{t("From")} <RowLink href={`/suppliers/${s.supplierId}`}>{s.supplier.name}</RowLink> · {t("ordered {date}", { date: t.date(s.orderDate) })}{s.purchaseOrder && <> · {t("From purchase order")} <RowLink href={`/purchase-orders/${s.purchaseOrder.id}`}>{s.purchaseOrder.number}</RowLink></>}</>}
-        back={{ href: "/shipments", label: t("Shipments") }}
+        back={local ? { href: "/local-purchases", label: t("Local purchases") } : { href: "/shipments", label: t("Shipments") }}
       />
 
       {/* Where the shipment is. Clicking a step before "Received" moves it there. */}
-      <ol className="mb-5 grid grid-cols-4 gap-1 text-xs sm:text-sm" aria-label={t("Where the shipment is")}>
-        {STEPS.map((step, i) => {
+      <ol className={`mb-5 grid ${local ? "grid-cols-2" : "grid-cols-4"} gap-1 text-xs sm:text-sm`} aria-label={t("Where the shipment is")}>
+        {steps.map((step, i) => {
           const done = i <= stepAt;
           const cls = `flex h-full w-full items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-center ${i === stepAt ? "bg-brand-600 font-semibold text-white" : done ? "bg-brand-50 text-brand-800" : "bg-slate-100 text-slate-500"}`;
           const inner = <><span aria-hidden>{done ? "✓" : i + 1}</span> {t(step.label)}</>;
@@ -176,19 +186,23 @@ export default async function ShipmentPage({ params, searchParams }: PageProps<"
         <div className="flex-1">
           <div className="text-xs text-slate-500">{t("Goods")}</div>
           <div className="num text-start text-lg font-semibold">{t.egp(money(goodsEgp))}</div>
-          <div className="num text-start text-xs text-slate-500">{s.currency} {money(goodsForeign)} × {s.fxRate.toString()}</div>
+          {local ? (
+            <div className="num text-start text-xs text-slate-500">{bill.vat.gt(0) ? t("Plus VAT {rate}%: EGP {amount}, reclaimed", { rate: s.vatRate.toString(), amount: money(bill.vat) }) : t("No VAT on the invoice")}</div>
+          ) : (
+            <div className="num text-start text-xs text-slate-500">{s.currency} {money(goodsForeign)} × {s.fxRate.toString()}</div>
+          )}
         </div>
         <div aria-hidden className="text-center text-2xl text-slate-300">+</div>
         <div className="flex-1">
           <div className="text-xs text-slate-500">{t("Costs on top")}</div>
           <div className="num text-start text-lg font-semibold">{t.egp(money(charges))}</div>
-          <div className="text-xs text-slate-500">{estimated.isZero() ? t("Freight, customs and the rest") : t("Includes EGP {amount} estimated", { amount: money(estimated) })}</div>
+          <div className="text-xs text-slate-500">{!estimated.isZero() ? t("Includes EGP {amount} estimated", { amount: money(estimated) }) : local ? t("Delivery and the rest, if any") : t("Freight, customs and the rest")}</div>
         </div>
         <div aria-hidden className="text-center text-2xl text-slate-300">=</div>
         <div className="flex-1 rounded-lg bg-brand-50 p-3">
           <div className="text-xs text-brand-700">{t("Total cost")}</div>
           <div className="num text-start text-xl font-bold text-brand-900">{t.egp(money(goodsEgp.plus(charges)))}</div>
-          <div className="text-xs text-brand-700">{t("Everything this shipment cost, in EGP")}</div>
+          <div className="text-xs text-brand-700">{local ? t("What the goods cost, in EGP, without the VAT") : t("Everything this shipment cost, in EGP")}</div>
         </div>
       </div>}
 
@@ -218,7 +232,11 @@ export default async function ShipmentPage({ params, searchParams }: PageProps<"
                 hint={t("This fixes what the goods cost. If the rate changes before you pay the supplier, the difference goes to profit and loss.")}
               />
             )}
-            <Submit confirm="Receive this shipment into stock? Products can't be changed after this.">{t("Receive shipment")}</Submit>
+            {local ? (
+              <Submit confirm="Receive these goods into stock? Products can't be changed after this.">{t("Receive goods")}</Submit>
+            ) : (
+              <Submit confirm="Receive this shipment into stock? Products can't be changed after this.">{t("Receive shipment")}</Submit>
+            )}
           </ActionForm>
         </div>
       )}
@@ -228,7 +246,7 @@ export default async function ShipmentPage({ params, searchParams }: PageProps<"
           tabs={[
             { key: "", label: t("Costs"), count: s.charges.length },
             { key: "products", label: t("Products and batches"), count: s.lines.length },
-            { key: "documents", label: t("Documents"), count: standardDone },
+            { key: "documents", label: t("Documents"), count: local ? documents.length : standardDone },
             { key: "details", label: t("Details") },
           ].filter((x) => sees || x.key !== "")}
           current={tab}
@@ -238,10 +256,10 @@ export default async function ShipmentPage({ params, searchParams }: PageProps<"
 
       {sees && tab === "" && (
         <div className="grid items-start gap-6 lg:grid-cols-5">
-          <Card title={t("Costs paid for this shipment")} className="lg:col-span-3" padded={false}>
+          <Card title={local ? t("Costs paid on top of the supplier's invoice") : t("Costs paid for this shipment")} className="lg:col-span-3" padded={false}>
             <Table
               head={<tr><th className="text-start">{t("What")}</th><th className="num">{t("Amount (EGP)")}</th><th /></tr>}
-              empty={t("Nothing added yet. Add each bill as it comes: freight, customs duty, clearance.")}
+              empty={local ? t("Nothing added. Add delivery or other costs only if you paid them yourself, apart from the supplier's invoice.") : t("Nothing added yet. Add each bill as it comes: freight, customs duty, clearance.")}
               footer={
                 s.charges.length > 0 ? (
                   <>
@@ -319,7 +337,7 @@ export default async function ShipmentPage({ params, searchParams }: PageProps<"
                 <fieldset>
                   <legend className="mb-1.5 text-sm text-slate-700">{t("What was it for?")}</legend>
                   <div className="flex flex-wrap gap-2">
-                    {CHARGE_KINDS.map((k) => {
+                    {kinds.map((k) => {
                       const state = costState(k);
                       return (
                         <span key={k} className="inline-flex items-center gap-1">
@@ -502,7 +520,8 @@ export default async function ShipmentPage({ params, searchParams }: PageProps<"
       )}
 
       {tab === "documents" && (
-        <Card title={t("Documents")} actions={<span className="text-xs text-slate-500">{t("{done} of {total} standard documents uploaded", { done: standardDone, total: standard.length })}</span>} padded={false}>
+        <Card title={t("Documents")} actions={!local && <span className="text-xs text-slate-500">{t("{done} of {total} standard documents uploaded", { done: standardDone, total: standard.length })}</span>} padded={false}>
+          {local && checklist.length === 0 && <p className="px-5 py-6 text-center text-sm text-slate-500">{t("No documents yet. Upload the supplier's invoice or delivery note if you want it kept here.")}</p>}
           <ul className="divide-y divide-slate-100">
             {checklist.map((ty) => {
               const files = documents.filter((doc) => doc.typeId === ty.id);
@@ -543,7 +562,7 @@ export default async function ShipmentPage({ params, searchParams }: PageProps<"
           <Card title={t("Details")} className="lg:col-span-2">
             {received && (
               <dl className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
-                {sees && <Detail label={t("Exchange rate")}>{s.fxRate.toString()} EGP / {s.currency}</Detail>}
+                {sees && !local && <Detail label={t("Exchange rate")}>{s.fxRate.toString()} EGP / {s.currency}</Detail>}
                 <Detail label={t("Arrived")}>{t.date(s.arrivalDate)}</Detail>
                 {sees && <Detail label={t("Charges spread by")}>{s.allocation === "VALUE" ? t("Value") : t("Quantity")}</Detail>}
               </dl>
@@ -553,7 +572,7 @@ export default async function ShipmentPage({ params, searchParams }: PageProps<"
                 <>
                   <input type="hidden" name="status" value={s.status} />
                   {sees && <>
-                  <Field label={t("Exchange rate (EGP per {currency})", { currency: s.currency })} name="fxRate" defaultValue={s.fxRate.toString()} inputMode="decimal" required hint={t("Your best estimate until the goods arrive. It is fixed at the rate on the arrival day.")} />
+                  {local ? <input type="hidden" name="fxRate" value="1" /> : <Field label={t("Exchange rate (EGP per {currency})", { currency: s.currency })} name="fxRate" defaultValue={s.fxRate.toString()} inputMode="decimal" required hint={t("Your best estimate until the goods arrive. It is fixed at the rate on the arrival day.")} />}
                   <Select
                     label={t("Spread charges by")}
                     name="allocation"
@@ -567,21 +586,27 @@ export default async function ShipmentPage({ params, searchParams }: PageProps<"
               )}
               <Field label={t("Supplier invoice no.")} name="supplierInvoiceNo" defaultValue={s.supplierInvoiceNo ?? ""} />
               <Field label={t("Supplier invoice date")} name="invoiceDate" type="date" defaultValue={toInputDate(s.invoiceDate)} hint={t("From this date the goods are owed to the supplier. Empty means the order date.")} />
-              <Field label={t("ACID number")} name="acidNumber" defaultValue={s.acidNumber ?? ""} inputMode="numeric" hint={t("The 19-digit number from Nafeza.")} />
+              {local ? (
+                sees && <Field label={t("VAT on the supplier's invoice (%)")} name="vatRate" inputMode="decimal" defaultValue={s.vatRate.toString()} required hint={t("Usually 14. Enter 0 if the invoice has no VAT. It is reclaimed against the VAT on your sales.")} />
+              ) : (
+                <Field label={t("ACID number")} name="acidNumber" defaultValue={s.acidNumber ?? ""} inputMode="numeric" hint={t("The 19-digit number from Nafeza.")} />
+              )}
               <PaymentTermsFields terms={s.paymentTerms} dueDate={toInputDate(s.dueDate)} required={!!s.paymentTerms} />
-              <Field label={t("Departure (ETD)")} name="etd" type="date" defaultValue={toInputDate(s.etd)} />
-              <Field label={t("Expected (ETA)")} name="eta" type="date" defaultValue={toInputDate(s.eta)} />
+              {!local && <Field label={t("Departure (ETD)")} name="etd" type="date" defaultValue={toInputDate(s.etd)} />}
+              {!local && <Field label={t("Expected (ETA)")} name="eta" type="date" defaultValue={toInputDate(s.eta)} />}
               <TextArea label={t("Notes")} name="notes" defaultValue={s.notes ?? ""} className="sm:col-span-2" />
               <div><Submit variant="secondary">{t("Save")}</Submit></div>
             </ActionForm>
           </Card>
-          {sees && bill && (
+          {sees && owed && (
             <Card title={t("Payment to supplier")} actions={<RowLink href={`/suppliers/${s.supplierId}`}>{t("Pay")}</RowLink>}>
               <dl className="grid grid-cols-2 gap-3">
                 <Detail label={t("Terms")}>{s.paymentTerms === "ADVANCE" ? t("In advance") : s.paymentTerms === "CREDIT" ? t("On credit") : <span className="text-amber-700">{t("Not set")}</span>}</Detail>
-                <Detail label={t("Due")}>{t.date(bill.dueDate)}</Detail>
-                <Detail label={t("Paid ({currency})", { currency: s.currency })}>{money(bill.paid)}</Detail>
-                <Detail label={t("Still owed ({currency})", { currency: s.currency })}>{bill.outstanding.gt(0) ? money(bill.outstanding) : t("Paid in full")}</Detail>
+                <Detail label={t("Due")}>{t.date(owed.dueDate)}</Detail>
+                {local && <Detail label={t("Invoice total with VAT (EGP)")}>{money(bill.total)}</Detail>}
+                {local && <Detail label={t("Of which VAT ({rate}%)", { rate: s.vatRate.toString() })}>{money(bill.vat)}</Detail>}
+                <Detail label={t("Paid ({currency})", { currency: s.currency })}>{money(owed.paid)}</Detail>
+                <Detail label={t("Still owed ({currency})", { currency: s.currency })}>{owed.outstanding.gt(0) ? money(owed.outstanding) : t("Paid in full")}</Detail>
                 {supplierPayments.length > 0 && (
                   <Detail label={t("Exchange difference")}>
                     {fxDifference.isZero() ? t("None") : <span className={fxDifference.gt(0) ? "text-red-700" : "text-emerald-700"}>{t.egp(money(fxDifference.abs()))} {fxDifference.gt(0) ? t("loss") : t("gain")}</span>}

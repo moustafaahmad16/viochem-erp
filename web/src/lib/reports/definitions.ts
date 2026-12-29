@@ -382,7 +382,7 @@ const expiry: Build = async (q, t) => {
   };
 };
 
-export const VAT_KIND_LABEL: Record<VatKind, string> = { invoice: "Invoice", credit: "Credit note", import: "Import VAT", expense: "Expense", asset: "Fixed asset", other: "Journal entry" };
+export const VAT_KIND_LABEL: Record<VatKind, string> = { invoice: "Invoice", credit: "Credit note", purchase: "Local purchase", import: "Import VAT", expense: "Expense", asset: "Fixed asset", other: "Journal entry" };
 
 /** The month's VAT return, "month" as "2026-12"; this month when not given. */
 const vat: Build = async (q, t) => {

@@ -3,6 +3,7 @@ import { productOption } from "@/lib/pick";
 import { notFound } from "next/navigation";
 import { ActionForm, Field, Select, Submit, TextArea } from "@/components/forms";
 import { ButtonLink, Card, PageHeader, RowLink, Table } from "@/components/ui";
+import { VAT_RATE } from "@/lib/costing";
 import { toInputDate, today } from "@/lib/dates";
 import { db } from "@/lib/db";
 import { money, pct, qty } from "@/lib/format";
@@ -42,6 +43,8 @@ export default async function PurchaseOrderPage({ params }: PageProps<"/purchase
     ? await Promise.all([db.item.findMany({ where: { active: true }, orderBy: { name: "asc" } }), db.supplier.findMany({ orderBy: { name: "asc" } })])
     : [[], []];
   const c = order.currency;
+  // Ordered in EGP from a supplier in Egypt: the goods come as a local purchase, not an import shipment.
+  const local = c === "EGP";
 
   return (
     <>
@@ -141,9 +144,10 @@ export default async function PurchaseOrderPage({ params }: PageProps<"/purchase
           </Card>
 
           {isOpen && toShip.length > 0 && (
-            <Card title={t("Make a shipment")}>
+            <Card title={local ? t("Make a local purchase") : t("Make a shipment")}>
               <ActionForm action={shipFromOrder.bind(null, order.id, toShip.map((l) => l.id))} className="space-y-4">
-                <p className="text-sm text-slate-600">{t("Enter what the supplier is sending now. The rest stays on the order for a later shipment.")}</p>
+                {local && <input type="hidden" name="local" value="1" />}
+                <p className="text-sm text-slate-600">{local ? t("This order is in EGP, so it is bought locally. Enter what the supplier is delivering now. The rest stays on the order for a later delivery.") : t("Enter what the supplier is sending now. The rest stays on the order for a later shipment.")}</p>
                 <div className="grid gap-3 sm:grid-cols-2">
                   {toShip.map((l) => {
                     const left = progress.byLine.get(l.id)!.remaining;
@@ -159,6 +163,15 @@ export default async function PurchaseOrderPage({ params }: PageProps<"/purchase
                     );
                   })}
                 </div>
+                {local ? (
+                  <div className="grid gap-3 border-t border-slate-100 pt-4 sm:grid-cols-2">
+                    <Field label={t("Supplier invoice no.")} name="supplierInvoiceNo" />
+                    <Field label={t("Order date")} name="orderDate" type="date" defaultValue={toInputDate(today())} required hint={t("The supplier's bill is counted from this date.")} />
+                    <Field label={t("VAT on the supplier's invoice (%)")} name="vatRate" inputMode="decimal" defaultValue={String(VAT_RATE)} required hint={t("Usually 14. Enter 0 if the invoice has no VAT. It is reclaimed against the VAT on your sales.")} />
+                    <div className="hidden sm:block" />
+                    <PaymentTermsFields />
+                  </div>
+                ) : (
                 <div className="grid gap-3 border-t border-slate-100 pt-4 sm:grid-cols-2">
                   <Field label={t("Exchange rate to EGP")} name="fxRate" inputMode="decimal" required placeholder={t("e.g. {value}", { value: "48.50" })} hint={t("EGP for 1 {currency}.", { currency: c })} />
                   <Field label={t("Supplier invoice no.")} name="supplierInvoiceNo" />
@@ -168,13 +181,14 @@ export default async function PurchaseOrderPage({ params }: PageProps<"/purchase
                   <Field label={t("Departure date (ETD)")} name="etd" type="date" />
                   <Field label={t("Expected arrival (ETA)")} name="eta" type="date" />
                 </div>
-                <Submit>{t("Make shipment")}</Submit>
+                )}
+                <Submit>{local ? t("Make local purchase") : t("Make shipment")}</Submit>
               </ActionForm>
             </Card>
           )}
 
-          <Card title={t("Shipments from this order")} padded={false}>
-            <Table head={<tr><th>{t("Shipment")}</th><th>{t("Ordered")}</th><th>{t("ETA")}</th><th className="num">{t("Goods ({currency})", { currency: c })}</th><th>{t("Status")}</th></tr>} empty={t("Nothing shipped yet.")}>
+          <Card title={local ? t("Deliveries from this order") : t("Shipments from this order")} padded={false}>
+            <Table head={<tr><th>{local ? t("Purchase") : t("Shipment")}</th><th>{t("Ordered")}</th><th>{t("ETA")}</th><th className="num">{t("Goods ({currency})", { currency: c })}</th><th>{t("Status")}</th></tr>} empty={t("Nothing shipped yet.")}>
               {order.shipments.map((s) => (
                 <tr key={s.id}>
                   <td><RowLink href={`/shipments/${s.id}`}>{s.ref}</RowLink></td>

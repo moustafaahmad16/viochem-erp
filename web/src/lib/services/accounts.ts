@@ -1,5 +1,5 @@
 import Decimal from "decimal.js";
-import { invoiceTotals } from "@/lib/costing";
+import { invoiceTotals, supplierBill } from "@/lib/costing";
 import { dayOf, formatDate, today } from "@/lib/dates";
 import { db } from "@/lib/db";
 import { aging, settle, type Bill, type Credit, type SettledBill } from "@/lib/ledger";
@@ -177,8 +177,9 @@ export async function supplierAccounts(where: { id?: number } = {}) {
       g.entries.push({ date: openingDate, order: 0, label: "Opening balance", charge: Decimal.max(opening, 0), payment: Decimal.max(opening.neg(), 0) });
     }
     for (const sh of s.shipments) {
-      const amount = sh.lines.reduce((sum, l) => sum.plus(dec(l.qty).times(dec(l.unitPrice))), new Decimal(0)).toDecimalPlaces(2);
-      if (amount.isZero()) continue;
+      // The goods, plus the VAT on a local supplier's invoice.
+      const { goods, total: amount } = supplierBill(sh);
+      if (goods.isZero()) continue;
       const g = group(sh.currency);
       const key = `shp:${sh.id}`;
       const billed = billDate(sh);

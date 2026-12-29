@@ -12,13 +12,14 @@ import { balancesBefore, CODES, type GlEntry, type Ledger } from "./gl";
 const ZERO = new Decimal(0);
 
 export type VatRow = { date: Date; ref: string; href?: string; memo: string; kind: VatKind; base: Decimal | null; vat: Decimal };
-export type VatKind = "invoice" | "credit" | "import" | "expense" | "asset" | "other";
+export type VatKind = "invoice" | "credit" | "purchase" | "import" | "expense" | "asset" | "other";
 
 /** What kind of document an entry came from, by the page it links to. */
 function kindOf(e: GlEntry): VatKind {
   const h = e.href ?? "";
   if (h.startsWith("/invoices/")) return "invoice";
   if (h.startsWith("/credit-notes/")) return "credit";
+  if (e.localPurchase) return "purchase";
   if (h.startsWith("/shipments/")) return "import";
   if (h.startsWith("/expenses")) return "expense";
   if (h.startsWith("/ledger/assets/")) return "asset";
