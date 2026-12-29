@@ -45,6 +45,12 @@ export const billDate = (sh: { invoiceDate: Date | null; orderDate: Date }) => s
 const METHOD: Record<string, string> = { CASH: "Cash", BANK_TRANSFER: "Bank transfer", CHEQUE: "Cheque" };
 export const methodLabel = (m: string) => METHOD[m] ?? m;
 
+/** "Offset against customer X · USD 1,000.00 at 50" on a statement line. */
+function offsetDetail(o: { currency: string; amount: { toString(): string }; fxRate: { toString(): string }; notes: string | null }, name: string, side: "customer" | "supplier") {
+  const fx = o.currency !== "EGP" ? `${o.currency} ${dec(o.amount).toFixed(2)} at ${dec(o.fxRate).toString()}` : null;
+  return [side === "customer" ? `Offset against customer ${name}` : `Offset against supplier ${name}`, fx, o.notes].filter(Boolean).join(" · ");
+}
+
 type Entry = { date: Date; order: number; label: string; href?: string; detail?: string; charge: Decimal; payment: Decimal };
 
 function account(currency: string, bills: (Bill & BillInfo)[], credits: Credit[], entries: Entry[], asOf: Date): Account {
@@ -102,6 +108,7 @@ export async function customerAccounts(where: { id?: number } = {}) {
       payments: { include: { invoice: true } },
       creditNotes: { where: { status: "POSTED" }, include: { lines: true, invoice: true } },
       cheques: { include: { invoice: true } },
+      offsets: { include: { supplier: true } },
     },
   });
   return customers.map((c) => {
@@ -150,6 +157,12 @@ export async function customerAccounts(where: { id?: number } = {}) {
       if (ch.status !== "BOUNCED") credits.push({ amount: dec(ch.amount), billKey: ch.invoiceId ? `inv:${ch.invoiceId}` : null });
       entries.push(...chequeEntries(ch, ch.invoice && `for ${ch.invoice.number}`));
     }
+    // Set against what VIOCHEM owes the same company as a supplier: settles the oldest invoices first.
+    for (const o of c.offsets) {
+      const amount = dec(o.amountEgp);
+      credits.push({ amount });
+      entries.push({ date: o.date, order: 1e9 + 3e6 + o.id, label: o.number, detail: offsetDetail(o, o.supplier.name, "supplier"), charge: new Decimal(0), payment: amount });
+    }
     return { customer: c, payments: c.payments, ...account("EGP", bills, credits, entries, asOf) };
   });
 }
@@ -160,7 +173,7 @@ export async function supplierAccounts(where: { id?: number } = {}) {
   const suppliers = await db.supplier.findMany({
     where,
     orderBy: { name: "asc" },
-    include: { shipments: { include: { lines: true } }, payments: { include: { shipment: true } }, cheques: { include: { shipment: true } } },
+    include: { shipments: { include: { lines: true } }, payments: { include: { shipment: true } }, cheques: { include: { shipment: true } }, offsets: { include: { customer: true } }, customer: true },
   });
   return suppliers.map((s) => {
     const byCurrency = new Map<string, { bills: (Bill & BillInfo)[]; credits: Credit[]; entries: Entry[] }>();
@@ -211,6 +224,12 @@ export async function supplierAccounts(where: { id?: number } = {}) {
       const g = group("EGP");
       if (ch.status !== "BOUNCED") g.credits.push({ amount: dec(ch.amount), billKey: ch.shipmentId ? `shp:${ch.shipmentId}` : null });
       g.entries.push(...chequeEntries(ch, ch.shipment && `for ${ch.shipment.ref}`));
+    }
+    for (const o of s.offsets) {
+      const g = group(o.currency);
+      const amount = dec(o.amount);
+      g.credits.push({ amount });
+      g.entries.push({ date: o.date, order: 1e9 + 3e6 + o.id, label: o.number, detail: offsetDetail(o, o.customer.name, "customer"), charge: new Decimal(0), payment: amount });
     }
     const accounts = [...byCurrency.entries()]
       .sort(([a], [b]) => (a === s.currency ? -1 : b === s.currency ? 1 : a.localeCompare(b)))

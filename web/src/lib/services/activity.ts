@@ -23,6 +23,7 @@ export const ACTIVITY_KINDS = {
   customerPayment: { label: "Payment received", path: null },
   supplierPayment: { label: "Payment made", path: null },
   cheque: { label: "Cheque", path: "/cheques/" },
+  offset: { label: "Offset", path: null },
   expense: { label: "Expense", path: null },
   account: { label: "Bank or cash account", path: "/accounts/" },
   journal: { label: "Journal entry", path: "/ledger/journal/" },
@@ -76,6 +77,7 @@ export async function activityRef(kind: ActivityKind, id: number): Promise<strin
     case "customerPayment": return (await db.customerPayment.findUnique(where))?.number ?? null;
     case "supplierPayment": return (await db.supplierPayment.findUnique(where))?.number ?? null;
     case "cheque": return (await db.cheque.findUnique(where))?.number ?? null;
+    case "offset": return (await db.offset.findUnique(where))?.number ?? null;
     case "expense": return (await db.expense.findUnique(where))?.number ?? null;
     case "account": return (await db.moneyAccount.findUnique(where))?.name ?? null;
     case "journal": return (await db.journalEntry.findUnique(where))?.number ?? null;

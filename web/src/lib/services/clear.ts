@@ -13,6 +13,7 @@ export async function clearAllData(tx: Tx) {
   await tx.rfqLine.deleteMany();
   await tx.rfq.deleteMany();
   await tx.cheque.deleteMany();
+  await tx.offset.deleteMany();
   await tx.journalLine.deleteMany();
   await tx.journalEntry.deleteMany();
   await tx.creditNoteLine.deleteMany();
@@ -43,6 +44,8 @@ export async function clearAllData(tx: Tx) {
   await tx.purchaseOrder.deleteMany();
   await tx.moneyAccount.deleteMany();
   await tx.item.deleteMany();
+  // A customer can point at the supplier record of the same company.
+  await tx.customer.updateMany({ data: { supplierId: null } });
   await tx.customer.deleteMany();
   await tx.supplier.deleteMany();
   await tx.documentType.deleteMany({ where: { builtIn: false } });

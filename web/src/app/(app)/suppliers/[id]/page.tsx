@@ -6,7 +6,9 @@ import { canSeeMoney, currentUser } from "@/lib/auth";
 import { money } from "@/lib/format";
 import { getT } from "@/i18n/server";
 import { DateFilter, optionalDate } from "../../ledger/parts";
-import { supplierAccounts } from "@/lib/services/accounts";
+import { customerAccounts, supplierAccounts } from "@/lib/services/accounts";
+import { deleteOffset } from "../../customers/offset-actions";
+import { OffsetPanel } from "../../customers/offset-panel";
 import { updateSupplier } from "../actions";
 import { PendingCheques } from "../../cheques/pending";
 import { CURRENCIES, SupplierFields } from "../fields";
@@ -30,7 +32,10 @@ export default async function SupplierPage({ params, searchParams }: PageProps<"
   ]);
   if (!acc) notFound();
   const s = acc.supplier;
-  const deletes = userCan(user, "manage-money") ? new Map(acc.payments.map((p) => [p.number, deleteSupplierPayment.bind(null, p.id)])) : undefined;
+  const linked = s.customer ? (await customerAccounts({ id: s.customer.id }))[0] : null;
+  const deletes = userCan(user, "manage-money")
+    ? new Map([...acc.payments.map((p) => [p.number, deleteSupplierPayment.bind(null, p.id)] as const), ...s.offsets.map((o) => [o.number, deleteOffset.bind(null, o.id)] as const)])
+    : undefined;
   const unpaid = acc.accounts.flatMap((a) => a.bills.filter((b) => b.outstanding.gt(0) && b.key !== "opening").map((b) => ({ ...b, currency: a.currency })));
 
   return (
@@ -98,6 +103,13 @@ export default async function SupplierPage({ params, searchParams }: PageProps<"
               </Table>
             </Card>
           )}
+          <OffsetPanel
+            from="supplier"
+            customer={linked ? { id: linked.customer.id, name: linked.customer.name, account: linked } : null}
+            supplier={{ id: s.id, name: s.name, accounts: acc.accounts }}
+            canEdit={userCan(user, "edit:customers")}
+            canOffset={userCan(user, "edit:receivables") && userCan(user, "edit:payables")}
+          />
           <PendingCheques supplierId={s.id} />
           <Card title={t("Pay this supplier")}>
             <PaySupplierForm

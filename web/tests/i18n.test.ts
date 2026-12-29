@@ -16,6 +16,11 @@ describe("translation", () => {
     expect(t.message("Wrong email or password. Something else.")).toBe("البريد الإلكتروني أو كلمة المرور غير صحيحة. Something else.");
   });
 
+  it("translates offset messages and statement lines", () => {
+    expect(t.message("USD 1,500.00 is more than you owe Nile Co (USD 1,000.00).")).toBe("1,500.00 USD أكثر مما لـ Nile Co عندك (1,000.00 USD).");
+    expect(t.message("Offset against supplier Nile Co")).toBe("مقاصة مع المورد Nile Co");
+  });
+
   it("writes dates with Arabic month names", () => {
     expect(t.date(new Date("2026-10-08T00:00:00Z"))).toBe("08 أكتوبر 2026");
     expect(translator("en").date(new Date("2026-10-08T00:00:00Z"))).toBe("08 Oct 2026");
