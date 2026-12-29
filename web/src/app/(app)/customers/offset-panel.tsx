@@ -37,7 +37,7 @@ export async function OffsetPanel({
           <p className="mb-3 text-sm text-slate-600">{t("If you also buy from this company, link its supplier record. Both balances then show here and you can offset one against the other.")}</p>
           <ActionForm action={linkSupplier.bind(null, customer.id)}>
             <Select label={t("Supplier")} name="supplierId" placeholder={t("Choose a supplier")} options={free.map((s) => ({ value: s.id, label: `${s.name} (${s.currency})` }))} />
-            <Submit variant="secondary">{t(from === "customer" ? "Link supplier" : "Link customer")}</Submit>
+            <Submit variant="secondary">{t("Link supplier")}</Submit>
           </ActionForm>
         </Card>
       );
@@ -49,7 +49,7 @@ export async function OffsetPanel({
           <p className="mb-3 text-sm text-slate-600">{t("If you also sell to this company, link its customer record. Both balances then show together and you can offset one against the other.")}</p>
           <ActionForm action={linkCustomer.bind(null, supplier.id)}>
             <Select label={t("Customer")} name="customerId" placeholder={t("Choose a customer")} options={free.map((c) => ({ value: c.id, label: c.name }))} />
-            <Submit variant="secondary">{t(from === "customer" ? "Link supplier" : "Link customer")}</Submit>
+            <Submit variant="secondary">{t("Link customer")}</Submit>
           </ActionForm>
         </Card>
       );
