@@ -68,6 +68,7 @@ export const quotes: Record<string, string> = {
   "Confirm and reserve": "تأكيد وحجز",
   "Reserved": "محجوز",
   "Free": "متاح",
+  "Free after reservations": "المتاح بعد الحجز",
   "The valid-until date has passed, so these products are no longer reserved.": "انتهى تاريخ الصلاحية، فلم تعد هذه المنتجات محجوزة.",
   "These products are reserved for {customer} until {date}.": "هذه المنتجات محجوزة لـ {customer} حتى {date}.",
   "These products are reserved for {customer}.": "هذه المنتجات محجوزة لـ {customer}.",
