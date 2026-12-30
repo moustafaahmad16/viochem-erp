@@ -2,7 +2,9 @@ import { ButtonLink, Card, PageHeader, RowLink, Table } from "@/components/ui";
 import { db } from "@/lib/db";
 import { getT } from "@/i18n/server";
 import { ListSearch, Pager } from "@/components/list-tools";
-import { idsMatching, numberForms, PAGE_SIZE, pageParam, pageWindow, queryParam } from "@/lib/paging";
+import { idsMatching, numberForms, PAGE_SIZE, pageParam, pageWindow, queryParam, slicePage } from "@/lib/paging";
+import { sortByParam, sortParam } from "@/lib/sorting";
+import { SortTh } from "@/components/sort-heading";
 import type { CustomerRequestStatus, Prisma } from "@prisma/client";
 import { listHref } from "@/lib/format";
 import { RequestStatusBadge } from "./status";
@@ -30,10 +32,15 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
     const customers = idsMatching(await db.customer.findMany({ select: { id: true, name: true } }), search);
     where.OR = [{ customerId: { in: customers } }, ...numberForms(search).flatMap((n) => [{ number: { contains: n } }, { quote: { number: { contains: n } } }])];
   }
-  const [total, requests] = await Promise.all([
+  // How many of a request's products were not offered on its quotation.
+  const notOffered = (r: { lines: { gapQty: { toString(): string } | null }[] }) => r.lines.filter((l) => l.gapQty && Number(l.gapQty.toString()) > 0).length;
+  const sort = sortParam(params, ["number", "customer", "date", "products", "missing", "status", "quote"] as const);
+  const [total, found] = await Promise.all([
     db.customerRequest.count({ where }),
-    db.customerRequest.findMany({ where, include: { customer: true, quote: true, lines: true }, orderBy: [{ date: "desc" }, { id: "desc" }], ...pageWindow(page) }),
+    db.customerRequest.findMany({ where, include: { customer: true, quote: true, lines: true }, orderBy: [{ date: "desc" }, { id: "desc" }], ...(sort ? {} : pageWindow(page)) }),
   ]);
+  // Sorted by a column: the whole list is sorted, then this page of it is shown.
+  const requests = sort ? slicePage(sortByParam(found, sort, { number: (r) => r.number, customer: (r) => r.customer.name, date: (r) => r.date, products: (r) => r.lines.length, missing: (r) => (r.status === "CONVERTED" ? notOffered(r) : null), status: (r) => r.status, quote: (r) => r.quote?.number }), page) : found;
 
   return (
     <>
@@ -60,11 +67,11 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
       <div className="mb-3"><ListSearch placeholder={t("Search by customer or request number")} /></div>
       <Card padded={false}>
         <Table
-          head={<tr><th>{t("Request")}</th><th>{t("Customer")}</th><th>{t("Date")}</th><th className="num">{t("Products")}</th><th className="num">{t("Not offered")}</th><th>{t("Status")}</th><th>{t("Quotation")}</th></tr>}
+          head={<tr><SortTh by="number">{t("Request")}</SortTh><SortTh by="customer">{t("Customer")}</SortTh><SortTh by="date" newest>{t("Date")}</SortTh><SortTh by="products" num>{t("Products")}</SortTh><SortTh by="missing" num>{t("Not offered")}</SortTh><SortTh by="status">{t("Status")}</SortTh><SortTh by="quote">{t("Quotation")}</SortTh></tr>}
           empty={search ? t("No customer requests match “{text}”.", { text: search }) : t("No customer requests here.")}
         >
           {requests.map((r) => {
-            const missing = r.lines.filter((l) => l.gapQty && Number(l.gapQty.toString()) > 0).length;
+            const missing = notOffered(r);
             return (
               <tr key={r.id} className="hover:bg-slate-50">
                 <td><RowLink href={`/requests/${r.id}`}>{r.number}</RowLink></td>

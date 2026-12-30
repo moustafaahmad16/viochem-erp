@@ -11,6 +11,8 @@ import { runHealthCheck } from "@/lib/services/health";
 import { appliedMigrations, migrationLabel, recentChanges, systemInfo } from "@/lib/services/updates";
 import { Pager } from "@/components/list-tools";
 import { pageParam, pageWindow, PAGE_SIZE } from "@/lib/paging";
+import { sortParam } from "@/lib/sorting";
+import { SortTh } from "@/components/sort-heading";
 import { ACTIVITY_KINDS, activityHref } from "@/lib/services/activity";
 import { deleteSeenErrors, lockAdmin, markErrorsSeen } from "./actions";
 import { UnlockForm } from "./unlock";
@@ -87,6 +89,12 @@ type Params = Record<string, string | string[] | undefined>;
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
 
 /** Who did what: every document created, posted, cancelled or deleted, payments, and settings changed. Newest first. */
+function activityOrder(sp: Params) {
+  const sort = sortParam(sp, ["when", "who", "what"] as const);
+  if (!sort || sort.by === "when") return [{ id: sort?.order ?? "desc" }];
+  return [sort.by === "who" ? { userName: sort.order } : { action: sort.order }, { id: "desc" as const }];
+}
+
 async function Activity({ t, sp }: { t: T; sp: Params }) {
   const user = one(sp.user);
   const kind = one(sp.kind);
@@ -98,7 +106,8 @@ async function Activity({ t, sp }: { t: T; sp: Params }) {
     ...(q ? { OR: [{ ref: { contains: q } }, { detail: { contains: q } }, { action: { contains: q } }] } : {}),
   };
   const [rows, total, names] = await Promise.all([
-    db.activityLog.findMany({ where, orderBy: { id: "desc" }, ...pageWindow(page) }),
+    // The log can be long: a column title sorts it in the database, newest first among equals.
+    db.activityLog.findMany({ where, orderBy: activityOrder(sp), ...pageWindow(page) }),
     db.activityLog.count({ where }),
     db.activityLog.findMany({ distinct: ["userName"], select: { userName: true }, orderBy: { userName: "asc" } }),
   ]);
@@ -126,7 +135,7 @@ async function Activity({ t, sp }: { t: T; sp: Params }) {
       }
     >
       <Table
-        head={<tr><th>{t("When")}</th><th>{t("Who")}</th><th>{t("What")}</th></tr>}
+        head={<tr><SortTh by="when" newest>{t("When")}</SortTh><SortTh by="who">{t("Who")}</SortTh><SortTh by="what">{t("What")}</SortTh></tr>}
         empty={user || kind || q ? t("Nothing matches.") : t("Nothing yet. From now on, every document created, posted, cancelled or deleted shows here with who did it.")}
       >
         {rows.map((r) => {

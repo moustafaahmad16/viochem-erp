@@ -7,7 +7,9 @@ import { monthRange, monthsSince } from "@/lib/dates";
 import { listHref, money } from "@/lib/format";
 import { getT } from "@/i18n/server";
 import { ListSearch, Pager } from "@/components/list-tools";
-import { idsMatching, numberForms, PAGE_SIZE, pageParam, pageWindow, queryParam } from "@/lib/paging";
+import { idsMatching, numberForms, PAGE_SIZE, pageParam, pageWindow, queryParam, slicePage } from "@/lib/paging";
+import { sortByParam, sortParam } from "@/lib/sorting";
+import { SortTh } from "@/components/sort-heading";
 import type { Prisma } from "@prisma/client";
 import { EtaBadge, InvoiceKindBadge, InvoiceNumber, InvoiceStatusBadge } from "./status";
 
@@ -43,11 +45,17 @@ export default async function InvoicesPage({ searchParams }: PageProps<"/invoice
     const customers = idsMatching(await db.customer.findMany({ select: { id: true, name: true } }), q);
     where.OR = [{ customerId: { in: customers } }, ...numberForms(q).flatMap((n) => [{ number: { contains: n } }, { deliveryNoteNo: { contains: n } }])];
   }
-  const [first, total, invoices] = await Promise.all([
+  // Sorted by a column: the whole list is sorted, then this page of it is shown.
+  const sort = sortParam(params, ["number", "customer", "kind", "date", "deliveryNote", "status", "eta", "total"] as const);
+  const [first, total, found] = await Promise.all([
     db.invoice.aggregate({ _min: { date: true } }),
     db.invoice.count({ where }),
-    db.invoice.findMany({ where, include: { customer: true, lines: true }, orderBy: [{ date: "desc" }, { id: "desc" }], ...pageWindow(page) }),
+    db.invoice.findMany({ where, include: { customer: true, lines: true }, orderBy: [{ date: "desc" }, { id: "desc" }], ...(sort ? {} : pageWindow(page)) }),
   ]);
+  const due = (i: (typeof found)[number]) => invoiceTotals(i.lines, i.vatRate.toString(), i.whtRate.toString()).due;
+  const invoices = sort
+    ? slicePage(sortByParam(found, sort, { number: (i) => i.number, customer: (i) => i.customer.name, kind: (i) => i.kind, date: (i) => i.date, deliveryNote: (i) => i.deliveryNoteNo, status: (i) => i.status, eta: (i) => (i.kind === "TAXED" && i.status !== "DRAFT" ? i.etaStatus : null), total: due }), page)
+    : found;
 
   return (
     <>
@@ -78,7 +86,7 @@ export default async function InvoicesPage({ searchParams }: PageProps<"/invoice
       <BulkPrint kind="invoices">
       <Card padded={false}>
         <Table
-          head={<tr><th className="w-8"><SelectAllBox ids={invoices.filter((i) => i.status !== "DRAFT").map((i) => i.id)} /></th><th>{t("Invoice")}</th><th>{t("Customer")}</th><th>{t("Type")}</th><th>{t("Date")}</th><th>{t("Delivery note no.")}</th><th>{t("Status")}</th><th>{t("E-invoice")}</th><th className="num">{t("Total (EGP)")}</th></tr>}
+          head={<tr><th className="w-8"><SelectAllBox ids={invoices.filter((i) => i.status !== "DRAFT").map((i) => i.id)} /></th><SortTh by="number">{t("Invoice")}</SortTh><SortTh by="customer">{t("Customer")}</SortTh><SortTh by="kind">{t("Type")}</SortTh><SortTh by="date" newest>{t("Date")}</SortTh><SortTh by="deliveryNote">{t("Delivery note no.")}</SortTh><SortTh by="status">{t("Status")}</SortTh><SortTh by="eta">{t("E-invoice")}</SortTh><SortTh by="total" num>{t("Total (EGP)")}</SortTh></tr>}
           empty={q ? t("No invoices match “{text}”.", { text: q }) : t("No invoices here.")}
         >
           {invoices.map((i) => (
@@ -92,7 +100,7 @@ export default async function InvoicesPage({ searchParams }: PageProps<"/invoice
               <td><InvoiceStatusBadge status={i.status} /></td>
               <td>{i.status !== "DRAFT" && (i.kind === "TAXED" ? <EtaBadge status={i.etaStatus} /> : <span className="text-xs text-slate-400">—</span>)}</td>
               <td className="num">
-                {money(invoiceTotals(i.lines, i.vatRate.toString(), i.whtRate.toString()).due)}
+                {money(due(i))}
                 {i.whtRate.gt(0) && <div className="text-xs text-slate-500">{t("after {rate}% WHT", { rate: i.whtRate.toString() })}</div>}
               </td>
             </tr>

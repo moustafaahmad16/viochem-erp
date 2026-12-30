@@ -6,7 +6,9 @@ import { monthRange, monthsSince } from "@/lib/dates";
 import { listHref } from "@/lib/format";
 import { getT } from "@/i18n/server";
 import { ListSearch, Pager } from "@/components/list-tools";
-import { idsMatching, numberForms, PAGE_SIZE, pageParam, pageWindow, queryParam } from "@/lib/paging";
+import { idsMatching, numberForms, PAGE_SIZE, pageParam, pageWindow, queryParam, slicePage } from "@/lib/paging";
+import { sortByParam, sortParam } from "@/lib/sorting";
+import { SortTh } from "@/components/sort-heading";
 import { RfqStatusBadge } from "./status";
 
 export async function generateMetadata() {
@@ -38,11 +40,14 @@ export default async function RfqsPage({ searchParams }: PageProps<"/rfqs">) {
       ...numberForms(search).map((n) => ({ number: { contains: n } })),
     ];
   }
-  const [first, total, rfqs] = await Promise.all([
+  const sort = sortParam(params, ["number", "products", "date", "replyBy", "neededBy", "replies", "status"] as const);
+  const [first, total, found] = await Promise.all([
     db.rfq.aggregate({ _min: { date: true } }),
     db.rfq.count({ where }),
-    db.rfq.findMany({ where, include: { lines: { include: { item: true } }, suppliers: true }, orderBy: [{ date: "desc" }, { id: "desc" }], ...pageWindow(page) }),
+    db.rfq.findMany({ where, include: { lines: { include: { item: true } }, suppliers: true }, orderBy: [{ date: "desc" }, { id: "desc" }], ...(sort ? {} : pageWindow(page)) }),
   ]);
+  // Sorted by a column: the whole list is sorted, then this page of it is shown.
+  const rfqs = sort ? slicePage(sortByParam(found, sort, { number: (r) => r.number, products: (r) => r.lines[0]?.item.name, date: (r) => r.date, replyBy: (r) => r.replyBy, neededBy: (r) => r.neededBy, replies: (r) => r.suppliers.filter((s) => s.repliedAt).length, status: (r) => r.status }), page) : found;
 
   return (
     <>
@@ -65,7 +70,7 @@ export default async function RfqsPage({ searchParams }: PageProps<"/rfqs">) {
       <div className="mb-3"><ListSearch placeholder={t("Search by supplier, product or request number")} /></div>
       <Card padded={false}>
         <Table
-          head={<tr><th>{t("Request")}</th><th>{t("Products")}</th><th>{t("Date")}</th><th>{t("Reply by")}</th><th>{t("Needed by")}</th><th className="num">{t("Replies")}</th><th>{t("Status")}</th></tr>}
+          head={<tr><SortTh by="number">{t("Request")}</SortTh><SortTh by="products">{t("Products")}</SortTh><SortTh by="date" newest>{t("Date")}</SortTh><SortTh by="replyBy" newest>{t("Reply by")}</SortTh><SortTh by="neededBy" newest>{t("Needed by")}</SortTh><SortTh by="replies" num>{t("Replies")}</SortTh><SortTh by="status">{t("Status")}</SortTh></tr>}
           empty={search ? t("No requests match “{text}”.", { text: search }) : t("No requests here.")}
         >
           {rfqs.map((r) => {

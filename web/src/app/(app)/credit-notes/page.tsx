@@ -6,7 +6,9 @@ import type { Prisma } from "@prisma/client";
 import { creditTotals } from "@/lib/services/credits";
 import { getT } from "@/i18n/server";
 import { ListSearch, Pager } from "@/components/list-tools";
-import { idsMatching, numberForms, PAGE_SIZE, pageParam, pageWindow, queryParam } from "@/lib/paging";
+import { idsMatching, numberForms, PAGE_SIZE, pageParam, pageWindow, queryParam, slicePage } from "@/lib/paging";
+import { sortByParam, sortParam } from "@/lib/sorting";
+import { SortTh } from "@/components/sort-heading";
 import { EtaBadge, InvoiceStatusBadge } from "../invoices/status";
 
 export async function generateMetadata() {
@@ -31,10 +33,13 @@ export default async function CreditNotesPage({ searchParams }: PageProps<"/cred
     const customers = idsMatching(await db.customer.findMany({ select: { id: true, name: true } }), search);
     where.OR = [{ customerId: { in: customers } }, ...numberForms(search).flatMap((n) => [{ number: { contains: n } }, { invoice: { number: { contains: n } } }])];
   }
-  const [total, notes] = await Promise.all([
+  const sort = sortParam(params, ["number", "invoice", "customer", "date", "status", "eta", "total"] as const);
+  const [total, found] = await Promise.all([
     db.creditNote.count({ where }),
-    db.creditNote.findMany({ where, include: { customer: true, invoice: true, lines: true }, orderBy: [{ date: "desc" }, { id: "desc" }], ...pageWindow(page) }),
+    db.creditNote.findMany({ where, include: { customer: true, invoice: true, lines: true }, orderBy: [{ date: "desc" }, { id: "desc" }], ...(sort ? {} : pageWindow(page)) }),
   ]);
+  // Sorted by a column: the whole list is sorted, then this page of it is shown.
+  const notes = sort ? slicePage(sortByParam(found, sort, { number: (n) => n.number, invoice: (n) => n.invoice.number, customer: (n) => n.customer.name, date: (n) => n.date, status: (n) => n.status, eta: (n) => (n.status !== "DRAFT" ? n.etaStatus : null), total: (n) => creditTotals(n).total }), page) : found;
 
   return (
     <>
@@ -54,7 +59,7 @@ export default async function CreditNotesPage({ searchParams }: PageProps<"/cred
       <BulkPrint kind="credit-notes">
       <Card padded={false}>
         <Table
-          head={<tr><th className="w-8"><SelectAllBox ids={notes.filter((n) => n.status !== "DRAFT").map((n) => n.id)} /></th><th>{t("Credit note")}</th><th>{t("Invoice")}</th><th>{t("Customer")}</th><th>{t("Date")}</th><th>{t("Status")}</th><th>{t("E-invoice")}</th><th className="num">{t("Total (EGP)")}</th></tr>}
+          head={<tr><th className="w-8"><SelectAllBox ids={notes.filter((n) => n.status !== "DRAFT").map((n) => n.id)} /></th><SortTh by="number">{t("Credit note")}</SortTh><SortTh by="invoice">{t("Invoice")}</SortTh><SortTh by="customer">{t("Customer")}</SortTh><SortTh by="date" newest>{t("Date")}</SortTh><SortTh by="status">{t("Status")}</SortTh><SortTh by="eta">{t("E-invoice")}</SortTh><SortTh by="total" num>{t("Total (EGP)")}</SortTh></tr>}
           empty={search ? t("No credit notes match “{text}”.", { text: search }) : t("No credit notes here.")}
         >
           {notes.map((n) => (

@@ -5,7 +5,9 @@ import { listHref, qty } from "@/lib/format";
 import type { Prisma } from "@prisma/client";
 import { getT } from "@/i18n/server";
 import { ListSearch, Pager } from "@/components/list-tools";
-import { idsMatching, numberForms, PAGE_SIZE, pageParam, pageWindow, queryParam } from "@/lib/paging";
+import { idsMatching, numberForms, PAGE_SIZE, pageParam, pageWindow, queryParam, slicePage } from "@/lib/paging";
+import { sortByParam, sortParam } from "@/lib/sorting";
+import { SortTh } from "@/components/sort-heading";
 import { InvoiceNumber } from "../invoices/status";
 import { DeliveryNoteStatusBadge } from "./status";
 
@@ -39,15 +41,18 @@ export default async function DeliveryNotesPage({ searchParams }: PageProps<"/de
       ...numberForms(search).flatMap((n) => [{ number: { contains: n } }, { quote: { number: { contains: n } } }, { invoice: { number: { contains: n } } }]),
     ];
   }
-  const [total, notes] = await Promise.all([
+  const sort = sortParam(params, ["number", "customer", "date", "products", "quote", "status", "invoice"] as const);
+  const [total, found] = await Promise.all([
     db.deliveryNote.count({ where }),
     db.deliveryNote.findMany({
       where,
       include: { customer: true, quote: true, invoice: true, lines: { include: { item: true } } },
       orderBy: [{ date: "desc" }, { id: "desc" }],
-      ...pageWindow(page),
+      ...(sort ? {} : pageWindow(page)),
     }),
   ]);
+  // Sorted by a column: the whole list is sorted, then this page of it is shown.
+  const notes = sort ? slicePage(sortByParam(found, sort, { number: (n) => n.number, customer: (n) => n.customer.name, date: (n) => n.date, products: (n) => n.lines[0]?.item.name, quote: (n) => n.quote.number, status: (n) => n.status, invoice: (n) => n.invoice?.number }), page) : found;
 
   return (
     <>
@@ -67,7 +72,7 @@ export default async function DeliveryNotesPage({ searchParams }: PageProps<"/de
       <BulkPrint kind="delivery-notes">
       <Card padded={false}>
         <Table
-          head={<tr><th className="w-8"><SelectAllBox ids={notes.map((n) => n.id)} /></th><th>{t("Delivery note")}</th><th>{t("Customer")}</th><th>{t("Date")}</th><th>{t("Products")}</th><th>{t("Quotation")}</th><th>{t("Status")}</th><th>{t("Invoice")}</th></tr>}
+          head={<tr><th className="w-8"><SelectAllBox ids={notes.map((n) => n.id)} /></th><SortTh by="number">{t("Delivery note")}</SortTh><SortTh by="customer">{t("Customer")}</SortTh><SortTh by="date" newest>{t("Date")}</SortTh><SortTh by="products">{t("Products")}</SortTh><SortTh by="quote">{t("Quotation")}</SortTh><SortTh by="status">{t("Status")}</SortTh><SortTh by="invoice">{t("Invoice")}</SortTh></tr>}
           empty={search ? t("No delivery notes match “{text}”.", { text: search }) : t("No delivery notes here.")}
         >
           {notes.map((n) => {

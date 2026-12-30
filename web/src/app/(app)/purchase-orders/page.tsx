@@ -8,7 +8,9 @@ import { listHref, money, pct } from "@/lib/format";
 import { orderProgress } from "@/lib/services/orders";
 import { getT } from "@/i18n/server";
 import { ListSearch, Pager } from "@/components/list-tools";
-import { idsMatching, numberForms, PAGE_SIZE, pageParam, pageWindow, queryParam } from "@/lib/paging";
+import { idsMatching, numberForms, PAGE_SIZE, pageParam, pageWindow, queryParam, slicePage } from "@/lib/paging";
+import { sortByParam, sortParam } from "@/lib/sorting";
+import { SortTh } from "@/components/sort-heading";
 import { OrderStatusBadge } from "./status";
 
 export async function generateMetadata() {
@@ -35,11 +37,14 @@ export default async function PurchaseOrdersPage({ searchParams }: PageProps<"/p
     const suppliers = idsMatching(await db.supplier.findMany({ select: { id: true, name: true } }), search);
     where.OR = [{ supplierId: { in: suppliers } }, ...numberForms(search).map((n) => ({ number: { contains: n } }))];
   }
-  const [first, total, orders] = await Promise.all([
+  const sort = sortParam(params, ["number", "supplier", "date", "expected", "total", "shipped", "status"] as const);
+  const [first, total, found] = await Promise.all([
     db.purchaseOrder.aggregate({ _min: { date: true } }),
     db.purchaseOrder.count({ where }),
-    db.purchaseOrder.findMany({ where, include: { supplier: true, lines: { include: { shipmentLines: true } } }, orderBy: [{ date: "desc" }, { id: "desc" }], ...pageWindow(page) }),
+    db.purchaseOrder.findMany({ where, include: { supplier: true, lines: { include: { shipmentLines: true } } }, orderBy: [{ date: "desc" }, { id: "desc" }], ...(sort ? {} : pageWindow(page)) }),
   ]);
+  // Sorted by a column: the whole list is sorted, then this page of it is shown.
+  const orders = sort ? slicePage(sortByParam(found, sort, { number: (o) => o.number, supplier: (o) => o.supplier.name, date: (o) => o.date, expected: (o) => o.expectedDate, total: (o) => orderProgress(o).value, shipped: (o) => orderProgress(o).percentShipped, status: (o) => o.status }), page) : found;
 
   return (
     <>
@@ -66,13 +71,13 @@ export default async function PurchaseOrdersPage({ searchParams }: PageProps<"/p
           head={
             <tr>
               <th className="w-8"><SelectAllBox ids={orders.map((o) => o.id)} /></th>
-              <th>{t("Order")}</th>
-              <th>{t("Supplier")}</th>
-              <th>{t("Date")}</th>
-              <th>{t("Expected")}</th>
-              <th className="num">{t("Total")}</th>
-              <th className="num">{t("Shipped")}</th>
-              <th>{t("Status")}</th>
+              <SortTh by="number">{t("Order")}</SortTh>
+              <SortTh by="supplier">{t("Supplier")}</SortTh>
+              <SortTh by="date" newest>{t("Date")}</SortTh>
+              <SortTh by="expected" newest>{t("Expected")}</SortTh>
+              <SortTh by="total" num>{t("Total")}</SortTh>
+              <SortTh by="shipped" num>{t("Shipped")}</SortTh>
+              <SortTh by="status">{t("Status")}</SortTh>
             </tr>
           }
           empty={search ? t("No purchase orders match “{text}”.", { text: search }) : t("No purchase orders here.")}

@@ -5,6 +5,8 @@ import { Card, PageHeader, Table } from "@/components/ui";
 import { getT } from "@/i18n/server";
 import { Pager } from "@/components/list-tools";
 import { PAGE_SIZE, pageParam, slicePage } from "@/lib/paging";
+import { sortByParam, sortParam } from "@/lib/sorting";
+import { SortTh } from "@/components/sort-heading";
 import { currentUser } from "@/lib/auth";
 import { parseInputDate, toInputDate, today } from "@/lib/dates";
 import { db } from "@/lib/db";
@@ -73,8 +75,8 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/expense
             </Table>
           </Card>
           <Card title={t("Each expense")} padded={false}>
-            <Table head={<tr><th>{t("Date")}</th><th>{t("Expense")}</th><th>{t("Paid from")}</th><th className="num">{t("Amount")}</th><th className="num">{t("VAT")}</th><th /></tr>} empty={t("No expenses in these dates.")} footer={vat.gt(0) && <tr><td colSpan={4}>{t("VAT you can reclaim")}</td><td className="num">{money(vat)}</td><td /></tr>}>
-              {slicePage(expenses, pageParam(sp)).map((e) => (
+            <Table head={<tr><SortTh by="date" newest>{t("Date")}</SortTh><SortTh by="expense">{t("Expense")}</SortTh><SortTh by="paidFrom">{t("Paid from")}</SortTh><SortTh by="amount" num>{t("Amount")}</SortTh><SortTh by="vat" num>{t("VAT")}</SortTh><th /></tr>} empty={t("No expenses in these dates.")} footer={vat.gt(0) && <tr><td colSpan={4}>{t("VAT you can reclaim")}</td><td className="num">{money(vat)}</td><td /></tr>}>
+              {slicePage(sortByParam(expenses, sortParam(sp, ["date", "expense", "paidFrom", "amount", "vat"] as const), { date: (e) => e.date, expense: (e) => t(categoryOf(e)), paidFrom: (e) => e.account?.name, amount: (e) => e.amount, vat: (e) => (e.vat.isZero() ? null : e.vat) }), pageParam(sp)).map((e) => (
                 <tr key={e.id}>
                   <td>{t.date(e.date)}</td>
                   <td>

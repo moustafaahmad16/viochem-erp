@@ -7,7 +7,9 @@ import { supplierBill } from "@/lib/costing";
 import { db } from "@/lib/db";
 import { monthRange, monthsSince } from "@/lib/dates";
 import { getT } from "@/i18n/server";
-import { idsMatching, numberForms, PAGE_SIZE, pageParam, pageWindow, queryParam } from "@/lib/paging";
+import { idsMatching, numberForms, PAGE_SIZE, pageParam, pageWindow, queryParam, slicePage } from "@/lib/paging";
+import { sortByParam, sortParam } from "@/lib/sorting";
+import { SortTh } from "@/components/sort-heading";
 import { money } from "@/lib/format";
 import { StatusBadge } from "../shipments/status";
 
@@ -26,12 +28,15 @@ export default async function LocalPurchasesPage({ searchParams }: PageProps<"/l
     const suppliers = idsMatching(await db.supplier.findMany({ select: { id: true, name: true } }), search);
     where.OR = [{ supplierId: { in: suppliers } }, ...numberForms(search).flatMap((n) => [{ ref: { contains: n } }, { supplierInvoiceNo: { contains: n } }])];
   }
-  const [first, total, purchases, waiting] = await Promise.all([
+  const sort = sortParam(params, ["ref", "supplier", "ordered", "received", "status", "total"] as const);
+  const [first, total, found, waiting] = await Promise.all([
     db.shipment.aggregate({ where: { local: true }, _min: { orderDate: true } }),
     db.shipment.count({ where }),
-    db.shipment.findMany({ where, include: { supplier: true, lines: true }, orderBy: [{ orderDate: "desc" }, { id: "desc" }], ...pageWindow(page) }),
+    db.shipment.findMany({ where, include: { supplier: true, lines: true }, orderBy: [{ orderDate: "desc" }, { id: "desc" }], ...(sort ? {} : pageWindow(page)) }),
     db.shipment.count({ where: { local: true, status: { not: "RECEIVED" } } }),
   ]);
+  // Sorted by a column: the whole list is sorted, then this page of it is shown.
+  const purchases = sort ? slicePage(sortByParam(found, sort, { ref: (p) => p.ref, supplier: (p) => p.supplier.name, ordered: (p) => p.orderDate, received: (p) => p.arrivalDate, status: (p) => p.status, total: (p) => (sees ? supplierBill(p).total : null) }), page) : found;
   const t = await getT();
   const sees = await canSeeMoney();
 
@@ -44,7 +49,7 @@ export default async function LocalPurchasesPage({ searchParams }: PageProps<"/l
       </div>
       <Card padded={false}>
         <Table
-          head={<tr><th>{t("Purchase")}</th><th>{t("Supplier")}</th><th>{t("Ordered")}</th><th>{t("Received")}</th><th>{t("Status")}</th>{sees && <th className="num">{t("Total with VAT (EGP)")}</th>}</tr>}
+          head={<tr><SortTh by="ref">{t("Purchase")}</SortTh><SortTh by="supplier">{t("Supplier")}</SortTh><SortTh by="ordered" newest>{t("Ordered")}</SortTh><SortTh by="received" newest>{t("Received")}</SortTh><SortTh by="status">{t("Status")}</SortTh>{sees && <SortTh by="total" num>{t("Total with VAT (EGP)")}</SortTh>}</tr>}
           empty={search ? t("No local purchases match “{text}”.", { text: search }) : t("No local purchases yet. Add one when you buy from a supplier in Egypt.")}
         >
           {purchases.map((p) => (
