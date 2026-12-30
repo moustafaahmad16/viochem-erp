@@ -12,6 +12,8 @@ import { canSeeMoney } from "@/lib/auth";
 import { ListSearch, Pager } from "@/components/list-tools";
 import { listHref } from "@/lib/format";
 import { nameMatches, PAGE_SIZE, pageParam, queryParam, slicePage } from "@/lib/paging";
+import { sortByParam, sortParam } from "@/lib/sorting";
+import { SortTh } from "@/components/sort-heading";
 import { createCustomer } from "./actions";
 import { CustomerFields } from "./fields";
 
@@ -37,7 +39,9 @@ export default async function CustomersPage({ searchParams }: PageProps<"/custom
   const page = pageParam(params);
   // Each keeps its place in the whole ranking, so a search still shows where it stands.
   const ranking = (await customerRanking(sort)).map((r, i) => ({ ...r, rank: i + 1 }));
-  const rows = search ? ranking.filter((r) => nameMatches(r.name, search)) : ranking;
+  // A column title sorts the list by that column (money columns only for a role that sees money).
+  const by = sortParam(params, sees ? (["rank", "name", "sales", "margin", "invoices", "lastInvoice", "balance", "overdue"] as const) : (["name", "invoices", "lastInvoice"] as const));
+  const rows = sortByParam(search ? ranking.filter((r) => nameMatches(r.name, search)) : ranking, by, { rank: (r) => r.rank, name: (r) => r.name, sales: (r) => r.sales, margin: (r) => r.margin, invoices: (r) => r.invoices, lastInvoice: (r) => r.lastInvoice, balance: (r) => r.balance, overdue: (r) => r.overdue });
   const shown = slicePage(rows, page);
   const total = (k: "sales" | "margin" | "balance" | "overdue") => rows.reduce((s, r) => s.plus(r[k]), new Decimal(0));
   const pill = (on: boolean) => `rounded-full px-3 py-1 text-sm ${on ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-200"}`;
@@ -68,14 +72,14 @@ export default async function CustomersPage({ searchParams }: PageProps<"/custom
           head={
             <tr>
               {sees && <th className="w-8"><SelectAllBox ids={shown.map((r) => r.id)} /></th>}
-              {ranked && <th className="num">#</th>}
-              <th>{t("Customer")}</th>
-              {sees && <th className="num">{t("Sales (EGP)")}</th>}
-              {sees && <th className="num">{t("Margin (EGP)")}</th>}
-              <th className="num">{t("Invoices")}</th>
-              <th>{t("Last invoice")}</th>
-              {sees && <th className="num">{t("Balance (EGP)")}</th>}
-              {sees && <th className="num">{t("Overdue (EGP)")}</th>}
+              {ranked && <SortTh by="rank" className="num w-12">#</SortTh>}
+              <SortTh by="name">{t("Customer")}</SortTh>
+              {sees && <SortTh by="sales" num>{t("Sales (EGP)")}</SortTh>}
+              {sees && <SortTh by="margin" num>{t("Margin (EGP)")}</SortTh>}
+              <SortTh by="invoices" num>{t("Invoices")}</SortTh>
+              <SortTh by="lastInvoice" newest>{t("Last invoice")}</SortTh>
+              {sees && <SortTh by="balance" num>{t("Balance (EGP)")}</SortTh>}
+              {sees && <SortTh by="overdue" num>{t("Overdue (EGP)")}</SortTh>}
             </tr>
           }
           empty={search ? t("No customers match “{text}”.", { text: search }) : t("No customers yet.")}

@@ -108,3 +108,32 @@ input, select, textarea {
 .grid > * {
   min-width: 0;
 }
+
+/*
+ * A list table's column titles sort it (TableSort, or SortTh's links on a list split into pages).
+ * A faint ↕ shows a title can be clicked; ▲ or ▼ shows the column the list is sorted by.
+ */
+table[data-cards] th[data-sortable] {
+  cursor: pointer;
+  user-select: none;
+}
+table[data-cards] th[data-sortable]:hover {
+  color: var(--color-slate-900);
+}
+table[data-cards] th[data-sortable]::after {
+  content: "↕";
+  margin-inline-start: 4px;
+  color: var(--color-slate-300);
+}
+table[data-cards] th[data-sortable][aria-sort]::after {
+  color: var(--color-slate-900);
+}
+table[data-cards] th[data-sortable][aria-sort="ascending"]::after {
+  content: "▲";
+}
+table[data-cards] th[data-sortable][aria-sort="descending"]::after {
+  content: "▼";
+}
+table[data-cards] th[data-sortable][aria-sort] {
+  color: var(--color-slate-900);
+}

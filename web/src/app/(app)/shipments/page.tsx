@@ -8,7 +8,9 @@ import { db } from "@/lib/db";
 import { monthRange, monthsSince } from "@/lib/dates";
 import { getT } from "@/i18n/server";
 import { ListSearch, Pager } from "@/components/list-tools";
-import { idsMatching, numberForms, PAGE_SIZE, pageParam, pageWindow, queryParam } from "@/lib/paging";
+import { idsMatching, numberForms, PAGE_SIZE, pageParam, pageWindow, queryParam, slicePage } from "@/lib/paging";
+import { sortByParam, sortParam } from "@/lib/sorting";
+import { SortTh } from "@/components/sort-heading";
 import { money } from "@/lib/format";
 import { StatusBadge } from "./status";
 
@@ -28,13 +30,21 @@ export default async function ShipmentsPage({ searchParams }: PageProps<"/shipme
     const suppliers = idsMatching(await db.supplier.findMany({ select: { id: true, name: true } }), search);
     where.OR = [{ supplierId: { in: suppliers } }, ...numberForms(search).flatMap((n) => [{ ref: { contains: n } }, { supplierInvoiceNo: { contains: n } }])];
   }
-  const [first, total, shipments] = await Promise.all([
+  // What a shipment cost landed here, in pounds: its goods at the exchange rate and the charges that add to cost.
+  const landed = (s: { lines: { qty: { toString(): string }; unitPrice: { toString(): string } }[]; fxRate: { toString(): string }; charges: (Parameters<typeof addsToCost>[0] & { amountEgp: { toString(): string } })[] }) => {
+    const goods = s.lines.reduce((sum, l) => sum.plus(new Decimal(l.qty.toString()).times(l.unitPrice.toString())), new Decimal(0)).times(s.fxRate.toString());
+    return s.charges.filter(addsToCost).reduce((sum, c) => sum.plus(c.amountEgp.toString()), goods);
+  };
+  const sees = await canSeeMoney();
+  const sort = sortParam(params, ["ref", "supplier", "ordered", "expected", "status", "cost"] as const);
+  const [first, total, found] = await Promise.all([
     db.shipment.aggregate({ where: { local: false }, _min: { orderDate: true } }),
     db.shipment.count({ where }),
-    db.shipment.findMany({ where, include: { supplier: true, lines: true, charges: true }, orderBy: [{ orderDate: "desc" }, { id: "desc" }], ...pageWindow(page) }),
+    db.shipment.findMany({ where, include: { supplier: true, lines: true, charges: true }, orderBy: [{ orderDate: "desc" }, { id: "desc" }], ...(sort ? {} : pageWindow(page)) }),
   ]);
+  // Sorted by a column: the whole list is sorted, then this page of it is shown.
+  const shipments = sort ? slicePage(sortByParam(found, sort, { ref: (s) => s.ref, supplier: (s) => s.supplier.name, ordered: (s) => s.orderDate, expected: (s) => (s.status === "RECEIVED" ? s.arrivalDate : s.eta), status: (s) => s.status, cost: (s) => (sees ? landed(s) : null) }), page) : found;
   const t = await getT();
-  const sees = await canSeeMoney();
   const open = await db.shipment.count({ where: { local: false, status: { not: "RECEIVED" } } });
 
   return (
@@ -46,12 +56,11 @@ export default async function ShipmentsPage({ searchParams }: PageProps<"/shipme
       </div>
       <Card padded={false}>
         <Table
-          head={<tr><th>{t("Shipment")}</th><th>{t("Supplier")}</th><th>{t("Ordered")}</th><th>{t("Expected")}</th><th>{t("Status")}</th>{sees && <th className="num">{t("Landed cost (EGP)")}</th>}</tr>}
+          head={<tr><SortTh by="ref">{t("Shipment")}</SortTh><SortTh by="supplier">{t("Supplier")}</SortTh><SortTh by="ordered" newest>{t("Ordered")}</SortTh><SortTh by="expected" newest>{t("Expected")}</SortTh><SortTh by="status">{t("Status")}</SortTh>{sees && <SortTh by="cost" num>{t("Landed cost (EGP)")}</SortTh>}</tr>}
           empty={search ? t("No shipments match “{text}”.", { text: search }) : t("No shipments yet. Create one when you place an order with a supplier.")}
         >
           {shipments.map((s) => {
-            const goods = s.lines.reduce((sum, l) => sum.plus(new Decimal(l.qty.toString()).times(l.unitPrice.toString())), new Decimal(0)).times(s.fxRate.toString());
-            const total = s.charges.filter(addsToCost).reduce((sum, c) => sum.plus(c.amountEgp.toString()), goods);
+            const total = landed(s);
             return (
               <tr key={s.id} className="hover:bg-slate-50">
                 <td>

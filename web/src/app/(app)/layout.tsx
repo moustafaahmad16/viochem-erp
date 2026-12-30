@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { TrailRecorder } from "@/components/back-link";
 import { CardLabels } from "@/components/card-labels";
+import { TableSort } from "@/components/table-sort";
 import { ErrorReporter } from "@/components/error-reporter";
 import { AccessProvider, ViewOnlyNote } from "@/components/access";
 import { Nav } from "@/components/nav";
@@ -22,6 +23,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
         <TrailRecorder />
       </Suspense>
       <CardLabels />
+      <TableSort />
       <ErrorReporter />
       <main className="lg:ps-16">
         {/* On wide screens: the open pages as tabs, and the "+ New" menu. */}

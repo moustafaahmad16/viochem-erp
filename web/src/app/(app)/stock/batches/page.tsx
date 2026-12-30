@@ -4,6 +4,8 @@ import { qty } from "@/lib/format";
 import { getT } from "@/i18n/server";
 import { ListSearch, Pager } from "@/components/list-tools";
 import { PAGE_SIZE, pageParam, slicePage } from "@/lib/paging";
+import { sortByParam, sortParam } from "@/lib/sorting";
+import { SortTh } from "@/components/sort-heading";
 import { allBatches, batchName, expiresSoon, isExpired } from "@/lib/services/batches";
 
 export async function generateMetadata() {
@@ -18,9 +20,19 @@ export default async function BatchesPage({ searchParams }: PageProps<"/stock/ba
   const all = sp.show === "all";
   const itemId = Number(sp.item) || undefined;
   const [batches, item] = await Promise.all([allBatches({ itemId, inStock: !all }), itemId ? db.item.findUnique({ where: { id: itemId } }) : null]);
-  const rows = q
+  const found = q
     ? batches.filter((b) => [b.item.name, b.item.code, b.item.casNumber ?? "", b.lotNo, b.supplierBatchNo ?? "", b.shipmentLine?.shipment.supplier.name ?? ""].some((s) => s.toLowerCase().includes(q)))
     : batches;
+  // A column title sorts the whole list by that column.
+  const rows = sortByParam(found, sortParam(sp, ["batch", "product", "from", "made", "expiry", "onHand", "certificate"] as const), {
+    batch: (b) => batchName(b),
+    product: (b) => b.item.name,
+    from: (b) => b.shipmentLine?.shipment.supplier.name,
+    made: (b) => b.manufactureDate,
+    expiry: (b) => b.expiryDate,
+    onHand: (b) => b.qtyOnHand,
+    certificate: (b) => (b.certificate ? 1 : b.shipmentLine ? 0 : null),
+  });
   const link = (show: string) => `/stock/batches?${new URLSearchParams({ ...(q ? { q } : {}), ...(itemId ? { item: String(itemId) } : {}), ...(show === "all" ? { show } : {}) })}`;
   const pill = (on: boolean) => `rounded-full px-3 py-1 text-sm ${on ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-200"}`;
 
@@ -43,13 +55,13 @@ export default async function BatchesPage({ searchParams }: PageProps<"/stock/ba
         <Table
           head={
             <tr>
-              <th>{t("Batch")}</th>
-              <th>{t("Product")}</th>
-              <th>{t("From")}</th>
-              <th>{t("Manufactured")}</th>
-              <th>{t("Expiry")}</th>
-              <th className="num">{t("On hand")}</th>
-              <th>{t("Test certificate")}</th>
+              <SortTh by="batch">{t("Batch")}</SortTh>
+              <SortTh by="product">{t("Product")}</SortTh>
+              <SortTh by="from">{t("From")}</SortTh>
+              <SortTh by="made" newest>{t("Manufactured")}</SortTh>
+              <SortTh by="expiry">{t("Expiry")}</SortTh>
+              <SortTh by="onHand" num>{t("On hand")}</SortTh>
+              <SortTh by="certificate">{t("Test certificate")}</SortTh>
             </tr>
           }
           empty={q ? t("No batches match.") : t("No batches yet. They appear here when a shipment is received.")}

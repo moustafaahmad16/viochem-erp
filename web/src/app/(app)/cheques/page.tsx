@@ -7,7 +7,9 @@ import { money } from "@/lib/format";
 import { chequesDue, OPEN } from "@/lib/services/cheques";
 import { getT } from "@/i18n/server";
 import { ListSearch, Pager } from "@/components/list-tools";
-import { idsMatching, numberForms, PAGE_SIZE, pageParam, pageWindow, queryParam } from "@/lib/paging";
+import { idsMatching, numberForms, PAGE_SIZE, pageParam, pageWindow, queryParam, slicePage } from "@/lib/paging";
+import { sortByParam, sortParam } from "@/lib/sorting";
+import { SortTh } from "@/components/sort-heading";
 import { ChequeStatusBadge } from "./status";
 
 export async function generateMetadata() {
@@ -50,13 +52,18 @@ export default async function ChequesPage({ searchParams }: PageProps<"/cheques"
     where.OR = [parties, ...numberForms(search).flatMap((n) => [{ number: { contains: n } }, { chequeNo: { contains: n } }])];
   }
 
-  const [total, cheques, openReceived, openIssued, due] = await Promise.all([
+  const sort = sortParam(sp, ["number", "chequeNo", "bank", "party", "due", "amount", "status"] as const);
+  const [total, found, openReceived, openIssued, due] = await Promise.all([
     db.cheque.count({ where }),
-    db.cheque.findMany({ where, include: { customer: true, supplier: true }, orderBy: [{ dueDate: filter === "all" || filter === "cleared" || filter === "bounced" ? "desc" : "asc" }, { id: "desc" }], ...pageWindow(page) }),
+    db.cheque.findMany({ where, include: { customer: true, supplier: true }, orderBy: [{ dueDate: filter === "all" || filter === "cleared" || filter === "bounced" ? "desc" : "asc" }, { id: "desc" }], ...(sort ? {} : pageWindow(page)) }),
     db.cheque.findMany({ where: { direction: "RECEIVED", status: { in: OPEN } }, select: { amount: true } }),
     db.cheque.findMany({ where: { direction: "ISSUED", status: { in: OPEN } }, select: { amount: true } }),
     chequesDue(7),
   ]);
+  // Sorted by a column: the whole list is sorted, then this page of it is shown.
+  const cheques = sort
+    ? slicePage(sortByParam(found, sort, { number: (c) => c.number, chequeNo: (c) => c.chequeNo, bank: (c) => c.bank, party: (c) => (c.customer ?? c.supplier)?.name, due: (c) => c.dueDate, amount: (c) => c.amount, status: (c) => c.status }), page)
+    : found;
 
   const href = (tab: string, f: string) => `/cheques?${new URLSearchParams({ ...(tab === "issued" ? { tab } : {}), ...(f ? { filter: f } : {}), ...(search ? { q: search } : {}) })}`;
   const tab = direction === "ISSUED" ? "issued" : "";
@@ -99,13 +106,13 @@ export default async function ChequesPage({ searchParams }: PageProps<"/cheques"
         <Table
           head={
             <tr>
-              <th>{t("Our number")}</th>
-              <th>{t("Cheque no.")}</th>
-              <th>{t("Bank")}</th>
-              <th>{direction === "RECEIVED" ? t("Customer") : t("Supplier")}</th>
-              <th>{t("Due date")}</th>
-              <th className="num">{t("Amount (EGP)")}</th>
-              <th>{t("Status")}</th>
+              <SortTh by="number">{t("Our number")}</SortTh>
+              <SortTh by="chequeNo">{t("Cheque no.")}</SortTh>
+              <SortTh by="bank">{t("Bank")}</SortTh>
+              <SortTh by="party">{direction === "RECEIVED" ? t("Customer") : t("Supplier")}</SortTh>
+              <SortTh by="due" newest>{t("Due date")}</SortTh>
+              <SortTh by="amount" num>{t("Amount (EGP)")}</SortTh>
+              <SortTh by="status">{t("Status")}</SortTh>
             </tr>
           }
           empty={search ? t("No cheques match “{text}”.", { text: search }) : t("No cheques here.")}

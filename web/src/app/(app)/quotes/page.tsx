@@ -6,7 +6,9 @@ import { listHref, money } from "@/lib/format";
 import type { Prisma } from "@prisma/client";
 import { getT } from "@/i18n/server";
 import { ListSearch, Pager } from "@/components/list-tools";
-import { idsMatching, numberForms, PAGE_SIZE, pageParam, pageWindow, queryParam } from "@/lib/paging";
+import { idsMatching, numberForms, PAGE_SIZE, pageParam, pageWindow, queryParam, slicePage } from "@/lib/paging";
+import { sortByParam, sortParam } from "@/lib/sorting";
+import { SortTh } from "@/components/sort-heading";
 import { QuoteStatusBadge } from "./status";
 
 export async function generateMetadata() {
@@ -33,10 +35,13 @@ export default async function QuotesPage({ searchParams }: PageProps<"/quotes">)
     const customers = idsMatching(await db.customer.findMany({ select: { id: true, name: true } }), search);
     where.OR = [{ customerId: { in: customers } }, ...numberForms(search).map((n) => ({ number: { contains: n } }))];
   }
-  const [total, quotes] = await Promise.all([
+  const sort = sortParam(params, ["number", "customer", "date", "validUntil", "status", "total"] as const);
+  const [total, found] = await Promise.all([
     db.quote.count({ where }),
-    db.quote.findMany({ where, include: { customer: true, lines: true }, orderBy: [{ date: "desc" }, { id: "desc" }], ...pageWindow(page) }),
+    db.quote.findMany({ where, include: { customer: true, lines: true }, orderBy: [{ date: "desc" }, { id: "desc" }], ...(sort ? {} : pageWindow(page)) }),
   ]);
+  // Sorted by a column: the whole list is sorted, then this page of it is shown.
+  const quotes = sort ? slicePage(sortByParam(found, sort, { number: (q) => q.number, customer: (q) => q.customer.name, date: (q) => q.date, validUntil: (q) => q.validUntil, status: (q) => q.status, total: (q) => invoiceTotals(q.lines, q.vatRate.toString()).total }), page) : found;
 
   return (
     <>
@@ -56,7 +61,7 @@ export default async function QuotesPage({ searchParams }: PageProps<"/quotes">)
       <BulkPrint kind="quotes">
       <Card padded={false}>
         <Table
-          head={<tr><th className="w-8"><SelectAllBox ids={quotes.filter((q) => q.lines.length > 0).map((q) => q.id)} /></th><th>{t("Quotation")}</th><th>{t("Customer")}</th><th>{t("Date")}</th><th>{t("Valid until")}</th><th>{t("Status")}</th><th className="num">{t("Total (EGP)")}</th></tr>}
+          head={<tr><th className="w-8"><SelectAllBox ids={quotes.filter((q) => q.lines.length > 0).map((q) => q.id)} /></th><SortTh by="number">{t("Quotation")}</SortTh><SortTh by="customer">{t("Customer")}</SortTh><SortTh by="date" newest>{t("Date")}</SortTh><SortTh by="validUntil" newest>{t("Valid until")}</SortTh><SortTh by="status">{t("Status")}</SortTh><SortTh by="total" num>{t("Total (EGP)")}</SortTh></tr>}
           empty={search ? t("No quotations match “{text}”.", { text: search }) : t("No quotations here.")}
         >
           {quotes.map((q) => (
