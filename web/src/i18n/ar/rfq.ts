@@ -210,4 +210,7 @@ export const rfq: Record<string, string> = {
   "Cost per unit is what each product cost the last time it was bought, in the currency it was bought in.": "التكلفة للوحدة هي سعر آخر مرة اشترينا فيها الصنف، بنفس العملة التي اشتريناه بها.",
   "{n} products never bought before are not in the totals.": "{n} من الأصناف لم تُشترَ من قبل وليست ضمن الإجمالي.",
   "Download the confirmation sheet to see roughly what the order will cost.": "حمّل ملف التأكيد لتعرف تقريبًا تكلفة الطلب.",
+  "Total quantity {qty}": "إجمالي الكمية {qty}",
+  "New product…": "منتج جديد…",
+  "{name} added to Products and chosen.": "تمت إضافة {name} إلى المنتجات واختياره.",
 };

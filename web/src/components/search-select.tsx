@@ -25,7 +25,8 @@ export type SearchSelectProps = {
   id?: string;
   value?: string | number;
   defaultValue?: string | number;
-  onChange?: (value: string) => void;
+  /** `typed` is what was in the search box, like a name to start a new record with when nothing matched. */
+  onChange?: (value: string, typed: string) => void;
   /** An empty choice listed first, like "Oldest unpaid first". Without one, the first option is chosen to start. */
   placeholder?: string;
   required?: boolean;
@@ -111,7 +112,7 @@ export function SearchSelect({ options, name, id, value, defaultValue, onChange,
   };
   const pick = (v: string, refocus = true) => {
     if (value === undefined) setOwn(v);
-    if (v !== current) onChange?.(v);
+    if (v !== current) onChange?.(v, query.trim());
     close(refocus);
   };
 
