@@ -117,6 +117,13 @@ export const accounting: Record<string, string> = {
     "للفواتير المُرحّلة قبل 13 ديسمبر 2026 فقط. الفواتير الأحدث تُسجَّل ضريبة الخصم عليها عند الترحيل.",
   "Written off (EGP)": "مشطوب (جنيه)",
   "A small difference or a debt that won't be paid. Say why in the notes.": "فرق صغير أو دين لن يُحصَّل. اكتب السبب في الملاحظات.",
+  "A small difference or a debt that won't be paid. To close a small credit the customer won't get back, enter it with a minus, such as -0.19. Say why in the notes.":
+    "فرق صغير أو دين لن يُحصَّل. لإقفال رصيد دائن صغير لن يُرد للعميل، اكتبه بالسالب، مثل ‎-0.19. اكتب السبب في الملاحظات.",
+  "Credit closed": "إقفال رصيد دائن",
+  "Credit closed {amount}": "إقفال رصيد دائن {amount}",
+  "Close a credit on its own, with no money received or tax deducted.": "أقفل الرصيد الدائن في حركة لوحدها، بدون مبلغ محصل أو ضريبة مخصومة.",
+  "This customer has no credit to close.": "لا يوجد رصيد دائن لهذا العميل لإقفاله.",
+  "This customer's credit is only {amount}.": "الرصيد الدائن لهذا العميل {amount} فقط.",
   "Tax kept back (EGP)": "ضريبة خصمتها (جنيه)",
   "Withholding tax you deduct from a local supplier and pay to the tax authority. EGP payments only.": "ضريبة الخصم من المنبع التي تخصمها من مورد محلي وتوردها للضرائب. للمدفوعات بالجنيه فقط.",
   "Withholding tax you deduct from the payee and pay to the tax authority. What you pay is the amount plus VAT less this.":

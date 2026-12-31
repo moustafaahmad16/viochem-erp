@@ -27,13 +27,24 @@ function nonNegative(v: string | undefined, what: string) {
  * Money received from a customer, numbered RCV-YYYY-0001. Besides the money, the customer may have
  * deducted withholding tax (they pay it to the tax authority for VIOCHEM and send a certificate),
  * and part of what they owed may be written off. All three settle what they owe.
+ * A negative write-off closes a small credit instead: the customer paid a little more than they
+ * owed and won't get it back (a rounded transfer). It can't be more than they have paid in advance.
  */
 export async function recordCustomerPayment(customerId: number, p: Common & { invoiceId: number | null; wht?: string; writeOff?: string }) {
   checkCommon(p, { allowZero: true });
   const wht = nonNegative(p.wht, "Withholding tax");
-  const writeOff = nonNegative(p.writeOff, "Amount written off");
+  const writeOff = new Decimal(p.writeOff || 0);
+  if (writeOff.decimalPlaces() > 2) throw new UserError("Amount written off can have at most 2 decimals.");
   if (new Decimal(p.amount).plus(wht).plus(writeOff).isZero()) throw new UserError("Enter the amount received, the tax deducted or the amount written off.");
-  if (writeOff.gt(0) && !p.notes?.trim()) throw new UserError("Say why the amount is written off, in the notes.");
+  if (!writeOff.isZero() && !p.notes?.trim()) throw new UserError("Say why the amount is written off, in the notes.");
+  if (writeOff.isNeg()) {
+    if (new Decimal(p.amount).gt(0) || wht.gt(0)) throw new UserError("Close a credit on its own, with no money received or tax deducted.");
+    const { customerAccounts } = await import("./accounts");
+    const [acc] = await customerAccounts({ id: customerId });
+    const credit = acc ? acc.balance.neg() : new Decimal(0);
+    if (credit.lte(0)) throw new UserError("This customer has no credit to close.");
+    if (writeOff.neg().gt(credit)) throw new UserError(`This customer's credit is only EGP ${credit.toFixed(2)}.`);
+  }
   if (p.invoiceId) {
     const inv = await db.invoice.findUnique({ where: { id: p.invoiceId } });
     if (!inv || inv.customerId !== customerId) throw new UserError("That invoice is for a different customer.");

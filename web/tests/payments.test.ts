@@ -87,3 +87,24 @@ describe("importing opening balances", () => {
     expect([c.paymentTermsDays, n(c.openingBalance), c.phone]).toEqual([45, -2500, "0100"]);
   });
 });
+
+describe("closing a small credit", () => {
+  it("closes a rounded overpayment with a negative write-off, leaving the bank as received", async () => {
+    const c = (await db.customer.create({ data: { name: "Rounding Customer", paymentTermsDays: 0 } })).id;
+    const inv = await createInvoice(c, d("2024-06-01"));
+    await db.invoiceLine.create({ data: { invoiceId: inv.id, itemId: item, qty: 1, unitPrice: "99.83" } }); // 113.81 with VAT
+    await postInvoice(inv.id);
+    await recordCustomerPayment(c, { ...pay, date: d("2024-06-02"), amount: "114", invoiceId: inv.id });
+    let [acc] = await customerAccounts({ id: c });
+    expect(n(acc.balance)).toBe(-0.19);
+
+    await expect(recordCustomerPayment(c, { ...pay, date: d("2024-06-03"), amount: "0", writeOff: "-0.19", invoiceId: null })).rejects.toThrow(/Say why/);
+    await expect(recordCustomerPayment(c, { ...pay, notes: "Rounded", date: d("2024-06-03"), amount: "0", writeOff: "-0.20", invoiceId: null })).rejects.toThrow(/credit is only EGP 0.19/);
+    await expect(recordCustomerPayment(c, { ...pay, notes: "Rounded", date: d("2024-06-03"), amount: "1", writeOff: "-0.19", invoiceId: null })).rejects.toThrow(/on its own/);
+    await recordCustomerPayment(c, { ...pay, notes: "Rounded transfer", date: d("2024-06-03"), amount: "0", writeOff: "-0.19", invoiceId: null });
+    [acc] = await customerAccounts({ id: c });
+    expect(n(acc.balance)).toBe(0);
+    expect(acc.statement.at(-1)?.detail).toContain("Credit closed 0.19");
+    await expect(recordCustomerPayment(c, { ...pay, notes: "Again", date: d("2024-06-04"), amount: "0", writeOff: "-0.01", invoiceId: null })).rejects.toThrow(/no credit/);
+  });
+});

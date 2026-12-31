@@ -451,7 +451,7 @@ export async function generalLedger() {
       lines: [
         moneyLine(p.accountId, dec(p.amount), new Decimal(1)),
         line(CODES.whtByCustomers, dec(p.wht), "Tax deducted by the customer"),
-        line(CODES.writtenOff, dec(p.writeOff), "Written off"),
+        line(CODES.writtenOff, dec(p.writeOff), dec(p.writeOff).isNeg() ? "Credit closed" : "Written off"),
         ...customerLines(p.customerId, customerSettled(p).neg()),
       ].filter((l) => !l.debit.isZero() || !l.credit.isZero()),
     }));
