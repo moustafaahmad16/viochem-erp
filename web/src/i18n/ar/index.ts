@@ -14,6 +14,7 @@ import { local } from "./local";
 import { money } from "./money";
 import { nav } from "./nav";
 import { orders } from "./orders";
+import { owner } from "./owner";
 import { print } from "./print";
 import { product } from "./product";
 import { quotes } from "./quotes";
@@ -25,4 +26,4 @@ import { roles } from "./roles";
 import { sales } from "./sales";
 
 /** Arabic for each English text, gathered by area of the app. */
-export const ar: Record<string, string> = { ...common, ...sales, ...imports, ...money, ...quotes, ...credits, ...cheques, ...orders, ...alerts, ...eta, ...product, ...rfq, ...reports, ...desktop, ...requests, ...reps, ...nav, ...delivery, ...print, ...accounting, ...admin, ...roles, ...activity, ...local, ...industry };
+export const ar: Record<string, string> = { ...common, ...sales, ...imports, ...money, ...quotes, ...credits, ...cheques, ...orders, ...alerts, ...eta, ...product, ...rfq, ...reports, ...desktop, ...requests, ...reps, ...nav, ...delivery, ...print, ...accounting, ...admin, ...roles, ...activity, ...local, ...industry, ...owner };

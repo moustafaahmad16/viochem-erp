@@ -3,14 +3,16 @@ import { IBM_Plex_Sans_Arabic, Inter } from "next/font/google";
 import { I18nProvider } from "@/i18n/client";
 import { getLang } from "@/i18n/server";
 import "./globals.css";
+import { getCompany } from "@/lib/services/company";
 
 const inter = Inter({ variable: "--font-inter", subsets: ["latin"] });
 const arabic = IBM_Plex_Sans_Arabic({ variable: "--font-arabic", subsets: ["arabic"], weight: ["400", "500", "600", "700"] });
 
-export const metadata: Metadata = {
-  title: { default: "VIOCHEM", template: "%s · VIOCHEM" },
-  description: "Imports, stock, sales and margins for VIOCHEM",
-};
+/** The tab title ends with this company's name. */
+export async function generateMetadata(): Promise<Metadata> {
+  const { name } = await getCompany();
+  return { title: { default: name, template: `%s · ${name}` }, description: `Imports, stock, sales and margins for ${name}` };
+}
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
   const lang = await getLang();

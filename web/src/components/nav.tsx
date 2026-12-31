@@ -77,7 +77,7 @@ export function Nav({ user, access, desktop, version, logout, hidden = [], chemi
     <>
       <div className="sticky top-0 z-20 flex items-center justify-between border-b border-slate-200 bg-white px-4 py-3 lg:hidden">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/logo.png" alt="Viochem" className="h-8 w-auto" />
+        <img src="/company-logo" alt="" className="h-8 w-auto" />
         <div className="flex items-center gap-2">
           <FindBox compact chemicals={chemicals} />
           <QuickNew access={access} />
@@ -94,7 +94,7 @@ export function Nav({ user, access, desktop, version, logout, hidden = [], chemi
         <div className="shrink-0 px-5 py-5 lg:px-3">
           <Link href="/" className="block overflow-hidden" dir="ltr">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/logo.png" alt="Viochem" className="h-14 w-auto max-w-none lg:mt-3 lg:h-auto lg:w-10 lg:group-hover/nav:mt-0 lg:group-hover/nav:h-14 lg:group-hover/nav:w-auto lg:group-focus-within/nav:mt-0 lg:group-focus-within/nav:h-14 lg:group-focus-within/nav:w-auto" />
+            <img src="/company-logo" alt="" className="h-14 w-auto max-w-none lg:mt-3 lg:h-auto lg:w-10 lg:group-hover/nav:mt-0 lg:group-hover/nav:h-14 lg:group-hover/nav:w-auto lg:group-focus-within/nav:mt-0 lg:group-focus-within/nav:h-14 lg:group-focus-within/nav:w-auto" />
           </Link>
           {/* Always in sight, even in the slim bar, so anyone can say which version they're on. */}
           {version && (

@@ -1,4 +1,5 @@
 import { revalidatePath } from "next/cache";
+import { getCompany } from "@/lib/services/company";
 import { ActionForm, Field, Select, Submit, type FormState } from "@/components/forms";
 import { Badge, ButtonLink, Card, PageHeader, Table } from "@/components/ui";
 import { fail, required } from "@/lib/actions";
@@ -85,7 +86,7 @@ export default async function UsersPage() {
   const options = choices.map((c) => ({ value: c.value, label: c.value.startsWith("role:") ? c.label : t(c.label) }));
   return (
     <>
-      <PageHeader title={t("Users")} subtitle={t("People who can sign in to VIOCHEM")} actions={<ButtonLink href="/users/roles" variant="secondary">{t("Roles and permissions")}</ButtonLink>} />
+      <PageHeader title={t("Users")} subtitle={t("People who can sign in to {name}", { name: (await getCompany()).name })} actions={<ButtonLink href="/users/roles" variant="secondary">{t("Roles and permissions")}</ButtonLink>} />
       <div className="grid gap-6 lg:grid-cols-3">
         <Card padded={false} className="lg:col-span-2">
           <Table head={<tr><th>{t("Name")}</th><th>{t("Email")}</th><th>{t("Role")}</th><th>{t("Added")}</th><th /></tr>}>

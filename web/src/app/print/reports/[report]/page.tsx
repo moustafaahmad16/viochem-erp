@@ -50,7 +50,7 @@ export default async function PrintReportPage({ params, searchParams }: PageProp
             {report.subtitle && <div className="mt-1 text-slate-500">{report.subtitle}</div>}
           </div>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/logo.png" alt="VIOCHEM" className="h-12 w-auto" />
+          <img src="/company-logo" alt="" className="h-12 w-auto" />
         </header>
         {report.sections.map((s, i) => (
           <section key={i} className="mt-6 break-inside-avoid-page">

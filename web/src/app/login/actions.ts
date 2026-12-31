@@ -9,7 +9,7 @@ import { isCloud, isDesktop } from "@/lib/desktop/config";
 import { UserError } from "@/lib/services/errors";
 import { logActivity } from "@/lib/activity";
 import { recordActivity } from "@/lib/services/activity";
-import { setIndustry } from "@/lib/services/industry";
+import { setUpCompany } from "@/lib/services/company-setup";
 
 export async function login(_: FormState, fd: FormData): Promise<FormState> {
   const ok = await signIn(String(fd.get("email") ?? ""), String(fd.get("password") ?? ""));
@@ -27,8 +27,9 @@ export async function setup(_: FormState, fd: FormData): Promise<FormState> {
     const password = required(fd, "password", "Password");
     if (password.length < 8) throw new UserError("Password must be at least 8 characters.");
     if (password !== fd.get("confirm")) throw new UserError("The two passwords aren't the same.");
-    // The business type is picked here, once, before there is anyone who could change it.
-    await setIndustry(String(fd.get("industry") ?? ""));
+    // The company, its business type and logo are set here, once, before there is anyone who could change them.
+    const logo = fd.get("logo");
+    await setUpCompany({ name: required(fd, "company", "Company name"), tradingName: String(fd.get("tradingName") ?? ""), industry: String(fd.get("industry") ?? ""), logo: logo instanceof File ? logo : null });
     await db.user.create({ data: { name: required(fd, "name", "Name"), email, role: "ADMIN", passwordHash: await hashPassword(password) } });
     await signIn(email, password);
   } catch (e) {
