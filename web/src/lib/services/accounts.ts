@@ -146,6 +146,7 @@ export async function customerAccounts(where: { id?: number } = {}) {
           p.invoice && `for ${p.invoice.number}`,
           dec(p.wht).gt(0) && `Tax deducted ${dec(p.wht).toFixed(2)}`,
           dec(p.writeOff).gt(0) && `Written off ${dec(p.writeOff).toFixed(2)}`,
+          dec(p.writeOff).lt(0) && `Credit closed ${dec(p.writeOff).neg().toFixed(2)}`,
         ]
           .filter(Boolean)
           .join(" · "),

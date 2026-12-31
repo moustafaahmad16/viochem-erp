@@ -166,7 +166,7 @@ export async function ReceivePaymentForm({ action, bills, accounts }: { action: 
       </div>
       <div className="grid grid-cols-2 gap-3">
         <Field label={t("Tax deducted (EGP)")} name="wht" inputMode="decimal" hint={t("Only for invoices posted before 13 Dec 2026. Newer invoices book the withholding tax when posted.")} />
-        <Field label={t("Written off (EGP)")} name="writeOff" inputMode="decimal" hint={t("A small difference or a debt that won't be paid. Say why in the notes.")} />
+        <Field label={t("Written off (EGP)")} name="writeOff" inputMode="decimal" hint={t("A small difference or a debt that won't be paid. To close a small credit the customer won't get back, enter it with a minus, such as -0.19. Say why in the notes.")} />
       </div>
       <Select label={t("Paid by")} name="method" options={methodOptions(t)} />
       <AccountSelect label={t("Into account")} accounts={accounts} />

@@ -32,7 +32,7 @@ export async function receivePayment(customerId: number, _: FormState, fd: FormD
     p = await recordCustomerPayment(customerId, {
       ...common(fd, { allowZero: true }),
       wht: text(fd, "wht") ? decimal(fd, "wht", "Tax deducted", { allowZero: true }) : "0",
-      writeOff: text(fd, "writeOff") ? decimal(fd, "writeOff", "Written off", { allowZero: true }) : "0",
+      writeOff: text(fd, "writeOff") ? decimal(fd, "writeOff", "Written off", { allowZero: true, min: -Infinity }) : "0",
       invoiceId: optionalId(fd, "invoiceId"),
     });
   } catch (e) {
