@@ -1,11 +1,15 @@
+import Decimal from "decimal.js";
 import { notFound } from "next/navigation";
 import { ActionForm, Field, Submit, TextArea } from "@/components/forms";
 import { Badge, ButtonLink, Card, PageHeader, RowLink, Table } from "@/components/ui";
 import { toInputDate } from "@/lib/dates";
 import { db } from "@/lib/db";
 import { money, pct, qty } from "@/lib/format";
-import { analyseRfq, DELAY_PENALTY_PER_DAY, LATE_PENALTY, MONEY_COST_PER_YEAR, type Flag, type Option } from "@/lib/services/rfq";
+import { analyseRfq, totalQuantities, DELAY_PENALTY_PER_DAY, LATE_PENALTY, MONEY_COST_PER_YEAR, type Flag, type Option } from "@/lib/services/rfq";
 import { getT } from "@/i18n/server";
+import { nextCode } from "@/lib/names";
+import { createItemInPicker } from "../../products/actions";
+import { ItemFields } from "../../products/item-form";
 import type { T } from "@/i18n/core";
 import { cancelRfq, chooseQuote, deleteRfq, removeSupplier, reopenRfq, saveLines, setRate, updateRfq, uploadReply } from "../actions";
 import { ProductRows } from "../product-rows";
@@ -45,8 +49,9 @@ export default async function RfqPage({ params }: PageProps<"/rfqs/[id]">) {
   const a = await analyseRfq(id);
   const { rfq } = a;
   const isOpen = rfq.status === "OPEN";
-  const [items, suppliers, orders, quoteCounts] = await Promise.all([
+  const [items, codes, suppliers, orders, quoteCounts] = await Promise.all([
     isOpen ? db.item.findMany({ where: { active: true }, orderBy: { name: "asc" } }) : [],
+    isOpen ? db.item.findMany({ select: { code: true } }) : [],
     isOpen ? db.supplier.findMany({ orderBy: { name: "asc" } }) : [],
     db.purchaseOrder.findMany({ where: { rfqQuotes: { some: { rfqId: id } } }, include: { supplier: true }, orderBy: { id: "asc" } }),
     db.rfqQuote.groupBy({ by: ["supplierId"], where: { rfqId: id }, _count: true }),
@@ -55,13 +60,26 @@ export default async function RfqPage({ params }: PageProps<"/rfqs/[id]">) {
   const replies = rfq.suppliers.filter((s) => s.repliedAt);
   const hasQuotes = a.lines.some((l) => l.options.length);
   const toOrder = a.lines.filter((l) => l.chosen ?? l.best);
+  // What the request asks for in all, under its number.
+  const asked = totalQuantities(rfq.lines.map((l) => ({ qty: new Decimal(l.qty.toString()), unit: l.item.unit })));
   const orderTotal = toOrder.reduce((s, l) => s + Number((l.chosen ?? l.best)!.spend ?? 0), 0);
 
   return (
     <>
       <PageHeader
         title={<span className="flex items-center gap-3">{rfq.number} <RfqStatusBadge status={rfq.status} /></span>}
-        subtitle={<>{t.date(rfq.date)}{rfq.neededBy && ` · ${t("needed by {date}", { date: t.date(rfq.neededBy) })}`}{rfq.currency && ` · ${rfq.currency}`}{rfq.incoterm && ` · ${rfq.incoterm}`}</>}
+        subtitle={
+          <>
+            <div>{t.date(rfq.date)}{rfq.neededBy && ` · ${t("needed by {date}", { date: t.date(rfq.neededBy) })}`}{rfq.currency && ` · ${rfq.currency}`}{rfq.incoterm && ` · ${rfq.incoterm}`}</div>
+            {rfq.lines.length > 0 && (
+              <div className="mt-1 font-medium text-slate-700">
+                {rfq.lines.length === 1 ? t("1 product") : t("{n} products", { n: rfq.lines.length })}
+                {" · "}
+                {t("Total quantity {qty}", { qty: asked.map((x) => `${qty(x.qty)} ${t(x.unit)}`).join(" + ") })}
+              </div>
+            )}
+          </>
+        }
         back={{ href: "/rfqs", label: t("Requests for quotation") }}
         actions={rfq.lines.length > 0 && (
           <>
@@ -86,6 +104,7 @@ export default async function RfqPage({ params }: PageProps<"/rfqs/[id]">) {
             <ActionForm action={saveLines.bind(null, id)} className="space-y-0">
               <ProductRows
                 items={items.map((i) => ({ id: i.id, code: i.code, name: i.name, publicName: i.publicName, otherNames: i.otherNames, cas: i.casNumber, unit: i.unit }))}
+                newProduct={{ action: createItemInPicker, fields: <ItemFields code={nextCode(codes.map((c) => c.code))} t={t} /> }}
                 initial={rfq.lines.map((l) => ({ itemId: l.itemId, qty: l.qty.toString() }))}
               />
               <div className="sticky bottom-0 rounded-b-xl border-t border-slate-100 bg-white px-4 py-3"><Submit variant="secondary">{t("Save")}</Submit></div>

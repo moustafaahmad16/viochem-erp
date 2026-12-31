@@ -11,8 +11,11 @@ import { useViewOnly } from "./access";
 
 export { SearchSelect, type PickOption } from "./search-select";
 
-/** `created` names a record the action just added, so a picker can choose it straight away. */
-export type FormState = { error?: string; ok?: string; warning?: string; created?: { id: number; label: string } } | undefined;
+/**
+ * `created` names a record the action just added, so a picker can choose it straight away.
+ * `details` carries what the picker shows of it beside the name, like a product's CAS number and unit.
+ */
+export type FormState = { error?: string; ok?: string; warning?: string; created?: { id: number; label: string; details?: Record<string, string | null> } } | undefined;
 type Action = (state: FormState, formData: FormData) => Promise<FormState>;
 
 const PendingContext = createContext(false);

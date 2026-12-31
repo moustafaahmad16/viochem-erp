@@ -5,6 +5,9 @@ import { lowStock } from "@/lib/services/alerts";
 import { productMovement, safetyStock } from "@/lib/services/rankings";
 import { stillToBuy, supplyGap } from "@/lib/services/requests";
 import { getT } from "@/i18n/server";
+import { nextCode } from "@/lib/names";
+import { createItemInPicker } from "../../products/actions";
+import { ItemFields } from "../../products/item-form";
 import { createRfq } from "../actions";
 import { ProductRows } from "../product-rows";
 
@@ -16,8 +19,9 @@ export default async function NewRfqPage({ searchParams }: PageProps<"/rfqs/new"
   const t = await getT();
   const sp = await searchParams;
   const months = [1, 2, 3].includes(Number(sp.months)) ? Number(sp.months) : 1;
-  const [items, start] = await Promise.all([
+  const [items, codes, start] = await Promise.all([
     db.item.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
+    db.item.findMany({ select: { code: true } }),
     sp.from === "low-stock" ? lowStock().then((rows) => rows.map((r) => ({ itemId: r.itemId, short: r.short })))
     : sp.from === "gap" ? supplyGap().then((g) => g.ours.map((r) => ({ itemId: r.itemId!, short: stillToBuy(r) })))
     : sp.from === "safety" ? productMovement().then((rows) => safetyStock(rows).map((r) => ({ itemId: r.itemId, short: r.periods[months - 1].short.toDecimalPlaces(0, 0) })))
@@ -35,6 +39,7 @@ export default async function NewRfqPage({ searchParams }: PageProps<"/rfqs/new"
         <Card padded={false} className="min-w-0">
           <ProductRows
             items={items.map((i) => ({ id: i.id, code: i.code, name: i.name, publicName: i.publicName, otherNames: i.otherNames, cas: i.casNumber, unit: i.unit }))}
+            newProduct={{ action: createItemInPicker, fields: <ItemFields code={nextCode(codes.map((c) => c.code))} t={t} /> }}
             initial={start.filter((r) => r.short.gt(0)).map((r) => ({ itemId: r.itemId, qty: r.short.toString() }))}
           />
         </Card>

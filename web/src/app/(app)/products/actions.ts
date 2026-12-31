@@ -53,6 +53,32 @@ export async function createItem(_: FormState, fd: FormData): Promise<FormState>
   redirect(`/products/${id}`);
 }
 
+/**
+ * The same, from the "+ New product" window of another form (a request for quotation): the page
+ * stays where it is and the new product is chosen on the line it was asked from.
+ */
+export async function createItemInPicker(_: FormState, fd: FormData): Promise<FormState> {
+  await requireAccess("edit:products");
+  let item: Awaited<ReturnType<typeof db.item.create>>;
+  try {
+    item = await db.item.create({ data: itemData(fd) });
+  } catch (e) {
+    return fail(e);
+  }
+  await logActivity("Added product", "product", item.id);
+  revalidatePath("/products");
+  // The request pages list products and suggest the next free code: both change now.
+  revalidatePath("/rfqs", "layout");
+  return {
+    ok: "Product added.",
+    created: {
+      id: item.id,
+      label: item.name,
+      details: { code: item.code, name: item.name, publicName: item.publicName, otherNames: item.otherNames, cas: item.casNumber, unit: item.unit },
+    },
+  };
+}
+
 export async function updateItem(id: number, _: FormState, fd: FormData): Promise<FormState> {
   await requireAccess("edit:products");
   try {

@@ -1,7 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Plus } from "lucide-react";
+import { useAccess, useViewOnly } from "@/components/access";
+import { AddDialog } from "@/components/add-dialog";
+import type { FormState } from "@/components/forms";
 import { SearchSelect } from "@/components/search-select";
+import { canEditPath } from "@/lib/permissions";
 import { productOption } from "@/lib/pick";
 import { useT } from "@/i18n/client";
 import { RemoveIconButton } from "@/components/line-buttons";
@@ -10,6 +15,11 @@ import { compareNames } from "@/lib/sort";
 export type PickItem = { id: number; code: string; name: string; publicName?: string | null; otherNames?: string | null; cas: string | null; unit: string };
 type Row = { key: number; itemId: string; qty: string };
 
+const NEW = "__new__";
+
+/** Adding a product that isn't in the list yet, without leaving the request: the Products form in a window. */
+export type NewProduct = { action: (state: FormState, fd: FormData) => Promise<FormState>; fields: ReactNode };
+
 /** Products A to Z; lines with no product picked yet stay at the bottom, in the order they were added. */
 function sorted(rows: Row[], byId: Map<string, PickItem>): Row[] {
   const name = (r: Row) => byId.get(r.itemId)?.name;
@@ -17,16 +27,40 @@ function sorted(rows: Row[], byId: Map<string, PickItem>): Row[] {
   return [...picked, ...rows.filter((r) => !name(r))];
 }
 
-/** The products to ask about: pick each one, see its CAS number, type the quantity. Kept A to Z as products are picked. */
-export function ProductRows({ items, initial }: { items: PickItem[]; initial: { itemId: number; qty: string }[] }) {
+/**
+ * The products to ask about: pick each one, see its CAS number, type the quantity. Kept A to Z as products are picked.
+ * With `newProduct`, a product not in the list yet can be added from here: it is saved to Products and chosen on its line.
+ */
+export function ProductRows({ items, initial, newProduct }: { items: PickItem[]; initial: { itemId: number; qty: string }[]; newProduct?: NewProduct }) {
   const t = useT();
-  const byId = useMemo(() => new Map(items.map((i) => [String(i.id), i])), [items]);
+  const access = useAccess();
+  const viewOnly = useViewOnly();
+  // Only for someone whose role may add products, on a page they may change.
+  const canAdd = !!newProduct && !viewOnly && canEditPath(access, "/products");
+  // Products added here; the page reloads its own list after the save, and then has them too.
+  const [added, setAdded] = useState<PickItem[]>([]);
+  const all = useMemo(() => {
+    const known = new Set(items.map((i) => i.id));
+    return [...items, ...added.filter((i) => !known.has(i.id))];
+  }, [items, added]);
+  const byId = useMemo(() => new Map(all.map((i) => [String(i.id), i])), [all]);
+  // Which line asked for a new product (null: the button under the list), and the name searched for.
+  const [adding, setAdding] = useState<{ key: number | null; typed: string } | null>(null);
+  const [note, setNote] = useState("");
+  useEffect(() => {
+    if (!note) return;
+    const hide = setTimeout(() => setNote(""), 4000);
+    return () => clearTimeout(hide);
+  }, [note]);
   const [rows, setRows] = useState<Row[]>(() => {
     const start = initial.map((r, i) => ({ key: i, itemId: String(r.itemId), qty: r.qty }));
     return start.length ? sorted(start, byId) : [{ key: 0, itemId: "", qty: "" }];
   });
   const [next, setNext] = useState(rows.length);
-  const options = useMemo(() => items.map((i) => productOption(i)), [items]);
+  const options = useMemo(() => {
+    const list = all.map((i) => productOption(i));
+    return canAdd ? [{ value: NEW, label: `+ ${t("New product…")}`, always: true }, ...list] : list;
+  }, [all, canAdd, t]);
   const set = (key: number, patch: Partial<Row>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   // A product just picked moves to its place A to Z; its quantity box follows it, ready to type in.
   const qtyBoxes = useRef(new Map<number, HTMLInputElement>());
@@ -38,9 +72,24 @@ export function ProductRows({ items, initial }: { items: PickItem[]; initial: { 
     box?.scrollIntoView({ block: "nearest" });
     box?.focus();
   }, [rows]);
-  const pick = (key: number, itemId: string) => {
-    setRows((rs) => sorted(rs.map((r) => (r.key === key ? { ...r, itemId } : r)), byId));
+  const pick = (key: number, itemId: string, map = byId) => {
+    setRows((rs) => sorted(rs.map((r) => (r.key === key ? { ...r, itemId } : r)), map));
     if (itemId) moved.current = key;
+  };
+  const created = (c: NonNullable<NonNullable<FormState>["created"]>) => {
+    const d = c.details ?? {};
+    const item: PickItem = { id: c.id, code: d.code ?? "", name: d.name ?? c.label, publicName: d.publicName, otherNames: d.otherNames, cas: d.cas ?? null, unit: d.unit ?? "kg" };
+    setAdded((a) => [...a, item]);
+    const map = new Map(byId).set(String(item.id), item);
+    // On the line it was asked from; from the button, on an empty line, or a new one.
+    const key = adding?.key ?? rows.find((r) => !r.itemId)?.key ?? null;
+    if (key === null) {
+      setRows((rs) => sorted([...rs, { key: next, itemId: String(item.id), qty: "" }], map));
+      moved.current = next;
+      setNext(next + 1);
+    } else pick(key, String(item.id), map);
+    setNote(t("{name} added to Products and chosen.", { name: item.name }));
+    setAdding(null);
   };
   // A product picked on more than one line: the server refuses to save that, so show it here first.
   const firstLine = new Map<string, number>();
@@ -78,7 +127,7 @@ export function ProductRows({ items, initial }: { items: PickItem[]; initial: { 
                   <SearchSelect
                     name={`item_${i}`}
                     value={r.itemId}
-                    onChange={(v) => pick(r.key, v)}
+                    onChange={(v, typed) => (v === NEW ? setAdding({ key: r.key, typed }) : pick(r.key, v))}
                     aria-label={t("Product")}
                     options={options}
                     placeholder={t("Choose…")}
@@ -107,7 +156,7 @@ export function ProductRows({ items, initial }: { items: PickItem[]; initial: { 
           })}
         </tbody>
       </table>
-      <div className="px-4 py-3">
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 px-4 py-3">
         <button
           type="button"
           onClick={() => {
@@ -118,7 +167,21 @@ export function ProductRows({ items, initial }: { items: PickItem[]; initial: { 
         >
           + {t("Add product")}
         </button>
+        {canAdd && (
+          <button type="button" onClick={() => setAdding({ key: null, typed: "" })} className="inline-flex items-center gap-1 text-sm font-medium text-brand-700 hover:underline">
+            <Plus className="size-4" strokeWidth={2} aria-hidden />
+            {t("New product")}
+          </button>
+        )}
+        {note && (
+          <p role="status" className="text-xs text-emerald-700">
+            ✓ {note}
+          </p>
+        )}
       </div>
+      {adding && newProduct && (
+        <AddDialog title={t("New product")} action={newProduct.action} fields={newProduct.fields} onCreated={created} onClose={() => setAdding(null)} prefill={{ name: adding.typed }} />
+      )}
     </div>
   );
 }
