@@ -4,6 +4,7 @@ import { LangSwitch } from "@/i18n/switch";
 import { db } from "@/lib/db";
 import { isCloud, isDesktop } from "@/lib/desktop/config";
 import { login, setup } from "./actions";
+import { getIndustry } from "@/lib/services/industry";
 
 export async function generateMetadata() {
   return { title: (await getT())("Sign in") };
@@ -20,7 +21,7 @@ export default async function LoginPage() {
         <div className="mb-6 text-center">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/logo.png" alt="Viochem for Trading and Industry" className="mx-auto h-24 w-auto" />
-          <div className="mt-1 text-sm text-slate-500">{t("Aroma chemicals · Imports · Sales")}</div>
+          <div className="mt-1 text-sm text-slate-500">{t((await getIndustry()).tagline)}</div>
         </div>
         <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
           {firstRun ? (

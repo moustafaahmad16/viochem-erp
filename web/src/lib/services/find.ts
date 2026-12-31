@@ -1,3 +1,4 @@
+import { productTag } from "@/lib/industry";
 import { db } from "@/lib/db";
 import { numberForms } from "@/lib/paging";
 import { prepare, score } from "@/lib/search";
@@ -34,14 +35,14 @@ export async function findAnything(query: string): Promise<FindGroup[]> {
   const [customers, suppliers, items] = await Promise.all([
     db.customer.findMany({ select: { id: true, name: true } }),
     db.supplier.findMany({ select: { id: true, name: true } }),
-    db.item.findMany({ select: { id: true, name: true, publicName: true, otherNames: true, code: true, casNumber: true, active: true } }),
+    db.item.findMany({ select: { id: true, name: true, publicName: true, otherNames: true, code: true, casNumber: true, brand: true, modelNo: true, active: true } }),
   ]);
   const groups: FindGroup[] = [
     { title: "Customers", hits: best(customers, q, (c) => ({ label: c.name })).map((c) => ({ href: `/customers/${c.id}`, label: c.name })) },
     { title: "Suppliers", hits: best(suppliers, q, (s) => ({ label: s.name })).map((s) => ({ href: `/suppliers/${s.id}`, label: s.name })) },
     {
       title: "Products",
-      hits: best(items, q, (i) => ({ label: i.name, keywords: `${i.code} ${i.casNumber ?? ""} ${i.publicName ?? ""} ${i.otherNames ?? ""}` })).map((i) => ({ href: `/products/${i.id}`, label: i.name, detail: [i.code, i.casNumber && `CAS ${i.casNumber}`].filter(Boolean).join(" · ") })),
+      hits: best(items, q, (i) => ({ label: i.name, keywords: `${i.code} ${i.casNumber ?? ""} ${i.brand ?? ""} ${i.modelNo ?? ""} ${i.publicName ?? ""} ${i.otherNames ?? ""}` })).map((i) => ({ href: `/products/${i.id}`, label: i.name, detail: [i.code, productTag(i)].filter(Boolean).join(" · ") })),
     },
   ];
 

@@ -1,4 +1,5 @@
 import Decimal from "decimal.js";
+import { productTag } from "@/lib/industry";
 import { invoiceTotals } from "@/lib/costing";
 import { formatDate } from "@/lib/dates";
 import { db } from "@/lib/db";
@@ -95,7 +96,7 @@ function InvoiceSheet({ inv }: { inv: Invoice }) {
             <tr key={l.id} className="border-b border-slate-100 [&>td]:py-2.5">
               <td>
                 <div className="font-medium">{publicName(l.item)}</div>
-                {l.item.casNumber && <div className="text-xs text-slate-500">CAS {l.item.casNumber}</div>}
+                {productTag(l.item) && <div className="text-xs text-slate-500" dir="ltr">{productTag(l.item)}</div>}
               </td>
               <td className="num">{qty(l.qty)} {l.item.unit}</td>
               <td className="num">{money(l.unitPrice)}</td>

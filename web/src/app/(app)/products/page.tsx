@@ -8,6 +8,8 @@ import { Share } from "@/components/share";
 import { getT } from "@/i18n/server";
 import { ListSearch, Pager } from "@/components/list-tools";
 import { PAGE_SIZE, pageParam, slicePage } from "@/lib/paging";
+import { identifierHeading, productSearchHint } from "@/lib/industry";
+import { getIndustry } from "@/lib/services/industry";
 
 export async function generateMetadata() {
   return { title: (await getT())("Products") };
@@ -24,6 +26,8 @@ export default async function ProductsPage({ searchParams }: PageProps<"/product
   const raw = await searchParams;
   // A role that hides money: no sales value, and no sorting by it either.
   const sees = await canSeeMoney();
+  const industry = await getIndustry();
+  const idHeading = identifierHeading(industry);
   const sp = !sees && raw.sort === "revenue" ? { ...raw, sort: undefined } : raw;
   const q = String(sp.q ?? "").trim();
   const { rows: items, sort, dir, movement, counts } = listProducts(await productMovement(), sp);
@@ -61,7 +65,7 @@ export default async function ProductsPage({ searchParams }: PageProps<"/product
       />
       <Card padded={false}>
         <div className="flex flex-wrap items-center gap-3 border-b border-slate-100 p-3">
-          <ListSearch placeholder={t("Search by name, other name, code or CAS number")} />
+          <ListSearch placeholder={t(productSearchHint(industry))} />
           <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={t("Movement")}>
             <a href={link({ m: undefined })} className={chip(!movement)}>{t("All")} · {total}</a>
             {MOVEMENTS.map((m) => (
@@ -87,7 +91,7 @@ export default async function ProductsPage({ searchParams }: PageProps<"/product
               {sort === "movement" && <th className="num">#</th>}
               {heading("code", t("Code"))}
               {heading("name", t("Product"))}
-              {heading("cas", "CAS")}
+              {idHeading && heading("cas", idHeading === "CAS" ? "CAS" : t(idHeading))}
               {heading("movement", t("Movement"))}
               {heading("qty", t("Sold in 12 months"), true)}
               {sees && heading("revenue", t("Sales (EGP)"), true)}
@@ -108,10 +112,12 @@ export default async function ProductsPage({ searchParams }: PageProps<"/product
                 {i.publicName && i.publicName !== i.name && <div className="text-xs text-slate-600" dir="ltr">{t("Public name")}: <bdi>{i.publicName}</bdi></div>}
                 {i.otherNames && <div className="text-xs text-slate-500">{i.otherNames.split("\n").join(" · ")}</div>}
               </td>
-              <td className="text-slate-600">
+              {idHeading && <td className="text-slate-600">
                 {/* A product with more than one CAS number: one under the other, each kept whole. */}
                 {i.cas?.split(/,\s*/).map((c) => <div key={c} className="whitespace-nowrap">{c}</div>)}
-              </td>
+                {i.brand && <div>{i.brand}</div>}
+                {i.modelNo && <div className="whitespace-nowrap font-mono text-xs" dir="ltr">{i.modelNo}</div>}
+              </td>}
               <td className="whitespace-nowrap"><Badge color={MOVEMENT_COLOR[i.movement]}>{t(MOVEMENT_LABEL[i.movement])}</Badge></td>
               <td className="num" {...blank(i.qty.isZero())}>{i.qty.isZero() ? <Blank /> : `${qty(i.qty)} ${t(i.unit)}`}</td>
               {sees && <td className="num" {...blank(i.revenue.isZero())}>

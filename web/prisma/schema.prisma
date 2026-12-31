@@ -57,6 +57,10 @@ model Item {
   hsCode        String?
   unit          String                @default("kg")
   hazardClass   String?
+  // Electrical and other trades: the maker, its model or part number, and the ratings, e.g. 220 V, 16 A.
+  brand         String?
+  modelNo       String?
+  specs         String?
   notes         String?
   // The item code registered with the Egyptian Tax Authority, e.g. EG-100324932-LIN001 (EGS) or a GS1 barcode.
   etaItemCode   String?
@@ -584,6 +588,8 @@ model EtaSettings {
   postalCode      String?
   // 0.9 needs no signature and is only for pre-production testing; 1.0 must be signed.
   documentVersion String   @default("1.0")
+  // The industry template this company runs on (see src/lib/industry.ts): chemicals, electrical and so on.
+  industry        String   @default("chemicals")
   updatedAt       DateTime @updatedAt
 }
 

@@ -1,4 +1,5 @@
 import { formatDate } from "@/lib/dates";
+import { productTag } from "@/lib/industry";
 import { db } from "@/lib/db";
 import { publicName } from "@/lib/names";
 import { customerAddress, qty } from "@/lib/format";
@@ -71,7 +72,7 @@ function DeliveryNoteSheet({ n }: { n: Note }) {
               <td className="text-slate-500">{i + 1}</td>
               <td>
                 <div className="font-medium">{publicName(l.item)}</div>
-                {l.item.casNumber && <div className="text-xs text-slate-500">CAS {l.item.casNumber}</div>}
+                {productTag(l.item) && <div className="text-xs text-slate-500" dir="ltr">{productTag(l.item)}</div>}
               </td>
               <td className="text-slate-600">{l.item.code}</td>
               <td className="num">{qty(l.qty)} {l.item.unit}</td>

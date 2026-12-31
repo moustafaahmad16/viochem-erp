@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { productTag } from "@/lib/industry";
 import { ActionForm, Field, Select, Submit, TextArea } from "@/components/forms";
 import { ButtonLink, Card, PageHeader, RowLink, Table } from "@/components/ui";
 import { LineInput, LineSave } from "@/components/line-edit";
@@ -65,13 +66,13 @@ export default async function RequestPage({ params }: PageProps<"/requests/[id]"
               {r.lines.map((l) => {
                 const unit = t(l.item?.unit ?? l.unit);
                 const p = planOf.get(l.id);
-                const cas = l.item?.casNumber ?? l.casNumber;
+                const tag = l.item ? productTag(l.item) : l.casNumber ? `CAS ${l.casNumber}` : "";
                 return (
                   <tr key={l.id}>
                     <td>
                       {l.item ? <RowLink href={`/products/${l.item.id}`}>{l.item.name}</RowLink> : <span className="font-medium">{l.productName}</span>}
                       <div className="text-xs text-slate-500" dir="auto">
-                        {[l.item?.code, cas && `CAS ${cas}`].filter(Boolean).join(" · ")}
+                        {[l.item?.code, tag].filter(Boolean).join(" · ")}
                       </div>
                     </td>
                     <td className="num whitespace-nowrap">

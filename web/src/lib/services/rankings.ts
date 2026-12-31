@@ -30,6 +30,9 @@ export type ProductMovementRow = {
   publicName: string | null;
   otherNames: string | null;
   cas: string | null;
+  /** Electrical and other trades: the maker and the model or part number. */
+  brand: string | null;
+  modelNo: string | null;
   /** The code registered with the tax authority (EGS or GS1), for e-invoices. */
   egsCode: string | null;
   unit: string;
@@ -106,6 +109,8 @@ export async function productMovement(asOf: Date = today()): Promise<ProductMove
       publicName: i.publicName,
       otherNames: i.otherNames,
       cas: i.casNumber,
+      brand: i.brand,
+      modelNo: i.modelNo,
       egsCode: i.etaItemCode,
       unit: i.unit,
       active: i.active,

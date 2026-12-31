@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { productTag } from "@/lib/industry";
 import { ActionForm, Field, Select, Submit, TextArea } from "@/components/forms";
 import { Badge, ButtonLink, Card, PageHeader, RowLink, Table } from "@/components/ui";
 import { LineInput, LineSave } from "@/components/line-edit";
@@ -52,7 +53,7 @@ export default async function DeliveryNotePage({ params }: PageProps<"/delivery-
                   <tr key={l.id}>
                     <td>
                       <RowLink href={`/products/${l.itemId}`}>{l.item.name}</RowLink>
-                      {l.item.casNumber && <div className="text-xs text-slate-500" dir="ltr">CAS {l.item.casNumber}</div>}
+                      {productTag(l.item) && <div className="text-xs text-slate-500" dir="ltr">{productTag(l.item)}</div>}
                     </td>
                     <td className="num whitespace-nowrap">
                       {isOpen ? <><LineInput form={`line-${l.id}`} name="qty" defaultValue={l.qty.toString()} label={t("Qty")} /> {t(l.item.unit)}</> : <>{qty(l.qty)} {t(l.item.unit)}</>}

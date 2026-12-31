@@ -27,11 +27,11 @@ export function joinNames(text: string | null | undefined, mainName?: string): s
 /** Product codes are VIO- and a number: VIO-001, VIO-220. */
 export const CODE_PREFIX = "VIO-";
 
-/** The code after the highest VIO- code in use, padded to at least three digits: VIO-565 after VIO-564. */
-export function nextCode(codes: string[]): string {
-  const pattern = new RegExp(`^${CODE_PREFIX}(\\d+)$`, "i");
+/** The code after the highest code with this prefix (VIO- unless the template says otherwise) in use, padded to at least three digits: VIO-565 after VIO-564. */
+export function nextCode(codes: string[], prefix: string = CODE_PREFIX): string {
+  const pattern = new RegExp(`^${prefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(\\d+)$`, "i");
   const top = codes.reduce((max, c) => Math.max(max, Number(pattern.exec(c.trim())?.[1] ?? 0)), 0);
-  return `${CODE_PREFIX}${String(top + 1).padStart(3, "0")}`;
+  return `${prefix}${String(top + 1).padStart(3, "0")}`;
 }
 
 /**
