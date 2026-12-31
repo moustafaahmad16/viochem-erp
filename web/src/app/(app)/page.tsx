@@ -17,6 +17,7 @@ import { batchName } from "@/lib/services/batches";
 import { isCloud, isDesktop } from "@/lib/desktop/config";
 import { offsiteStatus, offsiteTarget } from "@/lib/desktop/offsite";
 import { currentAccess } from "@/lib/auth";
+import { getIndustry } from "@/lib/services/industry";
 import { can, canEditPath, seesMoney, view } from "@/lib/permissions";
 
 const BEST_LABEL = { amount: "Amount", margin: "Margin", qty: "Quantity" } as const;
@@ -26,7 +27,9 @@ export default async function Dashboard({ searchParams }: PageProps<"/">) {
   const best = bestSellerSort((await searchParams).best);
   // Each part of the dashboard shows only to a role that opens the page it comes from.
   const access = await currentAccess();
-  const sees = (area: string) => can(access, view(area));
+  const industry = await getIndustry();
+  // Expiring batches only matter to a trade whose goods expire, such as chemicals.
+  const sees = (area: string) => can(access, view(area)) && (area !== "expiry" || industry.tracksExpiry);
   const [s, customers, suppliers, due, low, budget] = await Promise.all([dashboardStats(), customerAccounts(), supplierAccounts(), chequesDue(7), lowStock(), dailyBudget()]);
   const sum = (cs: { amount: { toString(): string } }[]) => cs.reduce((total, c) => total.plus(c.amount.toString()), new Decimal(0));
   const dueCheques = [...due.received.map((c) => ({ ...c, party: c.customer?.name ?? "" })), ...due.issued.map((c) => ({ ...c, party: c.supplier?.name ?? "" }))].sort(

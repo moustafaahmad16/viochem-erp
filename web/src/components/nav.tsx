@@ -55,7 +55,7 @@ export const SECTIONS: { title: string; links: { href: string; label: string; ic
 /** Hidden while the wide-screen bar is slim, shown once it slides open. */
 const REVEAL = "lg:opacity-0 lg:transition-opacity lg:group-hover/nav:opacity-100 lg:group-focus-within/nav:opacity-100";
 
-export function Nav({ user, access, desktop, version, logout }: { user: string; access: Access; desktop: boolean; version: string; logout: () => Promise<void> }) {
+export function Nav({ user, access, desktop, version, logout, hidden = [], chemicals = true }: { user: string; access: Access; desktop: boolean; version: string; logout: () => Promise<void>; /** Pages this company's trade has no use for, such as expiring batches. */ hidden?: string[]; chemicals?: boolean }) {
   const path = usePathname();
   const t = useT();
   const [open, setOpen] = useState(false);
@@ -64,7 +64,7 @@ export function Nav({ user, access, desktop, version, logout }: { user: string; 
   settings.push({ href: "/admin", label: "Admin", icon: ShieldCheck }, { href: "/settings/data", label: "Clear all data", icon: Trash2 });
   // Only the pages this person's role opens; Settings is for admins.
   const sections = (access.admin ? [...SECTIONS, { title: "Settings", links: settings }] : SECTIONS)
-    .map((s) => ({ ...s, links: s.links.filter((l) => canOpen(access, l.href)) }))
+    .map((s) => ({ ...s, links: s.links.filter((l) => canOpen(access, l.href) && !hidden.includes(l.href)) }))
     .filter((s) => s.links.length > 0);
   // The closest match wins, so /ledger/journal lights up Journal and not Chart of accounts.
   const current = sections
@@ -77,9 +77,9 @@ export function Nav({ user, access, desktop, version, logout }: { user: string; 
     <>
       <div className="sticky top-0 z-20 flex items-center justify-between border-b border-slate-200 bg-white px-4 py-3 lg:hidden">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/logo.png" alt="Viochem" className="h-8 w-auto" />
+        <img src="/company-logo" alt="" className="h-8 w-auto" />
         <div className="flex items-center gap-2">
-          <FindBox compact />
+          <FindBox compact chemicals={chemicals} />
           <QuickNew access={access} />
           <button onClick={() => setOpen(!open)} className="rounded-md border border-slate-300 px-2.5 py-1 text-sm" aria-label={t("Menu")}>
             ☰
@@ -94,7 +94,7 @@ export function Nav({ user, access, desktop, version, logout }: { user: string; 
         <div className="shrink-0 px-5 py-5 lg:px-3">
           <Link href="/" className="block overflow-hidden" dir="ltr">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/logo.png" alt="Viochem" className="h-14 w-auto max-w-none lg:mt-3 lg:h-auto lg:w-10 lg:group-hover/nav:mt-0 lg:group-hover/nav:h-14 lg:group-hover/nav:w-auto lg:group-focus-within/nav:mt-0 lg:group-focus-within/nav:h-14 lg:group-focus-within/nav:w-auto" />
+            <img src="/company-logo" alt="" className="h-14 w-auto max-w-none lg:mt-3 lg:h-auto lg:w-10 lg:group-hover/nav:mt-0 lg:group-hover/nav:h-14 lg:group-hover/nav:w-auto lg:group-focus-within/nav:mt-0 lg:group-focus-within/nav:h-14 lg:group-focus-within/nav:w-auto" />
           </Link>
           {/* Always in sight, even in the slim bar, so anyone can say which version they're on. */}
           {version && (

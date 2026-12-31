@@ -1,4 +1,5 @@
 import { Badge, ButtonLink, Card, PageHeader, RowLink, Table } from "@/components/ui";
+import { productTag } from "@/lib/industry";
 import { db } from "@/lib/db";
 import { qty } from "@/lib/format";
 import { getT } from "@/i18n/server";
@@ -21,7 +22,7 @@ export default async function BatchesPage({ searchParams }: PageProps<"/stock/ba
   const itemId = Number(sp.item) || undefined;
   const [batches, item] = await Promise.all([allBatches({ itemId, inStock: !all }), itemId ? db.item.findUnique({ where: { id: itemId } }) : null]);
   const found = q
-    ? batches.filter((b) => [b.item.name, b.item.code, b.item.casNumber ?? "", b.lotNo, b.supplierBatchNo ?? "", b.shipmentLine?.shipment.supplier.name ?? ""].some((s) => s.toLowerCase().includes(q)))
+    ? batches.filter((b) => [b.item.name, b.item.code, b.item.casNumber ?? "", b.item.brand ?? "", b.item.modelNo ?? "", b.lotNo, b.supplierBatchNo ?? "", b.shipmentLine?.shipment.supplier.name ?? ""].some((s) => s.toLowerCase().includes(q)))
     : batches;
   // A column title sorts the whole list by that column.
   const rows = sortByParam(found, sortParam(sp, ["batch", "product", "from", "made", "expiry", "onHand", "certificate"] as const), {
@@ -76,7 +77,7 @@ export default async function BatchesPage({ searchParams }: PageProps<"/stock/ba
                 </td>
                 <td>
                   <RowLink href={`/products/${b.itemId}`}>{b.item.name}</RowLink>
-                  {b.item.casNumber && <div className="text-xs text-slate-500">CAS {b.item.casNumber}</div>}
+                  {productTag(b.item) && <div className="text-xs text-slate-500" dir="ltr">{productTag(b.item)}</div>}
                 </td>
                 <td className="text-sm">
                   {shipment ? (

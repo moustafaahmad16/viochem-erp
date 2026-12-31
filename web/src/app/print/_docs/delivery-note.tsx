@@ -1,4 +1,5 @@
 import { formatDate } from "@/lib/dates";
+import { productTag } from "@/lib/industry";
 import { db } from "@/lib/db";
 import { publicName } from "@/lib/names";
 import { customerAddress, qty } from "@/lib/format";
@@ -25,7 +26,7 @@ function DeliveryNoteSheet({ n }: { n: Note }) {
       <header className="flex items-start justify-between border-b-2 border-brand-600 pb-5 shadow-[0_2px_0_0_var(--color-accent-500)]">
         <div>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/logo.png" alt="Viochem for Trading and Industry" className="h-16 w-auto" />
+          <img src="/company-logo" alt="" className="h-16 w-auto" />
         </div>
         <div className="text-right">
           <div className="text-xl font-semibold">Delivery note</div>
@@ -71,7 +72,7 @@ function DeliveryNoteSheet({ n }: { n: Note }) {
               <td className="text-slate-500">{i + 1}</td>
               <td>
                 <div className="font-medium">{publicName(l.item)}</div>
-                {l.item.casNumber && <div className="text-xs text-slate-500">CAS {l.item.casNumber}</div>}
+                {productTag(l.item) && <div className="text-xs text-slate-500" dir="ltr">{productTag(l.item)}</div>}
               </td>
               <td className="text-slate-600">{l.item.code}</td>
               <td className="num">{qty(l.qty)} {l.item.unit}</td>

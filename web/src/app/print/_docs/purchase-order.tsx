@@ -1,4 +1,5 @@
 import Decimal from "decimal.js";
+import { productTag } from "@/lib/industry";
 import { formatDate } from "@/lib/dates";
 import { db } from "@/lib/db";
 import { money, qty } from "@/lib/format";
@@ -25,7 +26,7 @@ function PurchaseOrderSheet({ order }: { order: Order }) {
       <header className="flex items-start justify-between border-b-2 border-brand-600 pb-5 shadow-[0_2px_0_0_var(--color-accent-500)]">
         <div>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/logo.png" alt="Viochem for Trading and Industry" className="h-16 w-auto" />
+          <img src="/company-logo" alt="" className="h-16 w-auto" />
         </div>
         <div className="text-right">
           <div className="text-xl font-semibold">Purchase order</div>
@@ -71,7 +72,7 @@ function PurchaseOrderSheet({ order }: { order: Order }) {
               <td className="font-mono text-xs">{l.item.code}</td>
               <td>
                 <div className="font-medium">{l.item.name}</div>
-                {l.item.casNumber && <div className="text-xs text-slate-500">CAS {l.item.casNumber}</div>}
+                {productTag(l.item) && <div className="text-xs text-slate-500" dir="ltr">{productTag(l.item)}</div>}
               </td>
               <td className="num">{qty(l.qty)} {l.item.unit}</td>
               <td className="num">{money(l.unitPrice, 2)}</td>

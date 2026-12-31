@@ -91,7 +91,7 @@ export function listProducts(rows: ProductMovementRow[], q: URLSearchParams | Re
   const sort = productSort(get("sort"));
   const dir = productDir(get("dir"), sort);
   const movement = movementFilter(get("m"));
-  let list = search ? rows.filter((r) => [r.name, r.publicName ?? "", r.otherNames ?? "", r.code, r.cas ?? ""].some((s) => s.toLowerCase().includes(search))) : rows;
+  let list = search ? rows.filter((r) => [r.name, r.publicName ?? "", r.otherNames ?? "", r.code, r.cas ?? "", r.brand ?? "", r.modelNo ?? ""].some((s) => s.toLowerCase().includes(search))) : rows;
   const counts = list.reduce((c, r) => ({ ...c, [r.movement]: (c[r.movement] ?? 0) + 1 }), {} as Partial<Record<Movement, number>>);
   if (movement) list = list.filter((r) => r.movement === movement);
 
@@ -100,7 +100,7 @@ export function listProducts(rows: ProductMovementRow[], q: URLSearchParams | Re
     switch (sort) {
       case "code": return r.code;
       case "name": return r.name;
-      case "cas": return r.cas || null;
+      case "cas": return r.cas || [r.brand, r.modelNo].filter(Boolean).join(" ") || null;
       case "movement": return r.rank;
       case "qty": return r.qty.isZero() ? null : r.qty.toNumber();
       case "revenue": return r.revenue.isZero() ? null : r.revenue.toNumber();

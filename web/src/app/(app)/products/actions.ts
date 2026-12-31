@@ -13,7 +13,12 @@ import { UserError } from "@/lib/services/errors";
 import { productHistory } from "@/lib/services/product";
 import { toMoveRows } from "@/components/movements-table";
 
+/**
+ * What the product form sent. A detail the industry template leaves off the form isn't sent at all,
+ * and is then left as it is rather than emptied.
+ */
 function itemData(fd: FormData) {
+  const sent = (key: string) => fd.has(key);
   // Several are allowed, separated by commas; the first is the main one.
   const typed = text(fd, "casNumber");
   const casNumber = typed && (normalizeCasList(typed) || null);
@@ -29,10 +34,13 @@ function itemData(fd: FormData) {
     name,
     publicName: cleanPublicName(text(fd, "publicName")),
     otherNames: joinNames(text(fd, "otherNames"), name),
-    casNumber,
+    ...(sent("casNumber") ? { casNumber } : {}),
     hsCode,
     unit: required(fd, "unit", "Unit"),
-    hazardClass: text(fd, "hazardClass"),
+    ...(sent("hazardClass") ? { hazardClass: text(fd, "hazardClass") } : {}),
+    ...(sent("brand") ? { brand: text(fd, "brand") } : {}),
+    ...(sent("modelNo") ? { modelNo: text(fd, "modelNo") } : {}),
+    ...(sent("specs") ? { specs: text(fd, "specs") } : {}),
     notes: text(fd, "notes"),
     etaItemCode: text(fd, "etaItemCode"),
     etaItemType: text(fd, "etaItemType") === "GS1" ? "GS1" : "EGS",

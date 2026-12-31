@@ -1,6 +1,6 @@
 /** The Windows app: first start, sharing on the network, backups, and its e-invoice settings. */
 export const desktop: Record<string, string> = {
-  "Welcome to VIOCHEM": "مرحبًا بك في VIOCHEM",
+  "Welcome to {name}": "مرحبًا بك في {name}",
   "Create the first admin. You can add everyone else afterwards, under Users.": "أنشئ أول مدير للنظام. يمكنك إضافة باقي المستخدمين بعد ذلك من صفحة المستخدمين.",
   "Password again": "تأكيد كلمة المرور",
   "Create admin and start": "إنشاء المدير والبدء",

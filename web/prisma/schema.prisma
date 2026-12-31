@@ -57,6 +57,10 @@ model Item {
   hsCode        String?
   unit          String                @default("kg")
   hazardClass   String?
+  // Electrical and other trades: the maker, its model or part number, and the ratings, e.g. 220 V, 16 A.
+  brand         String?
+  modelNo       String?
+  specs         String?
   notes         String?
   // The item code registered with the Egyptian Tax Authority, e.g. EG-100324932-LIN001 (EGS) or a GS1 barcode.
   etaItemCode   String?
@@ -584,6 +588,11 @@ model EtaSettings {
   postalCode      String?
   // 0.9 needs no signature and is only for pre-production testing; 1.0 must be signed.
   documentVersion String   @default("1.0")
+  // The industry template this company runs on (see src/lib/industry.ts): chemicals, electrical and so on.
+  industry        String   @default("chemicals")
+  // The company's logo as a data URL (PNG, JPEG, WebP or SVG), shown in the menu, the sign-in page and
+  // printed documents. Empty means public/logo.png for VIOCHEM, or the company's name in large letters.
+  logo            String?
   updatedAt       DateTime @updatedAt
 }
 
@@ -1131,4 +1140,23 @@ model ActivityLog {
 
   @@index([at])
   @@index([kind, recordId])
+}
+
+/**
+ * The owner page's list of companies it created (src/app/owner). Only the owner's own system,
+ * the one with OWNER_PASSWORD set, ever has rows here. Each company runs on its own database.
+ */
+model CompanyCopy {
+  id              Int      @id @default(autoincrement())
+  name            String
+  industry        String
+  // "online" (a Vercel project and a database made by the owner page) or "windows" (installed by hand).
+  kind            String   @default("online")
+  // The copy's web address name (online), e.g. nour-electric for nour-electric.vercel.app.
+  slug            String?  @unique
+  databaseName    String?
+  vercelProjectId String?
+  url             String?
+  adminEmail      String?
+  createdAt       DateTime @default(now())
 }

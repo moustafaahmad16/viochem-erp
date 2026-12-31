@@ -7,7 +7,7 @@ import { useT } from "@/i18n/client";
 import { RemoveIconButton } from "@/components/line-buttons";
 import { compareNames } from "@/lib/sort";
 
-export type PickItem = { id: number; code: string; name: string; publicName?: string | null; otherNames?: string | null; cas: string | null; unit: string };
+export type PickItem = { id: number; code: string; name: string; publicName?: string | null; otherNames?: string | null; cas: string | null; brand?: string | null; modelNo?: string | null; unit: string };
 type Row = { key: number; itemId: string; qty: string };
 
 /** Products A to Z; lines with no product picked yet stay at the bottom, in the order they were added. */

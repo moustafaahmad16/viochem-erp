@@ -12,6 +12,8 @@ import { getT } from "@/i18n/server";
 import type { T } from "@/i18n/core";
 import { updateItem } from "../actions";
 import { ItemFields } from "../item-form";
+import { getIndustry } from "@/lib/services/industry";
+import { productTag } from "@/lib/industry";
 import { batchName } from "@/lib/services/batches";
 import { availability, NOTHING, reservationsFor } from "@/lib/services/reservations";
 
@@ -41,7 +43,7 @@ export default async function ProductPage({ params, searchParams }: PageProps<"/
     <>
       <PageHeader
         title={item.name}
-        subtitle={<><div className="mb-1">{t("Customers see")}: <bdi dir="ltr" className="font-medium text-slate-700">{publicName(item)}</bdi>{!item.publicName && <> ({t("no public name yet, so the internal name is used")})</>}</div>{others.length > 0 && <div className="mb-1">{t("Also known as")}: {others.join(" · ")}</div>}{item.code}{item.casNumber && <> · CAS {item.casNumber}</>}{item.hsCode && <> · HS {item.hsCode}</>} · {t("{qty} in stock", { qty: `${qty(onHand)} ${unit}` })}{held.reserved.gt(0) && <> · <span className="font-medium text-amber-700">{t("{qty} reserved", { qty: `${qty(held.reserved)} ${unit}` })}</span> · {t("{qty} free", { qty: `${qty(held.free)} ${unit}` })}</>}</>}
+        subtitle={<><div className="mb-1">{t("Customers see")}: <bdi dir="ltr" className="font-medium text-slate-700">{publicName(item)}</bdi>{!item.publicName && <> ({t("no public name yet, so the internal name is used")})</>}</div>{others.length > 0 && <div className="mb-1">{t("Also known as")}: {others.join(" · ")}</div>}{item.code}{productTag(item) && <> · {productTag(item)}</>}{item.specs && <> · {item.specs}</>}{item.hsCode && <> · HS {item.hsCode}</>} · {t("{qty} in stock", { qty: `${qty(onHand)} ${unit}` })}{held.reserved.gt(0) && <> · <span className="font-medium text-amber-700">{t("{qty} reserved", { qty: `${qty(held.reserved)} ${unit}` })}</span> · {t("{qty} free", { qty: `${qty(held.free)} ${unit}` })}</>}</>}
         back={{ href: "/products", label: t("Products") }}
         actions={
           <>
@@ -94,7 +96,7 @@ export default async function ProductPage({ params, searchParams }: PageProps<"/
           </Card>
           <Card title={t("Details")} className="lg:col-span-2">
             <ActionForm action={updateItem.bind(null, item.id)}>
-              <ItemFields item={item} t={t} />
+              <ItemFields item={item} t={t} industry={await getIndustry()} />
             </ActionForm>
           </Card>
         </div>

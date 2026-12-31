@@ -12,13 +12,16 @@ import { requireUser } from "@/lib/auth";
 import { accessFor } from "@/lib/permissions";
 import { appVersion, isDesktop } from "@/lib/desktop/config";
 import { logout } from "../login/actions";
+import { getIndustry } from "@/lib/services/industry";
 
 export default async function AppLayout({ children }: LayoutProps<"/">) {
   const user = await requireUser();
   const access = accessFor(user);
+  const industry = await getIndustry();
+  const chemicals = industry.details.includes("casNumber");
   return (
     <AccessProvider access={access}>
-      <Nav user={user.name} access={access} desktop={isDesktop()} version={appVersion()} logout={logout} />
+      <Nav user={user.name} access={access} desktop={isDesktop()} version={appVersion()} logout={logout} chemicals={chemicals} hidden={industry.tracksExpiry ? [] : ["/reports/expiry"]} />
       <Suspense>
         <TrailRecorder />
       </Suspense>
@@ -31,7 +34,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
           <Suspense fallback={<div className="min-w-0 flex-1" />}>
             <PageTabs />
           </Suspense>
-          <FindBox />
+          <FindBox chemicals={chemicals} />
           <QuickNew access={access} className="mb-1.5 shrink-0" />
         </div>
         <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:py-8">

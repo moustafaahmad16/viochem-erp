@@ -14,7 +14,7 @@ import { SECTIONS } from "./nav";
  * CAS number), any document or batch by its number, or a page of the app. Opens with Ctrl+K (⌘K
  * on a Mac) or the search button at the top of every page.
  */
-export function FindBox({ compact = false }: { compact?: boolean }) {
+export function FindBox({ compact = false, chemicals = true }: { compact?: boolean; /** Whether products are found by CAS number, or by brand and model. */ chemicals?: boolean }) {
   const t = useT();
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -116,7 +116,7 @@ export function FindBox({ compact = false }: { compact?: boolean }) {
                   }
                   if (e.key === "Enter" && flat[active]) go(flat[active].href);
                 }}
-                placeholder={t("Customer, product, CAS number, invoice number…")}
+                placeholder={chemicals ? t("Customer, product, CAS number, invoice number…") : t("Customer, product, model, invoice number…")}
                 aria-label={t("Find anything")}
                 className="w-full py-3.5 text-base outline-none"
               />
@@ -124,7 +124,7 @@ export function FindBox({ compact = false }: { compact?: boolean }) {
               <kbd className="shrink-0 rounded border border-slate-200 px-1.5 text-xs text-slate-400">Esc</kbd>
             </div>
             <div className="max-h-[60vh] overflow-y-auto py-2">
-              {!text.trim() && <p className="px-4 py-6 text-center text-sm text-slate-500">{t("Type a name, a product, a CAS number or any document number.")}</p>}
+              {!text.trim() && <p className="px-4 py-6 text-center text-sm text-slate-500">{chemicals ? t("Type a name, a product, a CAS number or any document number.") : t("Type a name, a product, a model or any document number.")}</p>}
               {text.trim() && !pending && all.length === 0 && <p className="px-4 py-6 text-center text-sm text-slate-500">{t("Nothing matches “{text}”.", { text })}</p>}
               {all.map((g) => (
                 <div key={g.title} className="py-1">
