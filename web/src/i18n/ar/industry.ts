@@ -1,19 +1,12 @@
-/** Industry templates: Settings → Business type, and the texts that change with the trade. */
+/** Industry templates: the business type picked when a system is created, and the texts that change with the trade. */
 export const industry: Record<string, string> = {
   "Business type": "نوع النشاط",
   Chemicals: "كيماويات",
   "Electrical supplies trading": "تجارة أدوات كهربائية",
   "Electrical supplies · Imports · Sales": "أدوات كهربائية · استيراد · مبيعات",
-  "The system fits itself to your trade: the details each product has, its units, and what shows under its name on lists and printed documents.":
-    "السيستم بيتشكل على نشاطك: بيانات كل صنف، ووحداته، واللي بيظهر تحت اسمه في القوائم والمستندات المطبوعة.",
-  "Product details": "بيانات الصنف",
-  Units: "الوحدات",
-  "Batches carry expiry dates, with expiring batches on the dashboard.": "التشغيلات ليها تواريخ صلاحية، واللي قربت صلاحيتها تظهر في لوحة التحكم.",
-  "No expiry dates to watch.": "مفيش تواريخ صلاحية للمتابعة.",
-  "Switching changes only what the screens show. No product, invoice or balance changes, and details a product already has are kept.":
-    "التغيير بيغيّر اللي بيظهر في الشاشات بس. مفيش صنف ولا فاتورة ولا رصيد بيتغير، وبيانات الأصناف الموجودة بتفضل محفوظة.",
   "Choose a business type from the list.": "اختار نوع النشاط من القائمة.",
-  "Changed business type": "غيّر نوع النشاط",
+  "Fits the system to your trade. It can't be changed later.": "بيشكّل السيستم على نشاطك. مينفعش يتغير بعد كده.",
+  "The business type is chosen when the system is created, and can't change after.": "نوع النشاط بيتحدد وقت إنشاء السيستم، ومينفعش يتغير بعد كده.",
 
   // Product details for electrical and other trades
   Brand: "الماركة",

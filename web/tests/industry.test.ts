@@ -1,4 +1,6 @@
-import { afterAll, describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import { ALL_UNITS, DEFAULT_INDUSTRY, identifierHeading, industryTemplate, productSearchHint, productTag, TEMPLATES } from "@/lib/industry";
 import { nextCode } from "@/lib/names";
@@ -60,16 +62,17 @@ describe("the line under a product's name", () => {
 });
 
 describe("choosing the business type", () => {
-  afterAll(async () => {
-    await setIndustry("chemicals");
+  it("is chosen only while the system has no users, so nobody inside a company can change it", async () => {
+    if (!(await db.user.count())) await db.user.create({ data: { email: "industry@test.local", name: "Industry Test", role: "ADMIN", passwordHash: "x" } });
+    const before = (await getIndustry()).id;
+    await expect(setIndustry("electrical")).rejects.toThrow("The business type is chosen when the system is created, and can't change after.");
+    await expect(setIndustry("bakery")).rejects.toThrow("Choose a business type from the list.");
+    expect((await getIndustry()).id).toBe(before);
   });
 
-  it("is chemicals until changed, keeps the choice, and refuses a type not in the list", async () => {
-    expect((await getIndustry()).id).toBe("chemicals");
-    await setIndustry("electrical");
-    expect((await db.etaSettings.findUnique({ where: { id: 1 } }))?.industry).toBe("electrical");
-    expect((await getIndustry()).id).toBe("electrical");
-    await expect(setIndustry("bakery")).rejects.toThrow("Choose a business type from the list.");
-    expect((await getIndustry()).id).toBe("electrical");
+  it("lets the first deploy pick from the same list of types as the templates", () => {
+    const seed = readFileSync(path.resolve("prisma/seed.mjs"), "utf8");
+    const listed = JSON.parse(/export const INDUSTRIES = (\[[^\]]*\])/.exec(seed)![1]);
+    expect(listed).toEqual(TEMPLATES.map((tpl) => tpl.id));
   });
 });

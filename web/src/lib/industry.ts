@@ -1,6 +1,8 @@
 /**
- * Industry templates. Every company runs the same system on its own database, and picks the
- * template that fits its trade under Settings → Business type. The template decides which details
+ * Industry templates. Every company runs the same system on its own database, and the template
+ * that fits its trade is chosen once, when that system is created: on the Windows app's first
+ * start, or with INDUSTRY on the first deploy online (see prisma/seed.mjs). There is no screen to
+ * change it later, so nobody inside the company can. The template decides which details
  * a product has, the units it is counted in, what shows under a product's name on lists and
  * printed documents, and the wording of the search boxes and the sign-in page.
  *

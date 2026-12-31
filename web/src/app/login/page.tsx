@@ -1,4 +1,5 @@
-import { ActionForm, Field, Submit } from "@/components/forms";
+import { ActionForm, Field, Select, Submit } from "@/components/forms";
+import { DEFAULT_INDUSTRY, TEMPLATES } from "@/lib/industry";
 import { getT } from "@/i18n/server";
 import { LangSwitch } from "@/i18n/switch";
 import { db } from "@/lib/db";
@@ -34,6 +35,7 @@ export default async function LoginPage() {
               <Field label={t("Email")} name="email" type="email" autoComplete="email" required dir="ltr" />
               <Field label={t("Password")} name="password" type="password" autoComplete="new-password" required minLength={8} dir="ltr" hint={t("At least 8 characters")} />
               <Field label={t("Password again")} name="confirm" type="password" autoComplete="new-password" required dir="ltr" />
+              <Select label={t("Business type")} name="industry" defaultValue={DEFAULT_INDUSTRY} options={TEMPLATES.map((tpl) => ({ value: tpl.id, label: t(tpl.name) }))} hint={t("Fits the system to your trade. It can't be changed later.")} />
               <div className="pt-1 [&>button]:w-full">
                 <Submit>{t("Create admin and start")}</Submit>
               </div>
