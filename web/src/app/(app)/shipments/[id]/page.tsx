@@ -28,7 +28,7 @@ const COST_STATE = {
   estimate: { title: "Estimate only", chip: "border-amber-400 bg-amber-50 text-amber-900", dot: "bg-amber-400", legend: "border-amber-400 bg-amber-100" },
   none: { title: "Not added yet", chip: "border-slate-300 bg-white text-slate-700", dot: "", legend: "border-slate-300 bg-white" },
 } as const;
-const CHARGE_KINDS = ["Freight", "Customs duty", IMPORT_VAT, PROFITS_TAX, "Customs clearance", "Insurance", "Port fees", "Inland transport", "Bank charges", "Other"];
+const CHARGE_KINDS = ["Freight", "Customs duty", IMPORT_VAT, PROFITS_TAX, "Customs clearance", "Insurance", "Port fees", "Demurrage", "Storage", "Inland transport", "Bank charges", "Other"];
 /** Bought locally, the supplier's invoice already holds the goods and their VAT: only delivery and the like come on top. */
 const LOCAL_CHARGE_KINDS = ["Inland transport", "Bank charges", "Other"];
 /** The entry most costs make: into the goods, through goods in transit. */
@@ -49,7 +49,9 @@ const COST_HELP: Record<string, { what: string; entry: string }> = {
   },
   "Customs clearance": { what: "The customs broker's clearance fees. Added to the goods' cost.", entry: INTO_GOODS },
   Insurance: { what: "Insuring the goods on the way. Added to the goods' cost.", entry: INTO_GOODS },
-  "Port fees": { what: "Port, storage and handling fees. Added to the goods' cost.", entry: INTO_GOODS },
+  "Port fees": { what: "Port and handling fees. Added to the goods' cost.", entry: INTO_GOODS },
+  Demurrage: { what: "The shipping line's charge for keeping its containers past the free days. Added to the goods' cost.", entry: INTO_GOODS },
+  Storage: { what: "Storage at the port or a warehouse before the goods are released. Added to the goods' cost.", entry: INTO_GOODS },
   "Inland transport": { what: "Moving the goods from the port to the warehouse. Added to the goods' cost.", entry: INTO_GOODS },
   "Bank charges": { what: "Bank fees for paying the supplier or opening the letter of credit. Added to the goods' cost.", entry: INTO_GOODS },
   Other: { what: "Any other cost of bringing in this shipment. Added to the goods' cost.", entry: INTO_GOODS },
