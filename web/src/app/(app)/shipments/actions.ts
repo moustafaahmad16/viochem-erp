@@ -271,9 +271,11 @@ export async function settleCharge(id: number, chargeId: number, _: FormState, f
   await requireMoney();
   const from = paidFrom(fd);
   try {
+    const currency = text(fd, "currency");
     await settle(id, chargeId, {
       amount: decimal(fd, "amount", "Amount"),
-      fxRate: rate(fd),
+      currency,
+      fxRate: currency === "EGP" ? null : rate(fd),
       date: date(fd, "date", "Paid on"),
       ...from,
       description: text(fd, "description"),
@@ -281,7 +283,7 @@ export async function settleCharge(id: number, chargeId: number, _: FormState, f
   } catch (e) {
     return fail(e);
   }
-  await logActivity("Entered the actual invoice for a charge on shipment", "shipment", id, { detail: decimal(fd, "amount", "Amount") });
+  await logActivity("Entered the actual invoice for a charge on shipment", "shipment", id, { detail: `${text(fd, "currency") ?? ""} ${decimal(fd, "amount", "Amount")}`.trim() });
   revalidatePath(`/shipments/${id}`);
   return saved("Actual invoice saved.", from);
 }

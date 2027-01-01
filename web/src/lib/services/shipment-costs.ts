@@ -154,26 +154,37 @@ export async function addCharge(shipmentId: number, c: NewCharge) {
 
 /**
  * The invoice for an estimated cost has arrived and been paid. The cost becomes the actual amount.
- * In another currency, the actual amount is valued at the rate of the estimate, the same as the goods,
- * and any difference against the rate on the day paid is an exchange gain or loss.
+ * In the estimate's currency, a foreign amount is valued at the rate of the estimate, the same as the
+ * goods, and any difference against the rate on the day paid is an exchange gain or loss.
+ * The invoice can also come in another currency than the estimate (estimated in EGP, paid in USD):
+ * then there is no estimate rate in that currency, so the cost is valued at the rate on the day paid.
  */
-export async function settleCharge(shipmentId: number, chargeId: number, p: { amount: string; fxRate: string | null; date: Date; accountId: number | null; advanceAccountId?: number | null; description: string | null }) {
+export async function settleCharge(
+  shipmentId: number,
+  chargeId: number,
+  p: { amount: string; currency?: string | null; fxRate: string | null; date: Date; accountId: number | null; advanceAccountId?: number | null; description: string | null },
+) {
   const amount = positive(p.amount, "Amount");
   return db.$transaction(async (tx) => {
     const c = await tx.shipmentCharge.findUniqueOrThrow({ where: { id: chargeId, shipmentId } });
     if (!c.estimated) throw new UserError("This cost is already the actual amount.");
-    const paidRate = rateFor(c.currency, p.fxRate, "Exchange rate on the day paid");
-    const from = await paidFrom(tx, p, c.currency, amount, paidRate);
-    const amountEgp = amount.times(dec(c.fxRate)).toDecimalPlaces(2);
+    const currency = p.currency ? currencyCode(p.currency) : c.currency;
+    const changed = currency !== c.currency;
+    const paidRate = rateFor(currency, p.fxRate, "Exchange rate on the day paid");
+    const from = await paidFrom(tx, p, currency, amount, paidRate);
+    const costRate = changed ? paidRate : dec(c.fxRate);
+    const amountEgp = amount.times(costRate).toDecimalPlaces(2);
     const label = [c.kind, p.description ?? c.description].filter(Boolean).join(" · ");
     return changeCosts(tx, shipmentId, p.date, `Actual invoice · ${label}`, () =>
       tx.shipmentCharge.update({
         where: { id: chargeId },
         data: {
           estimated: false,
+          currency,
           amount: amount.toFixed(2),
+          fxRate: costRate.toString(),
           amountEgp: amountEgp.toFixed(2),
-          paidFxRate: c.currency === "EGP" || paidRate.eq(dec(c.fxRate)) ? null : paidRate.toString(),
+          paidFxRate: currency === "EGP" || paidRate.eq(costRate) ? null : paidRate.toString(),
           date: p.date,
           ...from,
           description: p.description ?? c.description,

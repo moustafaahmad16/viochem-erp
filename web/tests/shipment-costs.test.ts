@@ -107,4 +107,23 @@ describe("shipment costs in other currencies and estimates", () => {
     expect(await balance("5100")).toBe(228800);
     expect(await balance("1320")).toBe(0);
   });
+
+  it("settles an EGP estimate with an invoice paid in USD, at the rate on the day paid", async () => {
+    await charge({ kind: "Port fees", amount: "3000", estimated: true, accountId: null, date: d("2029-06-05") });
+    const port = await db.shipmentCharge.findFirstOrThrow({ where: { shipmentId: shipment, kind: "Port fees" } });
+    await expect(settleCharge(shipment, port.id, { amount: "70", currency: "USD", fxRate: null, date: d("2029-06-10"), accountId: egp, description: null })).rejects.toThrow(/exchange rate for USD/);
+
+    // USD 70 at 50 = EGP 3,500 in all, 3.5 a kg: 2,100 for the 600 kg in stock and 1,400 for the 400 kg sold.
+    await settleCharge(shipment, port.id, { amount: "70", currency: "USD", fxRate: "50", date: d("2029-06-10"), accountId: egp, description: null });
+    const c = await db.shipmentCharge.findUniqueOrThrow({ where: { id: port.id } });
+    expect([c.currency, n(c.amount), n(c.fxRate), n(c.amountEgp), n(c.estimateEgp!), c.paidFxRate]).toEqual(["USD", 70, 50, 3500, 3000, null]);
+    expect(n((await db.lot.findFirstOrThrow({ where: { itemId: item } })).unitCostEgp)).toBe(575.5);
+    expect(await balance("1310")).toBe(345300);
+    expect(await balance("5100")).toBe(230200);
+    expect(await balance("1320")).toBe(0);
+    expect(await balance("2130")).toBe(0);
+    expect(await balance("6350")).toBe(20110); // no exchange difference: the cost is at the rate paid
+    const [bank] = await accountLedgers({ id: egp });
+    expect(bank.ledger.find((m) => m.label === "Port fees")?.amount.toNumber()).toBe(-3500);
+  });
 });
