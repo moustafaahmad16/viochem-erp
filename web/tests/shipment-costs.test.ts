@@ -126,4 +126,16 @@ describe("shipment costs in other currencies and estimates", () => {
     const [bank] = await accountLedgers({ id: egp });
     expect(bank.ledger.find((m) => m.label === "Port fees")?.amount.toNumber()).toBe(-3500);
   });
+
+  it("adds demurrage and storage to the goods' cost", async () => {
+    // 1,000 of demurrage and 500 of storage: 1.5 a kg, 900 for the 600 kg in stock and 600 for the 400 kg sold.
+    await charge({ kind: "Demurrage", amount: "1000", date: d("2029-07-01") });
+    await charge({ kind: "Storage", amount: "500", date: d("2029-07-01") });
+    expect(n((await db.lot.findFirstOrThrow({ where: { itemId: item } })).unitCostEgp)).toBe(577);
+    expect(await balance("1310")).toBe(346200);
+    expect(await balance("5100")).toBe(230800);
+    const [bank] = await accountLedgers({ id: egp });
+    expect(bank.ledger.find((m) => m.label === "Demurrage")?.amount.toNumber()).toBe(-1000);
+    expect(bank.ledger.find((m) => m.label === "Storage")?.amount.toNumber()).toBe(-500);
+  });
 });
