@@ -167,6 +167,20 @@ export const imports: Record<string, string> = {
   "In {currency}, the cost stays at the estimate's rate and any difference is an exchange gain or loss. In another currency, the cost is at this rate.": "بعملة {currency} تبقى التكلفة بسعر التقدير، وأي فرق يُسجَّل ربحًا أو خسارة فروق عملة. وبعملة أخرى تُحسب التكلفة بهذا السعر.",
   "If you paid in another currency, choose it and enter the rate: the cost is valued at this rate.": "إذا دفعت بعملة أخرى، اخترها واكتب سعر الصرف: تُحسب التكلفة بهذا السعر.",
   "Save actual invoice": "حفظ الفاتورة الفعلية",
+  // Correcting a wrong arrival rate after receiving
+  "Correct the arrival exchange rate": "تصحيح سعر الصرف يوم الوصول",
+  "Only if the rate on the arrival day was entered wrong. The goods and what is owed to the supplier in EGP are valued again; the batches still in stock take their share of the change, and the share for goods already sold goes to cost of sales on the date below. What is owed in {currency} doesn't change.":
+    "فقط إذا كُتب سعر يوم الوصول خطأ. تُقيَّم البضاعة والمستحق للمورد بالجنيه من جديد؛ تأخذ الدفعات الموجودة في المخزن نصيبها من الفرق، ويذهب نصيب البضاعة المباعة إلى تكلفة المبيعات بالتاريخ أدناه. المستحق بعملة {currency} لا يتغير.",
+  "Right exchange rate (EGP per {currency})": "سعر الصرف الصحيح (جنيه لكل {currency})",
+  "Date of the correction": "تاريخ التصحيح",
+  "Correct the rate": "تصحيح السعر",
+  "Value this shipment's goods again at the new rate?": "إعادة تقييم بضاعة هذه الشحنة بالسعر الجديد؟",
+  "Arrival rate corrected.": "تم تصحيح سعر الوصول.",
+  "Arrival rate corrected": "تصحيح سعر الوصول",
+  "This shipment isn't received yet: change its exchange rate on the shipment itself.": "الشحنة لم تُستلم بعد: غيّر سعر الصرف من بيانات الشحنة نفسها.",
+  "This shipment is in EGP, so it has no exchange rate to correct.": "هذه الشحنة بالجنيه، فلا يوجد سعر صرف لتصحيحه.",
+  "That is already the arrival rate.": "هذا هو سعر الوصول بالفعل.",
+  "The correction can't be dated before the goods arrived.": "لا يمكن أن يكون تاريخ التصحيح قبل وصول البضاعة.",
   "Cost changes after the goods arrived": "تعديلات التكلفة بعد وصول البضاعة",
   "The part for goods still in stock went into their cost. The part for goods already sold went to cost of sales, so past invoices keep their profit.":
     "الجزء الخاص بالبضاعة الموجودة في المخزن أُضيف إلى تكلفتها. والجزء الخاص بالبضاعة المباعة ذهب إلى تكلفة المبيعات، فتبقى أرباح الفواتير السابقة كما هي.",
