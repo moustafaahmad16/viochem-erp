@@ -297,8 +297,21 @@ export default async function ShipmentPage({ params, searchParams }: PageProps<"
                       <details className="mt-2">
                         <summary className="cursor-pointer text-xs font-medium text-brand-700">{t("Enter the actual invoice")}</summary>
                         <ActionForm action={settleCharge.bind(null, s.id, c.id)} className="mt-2 grid gap-3 rounded-lg bg-slate-50 p-3 sm:grid-cols-2">
-                          <Field label={t("Actual amount ({currency})", { currency: c.currency })} name="amount" inputMode="decimal" required defaultValue={c.amount.toString()} />
-                          {c.currency !== "EGP" && <Field label={t("Exchange rate on the day paid")} name="fxRate" inputMode="decimal" required defaultValue={c.fxRate.toString()} hint={t("The cost stays at the estimate's rate; any difference is an exchange gain or loss.")} />}
+                          <Field label={t("Actual amount")} name="amount" inputMode="decimal" required defaultValue={c.amount.toString()} />
+                          {/* The invoice can come in another currency than the estimate, e.g. estimated in EGP and paid in USD. */}
+                          <Select label={t("Currency")} name="currency" defaultValue={c.currency} options={[...new Set([c.currency, ...currencies])].map((v) => ({ value: v, label: v }))} />
+                          <Field
+                            label={t("Exchange rate on the day paid (EGP per 1)")}
+                            name="fxRate"
+                            inputMode="decimal"
+                            placeholder={t("Only if not EGP")}
+                            defaultValue={c.currency !== "EGP" ? c.fxRate.toString() : ""}
+                            hint={
+                              c.currency !== "EGP"
+                                ? t("In {currency}, the cost stays at the estimate's rate and any difference is an exchange gain or loss. In another currency, the cost is at this rate.", { currency: c.currency })
+                                : t("If you paid in another currency, choose it and enter the rate: the cost is valued at this rate.")
+                            }
+                          />
                           <AccountSelect label="Paid from" accounts={accounts} />
                           <Field label={t("Paid on")} name="date" type="date" defaultValue={toInputDate(today())} required />
                           <Field label={t("Note (optional)")} name="description" defaultValue={c.description ?? ""} className="sm:col-span-2" />

@@ -157,9 +157,11 @@ export const imports: Record<string, string> = {
   "Estimated EGP {estimate}, actual EGP {actual}": "التقديري {estimate} ج.م، الفعلي {actual} ج.م",
   "Paid at {rate}. The rate difference is an exchange gain or loss, not product cost.": "دُفع بسعر {rate}. فرق السعر ربح أو خسارة فروق عملة، وليس من تكلفة المنتج.",
   "Enter the actual invoice": "إدخال الفاتورة الفعلية",
-  "Actual amount ({currency})": "المبلغ الفعلي ({currency})",
   "Exchange rate on the day paid": "سعر الصرف يوم الدفع",
-  "The cost stays at the estimate's rate; any difference is an exchange gain or loss.": "تبقى التكلفة بسعر التقدير، وأي فرق يُسجَّل ربحًا أو خسارة فروق عملة.",
+  "Actual amount": "المبلغ الفعلي",
+  "Exchange rate on the day paid (EGP per 1)": "سعر الصرف يوم الدفع (جنيه لكل 1)",
+  "In {currency}, the cost stays at the estimate's rate and any difference is an exchange gain or loss. In another currency, the cost is at this rate.": "بعملة {currency} تبقى التكلفة بسعر التقدير، وأي فرق يُسجَّل ربحًا أو خسارة فروق عملة. وبعملة أخرى تُحسب التكلفة بهذا السعر.",
+  "If you paid in another currency, choose it and enter the rate: the cost is valued at this rate.": "إذا دفعت بعملة أخرى، اخترها واكتب سعر الصرف: تُحسب التكلفة بهذا السعر.",
   "Save actual invoice": "حفظ الفاتورة الفعلية",
   "Cost changes after the goods arrived": "تعديلات التكلفة بعد وصول البضاعة",
   "The part for goods still in stock went into their cost. The part for goods already sold went to cost of sales, so past invoices keep their profit.":
