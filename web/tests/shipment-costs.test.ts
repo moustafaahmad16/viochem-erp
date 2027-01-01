@@ -6,7 +6,7 @@ import { accountLedgers } from "@/lib/services/banking";
 import { generalLedger, totals, trialBalance } from "@/lib/services/gl";
 import { createInvoice, createShipment, postInvoice, receiveShipment } from "@/lib/services/inventory";
 import { recordSupplierPayment } from "@/lib/services/payments";
-import { addCharge, removeCharge, settleCharge } from "@/lib/services/shipment-costs";
+import { addCharge, correctArrivalRate, removeCharge, settleCharge } from "@/lib/services/shipment-costs";
 
 // 2029 dates keep these books apart from the other test files, which share the database.
 const d = (s: string) => parseInputDate(s)!;
@@ -125,5 +125,40 @@ describe("shipment costs in other currencies and estimates", () => {
     expect(await balance("6350")).toBe(20110); // no exchange difference: the cost is at the rate paid
     const [bank] = await accountLedgers({ id: egp });
     expect(bank.ledger.find((m) => m.label === "Port fees")?.amount.toNumber()).toBe(-3500);
+  });
+
+  it("corrects an arrival rate entered wrong, after receiving and before paying the supplier", async () => {
+    // USD 2,000 of goods received at 48 when the rate was really 50; 100 kg sold before the correction.
+    const other = (await db.item.create({ data: { code: "SC-RATE", name: "Citric acid" } })).id;
+    const sh = (await createShipment({ supplierId: supplier, currency: "USD", fxRate: "48", orderDate: d("2029-07-01"), etd: null, eta: null, supplierInvoiceNo: null, allocation: "VALUE", notes: null, paymentTerms: "ADVANCE", dueDate: null })).id;
+    await db.shipmentLine.create({ data: { shipmentId: sh, itemId: other, qty: 400, unitPrice: 5 } });
+    await expect(correctArrivalRate(sh, { fxRate: "50", date: d("2029-07-20") })).rejects.toThrow(/isn't received yet/);
+    await receiveShipment(sh, d("2029-07-10"), "48");
+    const inv = await createInvoice(customer, d("2029-07-15"));
+    await db.invoiceLine.create({ data: { invoiceId: inv.id, itemId: other, qty: 100, unitPrice: 400 } });
+    await postInvoice(inv.id);
+    const before = { stock: await balance("1310"), cogs: await balance("5100"), supplier: await balance("2110") };
+
+    await expect(correctArrivalRate(sh, { fxRate: "48", date: d("2029-07-20") })).rejects.toThrow(/already the arrival rate/);
+    await expect(correctArrivalRate(sh, { fxRate: "50", date: d("2029-07-05") })).rejects.toThrow(/before the goods arrived/);
+    // 2 EGP more a dollar on USD 2,000 = 4,000 more, 10 a kg: 3,000 for the 300 kg in stock, 1,000 for the 100 kg sold.
+    await correctArrivalRate(sh, { fxRate: "50", date: d("2029-07-20") });
+    expect(n((await db.lot.findFirstOrThrow({ where: { itemId: other } })).unitCostEgp)).toBe(250);
+    const adj = await db.shipmentCostAdjustment.findFirstOrThrow({ where: { shipmentId: sh } });
+    expect([n(adj.stockEgp), n(adj.cogsEgp)]).toEqual([3000, 1000]);
+    expect(await balance("1310") - before.stock).toBe(3000);
+    expect(await balance("5100") - before.cogs).toBe(1000);
+    expect(await balance("2110") - before.supplier).toBe(-4000); // owed USD 2,000, now valued at 50
+    expect(await balance("1320")).toBe(0);
+    // The sale keeps the cost it was made at.
+    expect(n((await db.stockMove.findFirstOrThrow({ where: { kind: "SALE", lot: { itemId: other } } })).unitCostEgp)).toBe(240);
+
+    // Paid at 50: no exchange difference left.
+    const fxBefore = await balance("6350");
+    await recordSupplierPayment(supplier, { date: d("2029-08-01"), amount: "2000", currency: "USD", fxRate: "50", shipmentId: sh, accountId: egp, method: "BANK_TRANSFER", reference: null, notes: null });
+    expect(await balance("6350")).toBe(fxBefore);
+    expect(await balance("2110")).toBe(0);
+    const tb = trialBalance(await generalLedger(), END);
+    expect(n(tb.debit)).toBe(n(tb.credit));
   });
 });

@@ -71,11 +71,12 @@ async function landed(tx: Tx, shipmentId: number) {
     shipment.allocation,
   );
   const charges = shipment.charges.filter(addsToCost).reduce((s, c) => s.plus(dec(c.amountEgp)), ZERO);
-  return { shipment, units, charges };
+  const goods = shipment.lines.reduce((s, l) => s.plus(dec(l.qty).times(dec(l.unitPrice)).times(dec(shipment.fxRate))), ZERO).toDecimalPlaces(2);
+  return { shipment, units, total: charges.plus(goods) };
 }
 
 /**
- * Make a change to a shipment's costs. Before the goods arrive, that's all. After, each batch's cost
+ * Make a change to a shipment's costs, or to the rate its goods are valued at. Before the goods arrive, that's all. After, each batch's cost
  * per unit is updated for what is still in stock, and a cost adjustment records how much of the
  * change went to stock and how much to cost of sales. Sales already made keep the cost they had.
  */
@@ -85,7 +86,7 @@ export async function changeCosts<T>(tx: Tx, shipmentId: number, date: Date, mem
   const result = await change();
   if (before.shipment.status !== "RECEIVED") return result;
   const after = await landed(tx, shipmentId);
-  const total = after.charges.minus(before.charges);
+  const total = after.total.minus(before.total);
   if (total.isZero()) return result;
 
   let stock = ZERO;
@@ -190,6 +191,28 @@ export async function settleCharge(
           description: p.description ?? c.description,
         },
       }),
+    );
+  });
+}
+
+/**
+ * The exchange rate on the arrival day was entered wrong. The goods are valued again at the right rate:
+ * the supplier's bill in EGP moves with it (on the bill's date, so those books must be open), and the
+ * change in cost is shared out on the day of the correction, as for a cost that changes after arrival:
+ * batches still in stock take their share, the share for goods already sold goes to cost of sales.
+ * The amount owed in the supplier's currency doesn't change, and payments keep the rate they were made at.
+ */
+export async function correctArrivalRate(shipmentId: number, p: { fxRate: string; date: Date }) {
+  const rate = positive(p.fxRate, "Exchange rate");
+  return db.$transaction(async (tx) => {
+    const s = await tx.shipment.findUniqueOrThrow({ where: { id: shipmentId } });
+    if (s.status !== "RECEIVED") throw new UserError("This shipment isn't received yet: change its exchange rate on the shipment itself.");
+    if (s.currency === "EGP") throw new UserError("This shipment is in EGP, so it has no exchange rate to correct.");
+    if (rate.eq(dec(s.fxRate))) throw new UserError("That is already the arrival rate.");
+    if (s.arrivalDate && p.date < s.arrivalDate) throw new UserError("The correction can't be dated before the goods arrived.");
+    await assertOpen(tx, s.invoiceDate ?? s.orderDate);
+    return changeCosts(tx, shipmentId, p.date, `Arrival rate corrected · ${s.fxRate.toString()} → ${rate.toString()}`, () =>
+      tx.shipment.update({ where: { id: shipmentId }, data: { fxRate: rate.toString() } }),
     );
   });
 }

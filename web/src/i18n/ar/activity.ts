@@ -75,6 +75,7 @@ export const activity: Record<string, string> = {
   "Entered the actual invoice for a charge on shipment": "سجّل الفاتورة الفعلية لمصروف على الشحنة",
   "Removed a charge from shipment": "حذف مصروف من الشحنة",
   "Received shipment": "استلم الشحنة",
+  "Corrected the arrival exchange rate of shipment": "صحّح سعر الصرف يوم الوصول للشحنة",
   "Uploaded a document to shipment": "رفع مستند على الشحنة",
   "Removed a document from shipment": "حذف مستند من الشحنة",
   "Added product": "أضاف المنتج",

@@ -16,7 +16,7 @@ import { advanceBalances } from "@/lib/services/advances";
 import { batchesMissing, CERTIFICATE_TYPE } from "@/lib/services/batches";
 import { documentTypes, isPriced, shipmentDocuments } from "@/lib/services/documents";
 import { accountOptions, AccountSelect } from "../../payments/parts";
-import { addCharge, addLine, receiveShipment, removeCharge, removeDocument, removeLine, setShipmentStatus, settleCharge, splitLine, updateBatch, updateShipment, uploadDocument } from "../actions";
+import { addCharge, addLine, correctArrivalRate, receiveShipment, removeCharge, removeDocument, removeLine, setShipmentStatus, settleCharge, splitLine, updateBatch, updateShipment, uploadDocument } from "../actions";
 import { StatusBadge } from "../status";
 import { PaymentTermsFields } from "../payment-terms";
 import { DocumentUpload } from "./documents";
@@ -205,6 +205,21 @@ export default async function ShipmentPage({ params, searchParams }: PageProps<"
           <div className="text-xs text-brand-700">{local ? t("What the goods cost, in EGP, without the VAT") : t("Everything this shipment cost, in EGP")}</div>
         </div>
       </div>}
+
+      {/* Received at a rate entered wrong: value the goods again. What is in stock and what was sold share the change. */}
+      {received && sees && !local && s.currency !== "EGP" && (
+        <details className="mb-5 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
+          <summary className="cursor-pointer text-sm font-medium text-brand-700">{t("Correct the arrival exchange rate")}</summary>
+          <p className="mt-2 text-xs text-slate-600">
+            {t("Only if the rate on the arrival day was entered wrong. The goods and what is owed to the supplier in EGP are valued again; the batches still in stock take their share of the change, and the share for goods already sold goes to cost of sales on the date below. What is owed in {currency} doesn't change.", { currency: s.currency })}
+          </p>
+          <ActionForm action={correctArrivalRate.bind(null, s.id)} className="mt-3 flex flex-wrap items-end gap-4">
+            <Field label={t("Right exchange rate (EGP per {currency})", { currency: s.currency })} name="fxRate" inputMode="decimal" required defaultValue={s.fxRate.toString()} className="w-full sm:w-72" />
+            <Field label={t("Date of the correction")} name="date" type="date" defaultValue={toInputDate(today())} required />
+            <Submit variant="secondary" confirm="Value this shipment's goods again at the new rate?">{t("Correct the rate")}</Submit>
+          </ActionForm>
+        </details>
+      )}
 
       {!received && (
         <div className="mb-5 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">

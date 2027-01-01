@@ -14,7 +14,7 @@ import { addBatchLine, batchesMissing, removeCertificate, saveBatch, splitBatch 
 import { addShipmentDocument, documentType, removeShipmentDocument } from "@/lib/services/documents";
 import { createLocalPurchase as createLocal, createShipment as create, localVatRate, receiveShipment as receive } from "@/lib/services/inventory";
 import { advanceWarning } from "@/lib/services/advances";
-import { addCharge as add, removeCharge as remove, settleCharge as settle } from "@/lib/services/shipment-costs";
+import { addCharge as add, correctArrivalRate as correctRate, removeCharge as remove, settleCharge as settle } from "@/lib/services/shipment-costs";
 import { logActivity } from "@/lib/activity";
 
 const ALLOCATIONS = ["VALUE", "QUANTITY"] as const;
@@ -286,6 +286,24 @@ export async function settleCharge(id: number, chargeId: number, _: FormState, f
   await logActivity("Entered the actual invoice for a charge on shipment", "shipment", id, { detail: `${text(fd, "currency") ?? ""} ${decimal(fd, "amount", "Amount")}`.trim() });
   revalidatePath(`/shipments/${id}`);
   return saved("Actual invoice saved.", from);
+}
+
+/** The arrival day's exchange rate was entered wrong: value the received goods again at the right one. */
+export async function correctArrivalRate(id: number, _: FormState, fd: FormData): Promise<FormState> {
+  await requireAccess("edit:shipments");
+  await requireMoney();
+  let detail = "";
+  try {
+    const before = await db.shipment.findUniqueOrThrow({ where: { id }, select: { fxRate: true } });
+    const fxRate = decimal(fd, "fxRate", "Exchange rate");
+    detail = `${before.fxRate.toString()} → ${fxRate}`;
+    await correctRate(id, { fxRate, date: date(fd, "date", "Date") });
+  } catch (e) {
+    return fail(e);
+  }
+  await logActivity("Corrected the arrival exchange rate of shipment", "shipment", id, { detail });
+  revalidatePath(`/shipments/${id}`);
+  return { ok: "Arrival rate corrected." };
 }
 
 export async function removeCharge(id: number, chargeId: number): Promise<FormState> {
