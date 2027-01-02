@@ -65,6 +65,10 @@ export async function deleteJournal(id: number) {
   const entry = await db.journalEntry.findUnique({ where: { id } });
   if (!entry) return;
   await assertOpen(db, entry.date);
+  const linked = await db.fixedAsset.findMany({ where: { journalLine: { entryId: id } }, select: { number: true, name: true } });
+  if (linked.length) {
+    throw new UserError(`${entry.number} books the purchase of ${linked.map((a) => `${a.number} ${a.name}`).join(", ")}. Remove the asset first, or it would lose its cost.`);
+  }
   await db.journalEntry.delete({ where: { id } });
 }
 

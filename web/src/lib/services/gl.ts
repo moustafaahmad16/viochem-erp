@@ -556,16 +556,36 @@ export async function generalLedger() {
 
   // Fixed assets: bought, depreciated a share each month, and sold or scrapped.
   const now = today();
+  const bookedBy = new Map(
+    manual.flatMap((j) =>
+      j.lines.filter((l) => l.ledgerAccount).map((l) => [l.id, { date: j.date, number: j.number, entryId: j.id, code: l.ledgerAccount!.code, parentCode: l.ledgerAccount!.parentId ? codeById.get(l.ledgerAccount!.parentId) : undefined }] as const),
+    ),
+  );
   for (const f of assets) {
     const href = `/ledger/assets/${f.id}`;
     const cost = dec(f.cost);
-    add(f.acquiredOn, 5, f.createdAt.getTime(), () => ({
-      date: f.acquiredOn,
-      ref: f.number,
-      href,
-      memo: `Asset bought · ${f.name}`,
-      lines: [line(CODES.fixedAssets, cost), line(CODES.vatIn, dec(f.vat)), moneyLine(f.accountId, cost.plus(dec(f.vat)).neg(), new Decimal(1))].filter((l) => !l.debit.isZero() || !l.credit.isZero()),
-    }));
+    const booked = f.journalLineId ? bookedBy.get(f.journalLineId) : undefined;
+    if (booked) {
+      // Bought through a manual entry: that entry is the purchase. Only a cost it put on another
+      // account than 1510 (or a sub-account of it) is moved here, on the entry's date.
+      if (booked.code !== CODES.fixedAssets && booked.parentCode !== CODES.fixedAssets) {
+        add(booked.date, 7, booked.entryId + 0.5, () => ({
+          date: booked.date,
+          ref: f.number,
+          href,
+          memo: `Asset bought · ${f.name} · ${booked.number}`,
+          lines: [line(CODES.fixedAssets, cost), line(booked.code, cost.neg())],
+        }));
+      }
+    } else {
+      add(f.acquiredOn, 5, f.createdAt.getTime(), () => ({
+        date: f.acquiredOn,
+        ref: f.number,
+        href,
+        memo: `Asset bought · ${f.name}`,
+        lines: [line(CODES.fixedAssets, cost), line(CODES.vatIn, dec(f.vat)), moneyLine(f.accountId, cost.plus(dec(f.vat)).neg(), new Decimal(1))].filter((l) => !l.debit.isZero() || !l.credit.isZero()),
+      }));
+    }
     const schedule = depreciationSchedule(f, f.disposedOn && f.disposedOn < now ? f.disposedOn : now);
     for (const r of schedule) {
       add(r.date, 7, f.id, () => ({ date: r.date, ref: f.number, href, memo: `Depreciation · ${f.name}`, lines: [line(CODES.depreciation, r.amount), line(CODES.depreciationToDate, r.amount.neg())] }));

@@ -101,12 +101,15 @@ const assetInput = (fd: FormData) => ({
   name: required(fd, "name", "Name"),
   category: text(fd, "category"),
   acquiredOn: date(fd, "acquiredOn", "Date bought"),
-  cost: decimal(fd, "cost", "Cost before VAT"),
+  // Linked to a journal entry, an empty cost means what the entry's line booked.
+  cost: text(fd, "cost") || !text(fd, "journalLineId") ? decimal(fd, "cost", "Cost before VAT") : "",
   vat: text(fd, "vat") ? decimal(fd, "vat", "VAT", { allowZero: true }) : "0",
   accountId: text(fd, "accountId") ? Number(text(fd, "accountId")) : null,
   lifeMonths: Math.round(Number(decimal(fd, "lifeYears", "Useful life")) * 12),
   salvage: text(fd, "salvage") ? decimal(fd, "salvage", "Value left at the end", { allowZero: true }) : "0",
   notes: text(fd, "notes"),
+  depreciateFrom: optionalDate(fd, "depreciateFrom"),
+  journalLineId: text(fd, "journalLineId") ? Number(text(fd, "journalLineId")) : null,
 });
 
 export async function createAsset(_: FormState, fd: FormData): Promise<FormState> {

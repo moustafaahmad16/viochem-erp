@@ -110,6 +110,26 @@ export const accounting: Record<string, string> = {
   "The value left at the end must be less than the cost.": "القيمة المتبقية يجب أن تكون أقل من التكلفة.",
   "This asset is already sold or scrapped.": "هذا الأصل بيع أو استُبعد بالفعل.",
   "It can't be sold before it was bought.": "لا يمكن بيعه قبل تاريخ شرائه.",
+  // An asset whose purchase was booked as a journal entry
+  "Empty when it is already booked: the entry's amount is used": "اتركها فاضية لو الشراء متسجل في قيد: تؤخذ قيمة القيد",
+  "Depreciation starts": "بداية الإهلاك",
+  "Empty to start in the month bought. Any day in the month you want charged first.": "اتركه فاضيًا ليبدأ من شهر الشراء. أو اختر أي يوم في أول شهر تريد إهلاكه.",
+  "Already booked in a journal entry?": "مسجل بالفعل في قيد يومية؟",
+  "No, record the purchase here": "لا، سجل الشراء هنا",
+  "If you booked the purchase by hand, pick the entry's debit line. Nothing is paid or booked again: Paid from and VAT are ignored, and a cost put on another account is moved to fixed assets.":
+    "لو سجلت الشراء بقيد يدوي، اختر السطر المدين في القيد. لن يُدفع أو يُقيَّد شيء مرة ثانية: يُتجاهل حساب الدفع والضريبة، ولو التكلفة على حساب آخر تُنقل للأصول الثابتة.",
+  "Bought it through a journal entry? Link the asset to that entry instead of entering the payment again.": "اشتريته بقيد يومية؟ اربط الأصل بالقيد بدل ما تسجل الدفع مرة ثانية.",
+  "booked in {ref}": "مسجل في {ref}",
+  "Booked in journal entry {ref} on {date}, so it isn't paid or booked again here.": "الشراء مسجل في القيد {ref} بتاريخ {date}، فلا يُدفع ولا يُقيَّد مرة ثانية هنا.",
+  "Open the entry": "فتح القيد",
+  "Fixed asset {ref} · {name}": "أصل ثابت {ref} · {name}",
+  "Add to fixed assets": "إضافة للأصول الثابتة",
+  "That journal entry line doesn't exist any more.": "سطر القيد ده لم يعد موجودًا.",
+  "Choose the entry's debit line that holds the purchase, not the bank or cash line.": "اختر السطر المدين اللي عليه الشراء، مش سطر البنك أو الخزنة.",
+  "The line in {number} has EGP {left} left to link, less than the cost of EGP {cost}. Enter the cost the entry booked.":
+    "السطر في {number} متبقي منه {left} جنيه للربط، أقل من التكلفة {cost} جنيه. اكتب التكلفة المسجلة في القيد.",
+  "Depreciation can't start before the month it was bought.": "الإهلاك لا يبدأ قبل شهر الشراء.",
+  "{number} books the purchase of {assets}. Remove the asset first, or it would lose its cost.": "القيد {number} عليه شراء {assets}. احذف الأصل الأول، وإلا تضيع تكلفته.",
   "Choose the account the money went into.": "اختر الحساب الذي دخلت فيه الفلوس.",
   "Equipment, furniture or a vehicle that lasts for years is not an expense: add it under Fixed assets so its cost is spread over its life. Repairs and upkeep are expenses.":
     "المعدات والأثاث والسيارات التي تعيش سنوات ليست مصروفًا: أضفها في الأصول الثابتة لتُوزَّع تكلفتها على عمرها. التصليحات والصيانة مصروفات.",

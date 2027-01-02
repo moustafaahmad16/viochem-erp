@@ -651,6 +651,7 @@ model JournalLine {
   debit           Decimal        @default(0) @db.Decimal(14, 2)
   credit          Decimal        @default(0) @db.Decimal(14, 2)
   memo            String?
+  assets          FixedAsset[]
 
   @@index([entryId])
 }
@@ -1057,6 +1058,12 @@ model FixedAsset {
   // Straight line over this many months, from the month bought, down to the value left at the end.
   lifeMonths        Int
   salvage           Decimal       @default(0) @db.Decimal(14, 2)
+  // The first month charged, when it isn't the month bought (say, bought on 30 December, charged from January).
+  depreciateFrom    DateTime?     @db.Date
+  // Already in the books through this journal line (a purchase booked as a manual entry): the asset
+  // then posts no purchase of its own, only a move of its cost to 1510 when the line used another account.
+  journalLineId     Int?
+  journalLine       JournalLine?  @relation(fields: [journalLineId], references: [id], onDelete: Restrict)
   disposedOn        DateTime?     @db.Date
   disposalProceeds  Decimal       @default(0) @db.Decimal(14, 2)
   disposalAccountId Int?
