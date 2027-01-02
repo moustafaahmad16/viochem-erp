@@ -15,6 +15,8 @@ import { db } from "@/lib/db";
 import { UserError } from "@/lib/services/errors";
 import { createJournal, deleteJournal } from "@/lib/services/journal";
 import { closeYear as lockYear } from "@/lib/services/year-end";
+import { settleAccounts as settle } from "@/lib/services/settlement";
+import Decimal from "decimal.js";
 
 export async function addLedgerAccount(_: FormState, fd: FormData): Promise<FormState> {
   await requireAccess("edit:ledger");
@@ -147,4 +149,37 @@ export async function removeAsset(id: number): Promise<FormState> {
   await logActivity("Deleted fixed asset", "asset", id, { ref });
   revalidatePath("/ledger", "layout");
   redirect("/ledger/assets");
+}
+
+/**
+ * The one-time account settlement: each filled-in row is the account's real balance on 31 December,
+ * with its side (debit or credit). Empty rows stay as they are.
+ */
+export async function settleAccounts(year: number, _: FormState, fd: FormData): Promise<FormState> {
+  const user = await requireAccess("edit:journal");
+  let id: number;
+  try {
+    const targets = new Map<string, Decimal>();
+    for (const key of fd.getAll("key").map(String)) {
+      const raw = String(fd.get(`amount_${key}`) ?? "").replace(/,/g, "").trim();
+      if (!raw) continue;
+      let v: Decimal;
+      try {
+        v = new Decimal(raw);
+      } catch {
+        throw new UserError(`"${raw}" isn't a number.`);
+      }
+      if (v.isNeg()) throw new UserError("Type the amount without a minus sign and choose debit or credit.");
+      targets.set(key, fd.get(`side_${key}`) === "C" ? v.neg() : v);
+    }
+    if (!targets.size) throw new UserError("Type the actual balance of at least one account.");
+    const entry = await settle(year, targets, user.name);
+    if (!entry) return { ok: "Every account already has the balance you typed. Nothing was booked." };
+    id = entry.id;
+  } catch (e) {
+    return fail(e);
+  }
+  await logActivity("Settled account balances", "journal", id);
+  revalidatePath("/ledger", "layout");
+  redirect(`/ledger/journal/${id}`);
 }

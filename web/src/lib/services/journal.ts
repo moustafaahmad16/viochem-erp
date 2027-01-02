@@ -15,6 +15,8 @@ export type JournalInput = {
   memo: string;
   createdBy: string | null;
   lines: { account: string; debit: string; credit: string; memo: string | null }[];
+  /** Numbering prefix: JV for ordinary entries, ADJ for the one-time account settlement. */
+  prefix?: string;
 };
 
 /** "L12" is a chart account, "M3" a bank account or cash box. */
@@ -54,7 +56,7 @@ export async function createJournal(input: JournalInput) {
       }
     }
     return tx.journalEntry.create({
-      data: { number: await nextNumber(tx, "JV", input.date), date: input.date, memo: input.memo.trim(), createdBy: input.createdBy, lines: { create: parsed } },
+      data: { number: await nextNumber(tx, input.prefix ?? "JV", input.date), date: input.date, memo: input.memo.trim(), createdBy: input.createdBy, lines: { create: parsed } },
     });
   });
 }
