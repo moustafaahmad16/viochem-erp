@@ -1,4 +1,5 @@
 import Decimal from "decimal.js";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, Field, Submit } from "@/components/forms";
 import { Card, PageHeader, Stat, Table } from "@/components/ui";
@@ -18,7 +19,7 @@ export async function generateMetadata({ params }: PageProps<"/ledger/assets/[id
 }
 
 export default async function AssetPage({ params }: PageProps<"/ledger/assets/[id]">) {
-  const a = await db.fixedAsset.findUnique({ where: { id: Number((await params).id) }, include: { account: true, disposalAccount: true } });
+  const a = await db.fixedAsset.findUnique({ where: { id: Number((await params).id) }, include: { account: true, disposalAccount: true, journalLine: { include: { entry: true } } } });
   if (!a) notFound();
   const [user, t, accounts] = await Promise.all([currentUser(), getT(), accountOptions({ egpOnly: true })]);
   const now = today();
@@ -33,7 +34,7 @@ export default async function AssetPage({ params }: PageProps<"/ledger/assets/[i
     <>
       <PageHeader
         title={a.name}
-        subtitle={[a.number, a.category, t("bought {date}", { date: t.date(a.acquiredOn) }), a.account && t("from {account}", { account: a.account.name })].filter(Boolean).join(" · ")}
+        subtitle={[a.number, a.category, t("bought {date}", { date: t.date(a.acquiredOn) }), a.account && t("from {account}", { account: a.account.name }), a.journalLine && t("booked in {ref}", { ref: a.journalLine.entry.number })].filter(Boolean).join(" · ")}
         back={{ href: "/ledger/assets", label: t("Fixed assets") }}
       />
       <div className="mb-6 grid gap-4 sm:grid-cols-4">
@@ -56,6 +57,14 @@ export default async function AssetPage({ params }: PageProps<"/ledger/assets/[i
           </Table>
         </Card>
         <div className="space-y-6">
+          {a.journalLine && (
+            <Card title={t("Purchase")}>
+              <p className="text-sm text-slate-600">
+                {t("Booked in journal entry {ref} on {date}, so it isn't paid or booked again here.", { ref: a.journalLine.entry.number, date: t.date(a.journalLine.entry.date) })}{" "}
+                <Link href={`/ledger/journal/${a.journalLine.entryId}`} className="font-medium text-brand-700 hover:underline">{t("Open the entry")}</Link>
+              </p>
+            </Card>
+          )}
           {admin && !a.disposedOn && (
             <Card title={t("Sold or scrapped")}>
               <ActionForm action={sellAsset.bind(null, a.id)}>

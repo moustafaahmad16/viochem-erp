@@ -14,6 +14,8 @@ export async function clearAllData(tx: Tx) {
   await tx.rfq.deleteMany();
   await tx.cheque.deleteMany();
   await tx.offset.deleteMany();
+  // Assets first: one can point at the journal line that booked its purchase.
+  await tx.fixedAsset.deleteMany();
   await tx.journalLine.deleteMany();
   await tx.journalEntry.deleteMany();
   await tx.creditNoteLine.deleteMany();
@@ -28,7 +30,6 @@ export async function clearAllData(tx: Tx) {
   await tx.supplierPayment.deleteMany();
   await tx.expense.deleteMany();
   await tx.transfer.deleteMany();
-  await tx.fixedAsset.deleteMany();
   await tx.fxRevaluation.deleteMany();
   await tx.booksSettings.deleteMany();
   await tx.stockMove.deleteMany();
