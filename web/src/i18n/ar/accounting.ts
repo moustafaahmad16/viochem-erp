@@ -18,6 +18,11 @@ export const accounting: Record<string, string> = {
   "Brought forward is the balance at the start of the period; at the end is what the next period brings forward. Income and expense accounts start each year from zero, after the year-end closing.":
     "الرصيد المرحل هو رصيد أول المدة، ورصيد آخر المدة هو ما يُرحَّل للفترة التالية. حسابات الإيرادات والمصروفات تبدأ كل سنة من الصفر بعد قيد إقفال آخر السنة.",
   "In the period": "حركة الفترة",
+  Balances: "بالأرصدة",
+  Totals: "بالمجاميع",
+  "In the period shows everything debited and credited to each account.": "حركة الفترة تعرض كل ما قُيّد في مدين ودائن كل حساب.",
+  "Each account shows once on each line: its debits and credits are netted, and the difference is on the larger side.":
+    "كل حساب يظهر مرة واحدة: يُطرح المدين من الدائن، ويظهر الفرق في الجانب الأكبر.",
   "At the end": "رصيد آخر المدة",
   "Total for the period": "إجمالي حركة الفترة",
   "Year-end closing": "قيد إقفال آخر السنة",

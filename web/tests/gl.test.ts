@@ -60,6 +60,18 @@ describe("general ledger", () => {
     expect(n(tb.debit)).toBe(n(tb.credit));
   });
 
+  it("shows each account's balances on one side only, debit or credit, whichever is larger", async () => {
+    const tb = trialBalance(await generalLedger(), END);
+    for (const r of tb.rows) {
+      for (const pair of [r.opening, r.change, { debit: r.debit, credit: r.credit }]) expect([r.account.code, pair.debit.isZero() || pair.credit.isZero()]).toEqual([r.account.code, true]);
+      expect([r.account.code, n(r.change.debit.minus(r.change.credit))]).toEqual([r.account.code, n(r.moves.debit.minus(r.moves.credit))]);
+    }
+    const customers = tb.rows.find((r) => r.account.code === "1210")!;
+    expect(n(customers.moves.credit)).toBeGreaterThan(0);
+    expect(n(customers.change.credit)).toBe(0);
+    expect(n(tb.change.debit)).toBe(n(tb.change.credit));
+  });
+
   it("posts each document to the right accounts", async () => {
     const [bank, dollars] = await db.moneyAccount.findMany({ where: { id: { in: [egp, usd] } }, orderBy: { id: "asc" } });
     expect(await balanceOf("1210")).toBe(500 + 22800 - 10000);
