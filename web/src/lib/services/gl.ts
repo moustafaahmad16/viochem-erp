@@ -634,9 +634,10 @@ export async function generalLedger() {
 
   const unlinked =
     customerPayments.filter((p) => !p.accountId && dec(p.amount).gt(0)).length +
-    supplierPayments.filter((p) => !p.accountId).length +
-    expenses.filter((e) => !e.accountId).length +
-    shipments.flatMap((sh) => sh.charges).filter((c) => !c.accountId && !c.estimated).length;
+    supplierPayments.filter((p) => !p.accountId && dec(p.amount).gt(0)).length +
+    expenses.filter((e) => !e.accountId && !dec(e.amount).plus(dec(e.vat)).minus(dec(e.wht)).isZero()).length +
+    // A charge paid by a customs broker comes off their advance (1450), not off a bank or cash account.
+    shipments.flatMap((sh) => sh.charges).filter((c) => !c.accountId && !c.advanceAccountId && !c.estimated).length;
   if (unlinked) {
     warnings.push(
       `${unlinked} payment${unlinked === 1 ? " doesn't" : "s and expenses don't"} say which bank or cash account was used, so ${unlinked === 1 ? "it sits" : "they sit"} in 1190. Move the total to the right account with a journal entry, or choose the account when recording from now on.`,
