@@ -208,6 +208,9 @@ export default async function YearEndPage({ searchParams }: PageProps<"/ledger/y
               <ManualRow title={t("Book the year-end entries the system can't know")} href={`/ledger/journal?from=${year}-12-01&to=${year}-12-31`} link={t("Journal")}>
                 <p className="mt-0.5 text-sm text-slate-600">{t("Costs of {year} not billed yet (rent, electricity), income tax, and anything else the accountant asks for, dated {date}.", { year, date: endText })}</p>
               </ManualRow>
+              <ManualRow title={t("First year on the system? Settle the balances from before it")} href={`/ledger/year-end/settle?year=${year}`} link={t("Account settlement")}>
+                <p className="mt-0.5 text-sm text-slate-600">{t("Type the real closing balance of VAT, withholding tax and any other account, once, and the system brings them to it on {date}.", { date: endText })}</p>
+              </ManualRow>
               <ManualRow title={t("File December's VAT return")} href={`/reports/vat?month=${year}-12`} link={t("Monthly VAT")} />
             </ul>
           </Card>

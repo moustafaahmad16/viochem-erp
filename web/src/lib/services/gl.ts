@@ -723,7 +723,8 @@ const side = (v: Decimal) => ({ debit: v.gt(0) ? v : ZERO, credit: v.lt(0) ? v.n
 
 /**
  * The trial balance for a period: each account's balance brought forward at the start, its debits
- * and credits in the period, and its balance at the end. Ending on 31 December shows the year before
+ * and credits in the period (`moves`, and `change`: the two netted to whichever side is larger), and
+ * its balance at the end. Every balance sits on one side only, so no account shows as both a debit and a credit. Ending on 31 December shows the year before
  * its income and expenses are closed. Without `from`, the period starts on 1 January of `to`'s year.
  */
 export function trialBalance(gl: Ledger, to: Date, from: Date = new Date(Date.UTC(to.getUTCFullYear(), 0, 1))) {
@@ -734,7 +735,7 @@ export function trialBalance(gl: Ledger, to: Date, from: Date = new Date(Date.UT
       const o = net(opening.get(a.code));
       const m = moves.get(a.code) ?? { debit: ZERO, credit: ZERO };
       const c = o.plus(m.debit).minus(m.credit);
-      return { account: a, opening: side(o), moves: m, ...side(c) };
+      return { account: a, opening: side(o), moves: m, change: side(m.debit.minus(m.credit)), ...side(c) };
     })
     .filter((r) => [r.opening.debit, r.opening.credit, r.moves.debit, r.moves.credit, r.debit, r.credit].some((v) => !v.isZero()));
   const sum = (f: (r: (typeof rows)[number]) => Decimal) => rows.reduce((s, r) => s.plus(f(r)), ZERO);
@@ -744,6 +745,7 @@ export function trialBalance(gl: Ledger, to: Date, from: Date = new Date(Date.UT
     rows,
     opening: { debit: sum((r) => r.opening.debit), credit: sum((r) => r.opening.credit) },
     moves: { debit: sum((r) => r.moves.debit), credit: sum((r) => r.moves.credit) },
+    change: { debit: sum((r) => r.change.debit), credit: sum((r) => r.change.credit) },
     debit: sum((r) => r.debit),
     credit: sum((r) => r.credit),
   };
