@@ -110,6 +110,7 @@ export const activity: Record<string, string> = {
   "Added ledger account": "أضاف حساب في الدليل",
   "Edited ledger account": "عدّل الحساب في الدليل",
   "Added journal entry": "أضاف قيد اليومية",
+  "Settled account balances": "سوّى أرصدة الحسابات",
   "Deleted journal entry": "حذف قيد اليومية",
   "Closed the books": "أقفل الدفاتر حتى",
   "Opened the books": "فتح الدفاتر",
