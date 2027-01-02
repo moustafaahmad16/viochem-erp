@@ -45,19 +45,9 @@ export const desktop: Record<string, string> = {
   "The e-seal signer isn't running. Plug in the USB token, then choose Start e-seal signer in the app's E-invoice menu.":
     "برنامج التوقيع غير مشغّل. ركّب فلاشة الختم ثم اختر Start e-seal signer من قائمة E-invoice في البرنامج.",
   "Couldn't reach the signing service at ETA_SIGNER_URL.": "تعذّر الاتصال بخدمة التوقيع على ETA_SIGNER_URL.",
-  "Clear all data": "مسح كل البيانات",
-  "Start again with an empty system": "ابدأ من جديد بنظام فارغ",
-  "This deletes every product, customer, supplier, invoice, quotation, credit note, shipment, purchase order, payment, cheque, expense, bank and cash account, and all stock. Numbering starts again from 1.":
-    "سيتم حذف كل الأصناف والعملاء والموردين والفواتير وعروض الأسعار والإشعارات الدائنة والشحنات وأوامر الشراء والمدفوعات والشيكات والمصروفات وحسابات البنوك والخزائن وكل المخزون. ويبدأ الترقيم من 1 من جديد.",
-  "Users, e-invoice settings and the chart of accounts are kept.": "يتم الاحتفاظ بالمستخدمين وإعدادات الفاتورة الإلكترونية ودليل الحسابات.",
-  "Now: {items} products, {customers} customers, {suppliers} suppliers, {invoices} invoices, {shipments} shipments.":
-    "حاليًا: {items} صنف، {customers} عميل، {suppliers} مورد، {invoices} فاتورة، {shipments} شحنة.",
-  "A backup is saved first, so it can be undone with Restore from backup in the File menu.": "تُحفظ نسخة احتياطية أولًا، ويمكن التراجع باختيار Restore from backup من قائمة File.",
   "This can't be undone.": "لا يمكن التراجع عن ذلك.",
   "Your password": "كلمة المرور الخاصة بك",
   "That password isn't right.": "كلمة المرور غير صحيحة.",
-  "All data is cleared.": "تم مسح كل البيانات.",
-  "Delete all data? This removes every product, customer, invoice and record.": "حذف كل البيانات؟ سيتم حذف كل الأصناف والعملاء والفواتير وكل السجلات.",
   // Off-site copy to Google Drive or OneDrive
   "Off-site copy": "نسخة خارج الجهاز",
   "Copy now": "انسخ الآن",
@@ -125,7 +115,6 @@ export const desktop: Record<string, string> = {
   "This file isn't a VIOCHEM backup. Choose a .db file from the backups folder.": "هذا الملف ليس نسخة احتياطية من VIOCHEM. اختر ملف .db من مجلد النسخ الاحتياطية.",
   "Restoring. VIOCHEM restarts with the backup's data: wait a minute, then sign in again with a user from the backup.":
     "جارٍ الاسترجاع. سيُعاد تشغيل VIOCHEM ببيانات النسخة: انتظر دقيقة، ثم سجّل الدخول بمستخدم من النسخة.",
-  "A backup is saved first, so it can be undone under Settings, Sharing and backups.": "تُحفظ نسخة احتياطية أولًا، ويمكن التراجع من الإعدادات، المشاركة والنسخ الاحتياطي.",
   "If the server loses its disk, the data goes with it. Check the backup bucket settings in Railway.": "لو فقد السيرفر القرص تضيع البيانات معه. راجع إعدادات حاوية النسخ الاحتياطية في Railway.",
   "Each daily backup is also uploaded to a storage bucket outside Railway (Cloudflare R2 or any S3-compatible storage), so a copy is safe even if Railway loses this server's disk. The last 14 days and one backup a month for a year are kept there.":
     "تُرفع كل نسخة احتياطية يومية أيضًا إلى حاوية تخزين خارج Railway (Cloudflare R2 أو أي تخزين متوافق مع S3)، فتبقى نسخة آمنة حتى لو فقد Railway قرص هذا السيرفر. يُحتفظ هناك بآخر ١٤ يومًا ونسخة واحدة لكل شهر لمدة سنة.",
